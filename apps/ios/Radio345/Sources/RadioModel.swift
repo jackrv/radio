@@ -236,6 +236,26 @@ final class RadioModel {
         _ = await (air, texts)
     }
 
+    func fetchSelection(terms: String, since: Date, until: Date, offset: Int) async throws -> SelectionResponse {
+        let query = [URLQueryItem(name: "terms", value: terms),
+                     URLQueryItem(name: "since", value: String(since.timeIntervalSince1970)),
+                     URLQueryItem(name: "until", value: String(until.timeIntervalSince1970)),
+                     URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "api", value: "1")]
+        guard let url = settings.url("/selection", from: .pi, query: query) else {
+            throw NSError(domain: "selection", code: 0, userInfo: [NSLocalizedDescriptionKey: "Укажіть адресу Pi в налаштуваннях"])
+        }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else {
+            let message = code == 404 ? "Оновіть Radio 345 на Pi: вибірка ще недоступна" :
+                (code == 403 ? "Перевірте доступ Tailscale" : "Не вдалося завантажити вибірку (\(code)). Перевірте період і фрази")
+            throw NSError(domain: "selection", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        return try JSONDecoder().decode(SelectionResponse.self, from: data)
+    }
+
     private func fetchEvents(_ source: Receiver, after: Int) async -> (SourceState, EventsResponse?) {
         guard let url = settings.url("/events", from: source, query: [URLQueryItem(name: "after", value: String(after)),
                                                                       URLQueryItem(name: "api", value: "1")]) else {

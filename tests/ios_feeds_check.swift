@@ -50,6 +50,12 @@ func check(_ ok: Bool, _ name: String) { print(ok ? "ok \(name)" : "FAIL \(name)
         _ = many.merge(response("a", Array(1...100)))
         check(many.clips.count == ClipFeed.limit && many.clips[0].number == 100 && many.cursor == 100, "limit keeps newest")
 
+        let selectionJSON = #"{"items":[{"id":"synthetic","created":100,"text":"Клен 12","reviewed":true,"mentions":["клен"]}],"total":51}"#
+        let selection = try! JSONDecoder().decode(SelectionResponse.self, from: Data(selectionJSON.utf8))
+        check(selection.total == 51 && selection.items[0].mentions == ["клен"] && selection.items[0].reviewed, "selection response")
+        let emptySelection = try! JSONDecoder().decode(SelectionResponse.self, from: Data(#"{"items":[],"total":0}"#.utf8))
+        check(emptySelection.items.isEmpty && emptySelection.total == 0, "empty selection")
+
         check(SourceState(status: 200) == .ok && SourceState(status: 403) == .forbidden && SourceState(status: 426) == .outdated
               && SourceState(status: nil) == .offline && SourceState(status: 500) == .offline, "states")
     }

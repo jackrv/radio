@@ -178,13 +178,17 @@ fun RadioRoot(model: RadioModel) {
 
 @Composable
 private fun RadioPager(model: RadioModel, openSettings: () -> Unit) {
-    val pager = rememberPagerState { 2 }
+    val pager = rememberPagerState(initialPage = 1) { 3 }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-            if (page == 0) RadioPage(model, openSettings) else HistoryPage(model)
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 2) { page ->
+            when (page) {
+                0 -> SelectionPage(model)
+                1 -> RadioPage(model, openSettings)
+                else -> HistoryPage(model)
+            }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(2) {
+            repeat(3) {
                 Box(Modifier.size(7.dp).clip(CircleShape)
                     .background(if (pager.currentPage == it) RadioColors.text else RadioColors.muted.copy(alpha = 0.4f)))
             }
@@ -526,7 +530,6 @@ private fun HistoryRow(model: RadioModel, clip: Clip) {
 private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> Unit) {
     val settings = model.settings
     val focus = LocalFocusManager.current
-    var macHost by remember { mutableStateOf(settings.macHost) }
     var piHost by remember { mutableStateOf(settings.piHost) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.notifyInBackground = granted
@@ -534,7 +537,6 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
 
     /** Адреса застосовується, коли введення завершено, а не на кожну літеру. */
     fun commitHosts() {
-        if (macHost.trim() != settings.macHost) { settings.macHost = macHost.trim(); model.hostChanged(Receiver.MAC) }
         if (piHost.trim() != settings.piHost) { settings.piHost = piHost.trim(); model.hostChanged(Receiver.PI) }
     }
 
@@ -566,18 +568,14 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                     }
                 }
             }
+            Section(header = "Фрази для вибірки", footer = "До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази. Сторінка — свайп праворуч від рації.") {
+                androidx.compose.material3.OutlinedTextField(value = settings.selectionTerms,
+                    onValueChange = { settings.selectionTerms = it }, label = { Text("Фрази") },
+                    minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+            }
             Section(header = "Підключення",
-                footer = "«Наживо» й передача йдуть з обраного вузла ефіру; тексти, «Відібрані» й повтор фраз — з вузла текстів. Збій одного не зупиняє інший. Ім'я пристрою в Tailscale або адреса 100.x.y.z; порт типово 8346. Токен не потрібен: приймач пускає лише пристрої вашого облікового запису Tailscale.") {
-                Label("Ефір і передача")
-                Segments(Receiver.entries, settings.receiver, { it.title }) {
-                    if (it != settings.receiver) { commitHosts(); settings.receiver = it; model.receiverChanged() }
-                }
-                HostField(macHost, "Адреса Mac (ім'я або 100.x.y.z)", { macHost = it }) { focus.clearFocus(); commitHosts() }
+                footer = "Усі канали, тексти й вибірки надходять із Pi. Адреса в Tailscale; порт типово 8346. Доступ лише з вашого облікового запису Tailscale.") {
                 HostField(piHost, "Адреса Pi (напр. radio345)", { piHost = it }) { focus.clearFocus(); commitHosts() }
-                Label("Тексти")
-                Segments(TextSource.entries, settings.textSource, { it.title }) {
-                    if (it != settings.textSource) { settings.textSource = it; model.textSourceChanged() }
-                }
             }
         }
     }
@@ -626,4 +624,109 @@ private fun HostField(value: String, label: String, onChange: (String) -> Unit, 
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = RadioColors.lime, unfocusedBorderColor = RadioColors.border))
+}
+
+
+@Composable
+private fun SelectionPage(model: RadioModel) {
+    val scope = rememberCoroutineScope()
+    var since by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis) }
+    var until by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
+    var rows by remember { mutableStateOf(emptyList<SelectionItem>()) }
+    var total by remember { mutableStateOf(0) }
+    var searched by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var applied by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var generation by remember { mutableStateOf(0) }
+    val terms = model.settings.selectionTerms
+    val phrases = terms.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val changed = applied != null && applied != Triple(terms, since, until)
+
+    fun search(more: Boolean = false) {
+        job?.cancel(); generation += 1
+        val token = generation
+        val query = if (more) applied ?: return else Triple(terms, since, until)
+        val offset = if (more) rows.size else 0
+        if (!more) { rows = emptyList(); total = 0; searched = false }
+        busy = true; error = null
+        job = scope.launch {
+            try {
+                val result = model.fetchSelection(query.first, query.second, query.third, offset)
+                if (token == generation) {
+                    rows = (rows + result.items).distinctBy { it.id }
+                    total = result.total; searched = true; applied = query
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { if (token == generation) error = if (e is java.io.IOException) "Pi недоступний. Перевірте Tailscale та спробуйте ще раз" else e.message ?: "Не вдалося прочитати відповідь Pi" }
+            finally { if (token == generation) busy = false }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Вибірка", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = RadioColors.text)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(phrases) { phrase ->
+                Text(phrase, color = RadioColors.lime, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(RadioColors.surface2).padding(horizontal = 10.dp, vertical = 5.dp))
+            }
+        }
+        if (phrases.isEmpty()) Text("Додайте фрази в налаштуваннях рації", color = RadioColors.muted, fontSize = 13.sp)
+        SelectionDate("Від", since) { since = it }
+        SelectionDate("До", until) { until = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.TextButton(onClick = {
+                until = System.currentTimeMillis()
+                since = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+            }) { Text("Сьогодні", fontSize = 11.sp) }
+            androidx.compose.material3.TextButton(onClick = { until = System.currentTimeMillis(); since = until - 86400000L }) { Text("24 год", fontSize = 11.sp) }
+            androidx.compose.material3.TextButton(onClick = { until = System.currentTimeMillis(); since = until - 7 * 86400000L }) { Text("7 днів", fontSize = 11.sp) }
+        }
+        androidx.compose.material3.Button(onClick = { search() }, enabled = !busy && phrases.isNotEmpty() && since < until) {
+            Text(if (busy) "Пошук…" else "Знайти")
+        }
+        if (since >= until) Text("Початок має бути раніше завершення", color = RadioColors.bad, fontSize = 12.sp)
+        error?.let { Text(it, color = RadioColors.bad, fontSize = 12.sp) }
+        if (changed) Text("Фільтри змінено — натисніть «Знайти»", color = RadioColors.muted, fontSize = 12.sp)
+        if (searched) Text("Знайдено: $total", color = RadioColors.muted, fontSize = 12.sp)
+        LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp)) {
+            if (searched && rows.isEmpty() && !busy && error == null) item { Text("За цей період збігів немає", color = RadioColors.muted) }
+            items(rows, key = { it.id }) { row ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val date = Date((row.created * 1000).toLong())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(date), color = RadioColors.lime,
+                            fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        Text(java.text.SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(date), color = RadioColors.muted, fontSize = 12.sp)
+                    }
+                    Text(row.text, color = RadioColors.text, fontSize = 15.sp)
+                    Text((if (row.reviewed) "Розмічено · " else "Без розмітки · ") + row.mentions.joinToString(" · "), color = RadioColors.muted, fontSize = 11.sp)
+                }
+                HorizontalDivider(color = RadioColors.border)
+            }
+            if (rows.size < total) item {
+                androidx.compose.material3.TextButton(onClick = { search(true) }, enabled = !busy && !changed) { Text("Ще записи (${rows.size}/$total)") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionDate(label: String, value: Long, onChange: (Long) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val formatted = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(value))
+    androidx.compose.material3.OutlinedButton(onClick = {
+        val at = java.util.Calendar.getInstance().apply { timeInMillis = value }
+        android.app.DatePickerDialog(context, { _, year, month, day ->
+            at.set(year, month, day)
+            android.app.TimePickerDialog(context, { _, hour, minute ->
+                at.set(java.util.Calendar.HOUR_OF_DAY, hour); at.set(java.util.Calendar.MINUTE, minute)
+                at.set(java.util.Calendar.SECOND, 0); at.set(java.util.Calendar.MILLISECOND, 0)
+                onChange(at.timeInMillis)
+            }, at.get(java.util.Calendar.HOUR_OF_DAY), at.get(java.util.Calendar.MINUTE), true).show()
+        }, at.get(java.util.Calendar.YEAR), at.get(java.util.Calendar.MONTH), at.get(java.util.Calendar.DAY_OF_MONTH)).show()
+    }, modifier = Modifier.fillMaxWidth()) { Text("$label: $formatted") }
 }

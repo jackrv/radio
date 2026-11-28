@@ -94,6 +94,7 @@
 /server/management/users.py
 /server/miniapp_auth.py
 /server/miniapp_tunnel.py
+/server/mobile_selection.py
 /server/node_bridge.py
 /server/node_control.py
 /server/notification_samples.py

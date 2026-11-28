@@ -13,7 +13,7 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
     private fun put(key: String, value: String) = prefs.edit().putString(key, value).apply()
     private fun put(key: String, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
 
-    private var _receiver by mutableStateOf(Receiver.from(prefs.getString("radio345.receiver", null)))
+    private var _receiver by mutableStateOf(Receiver.PI)
     var receiver: Receiver
         get() = _receiver
         set(v) { _receiver = v; put("radio345.receiver", v.raw) }
@@ -29,10 +29,15 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
         set(v) { _piHost = v; put("radio345.piHost", v) }
 
     /** Тексти й «Відібрані» — з цього вузла; ефір і передача — завжди з `receiver`. */
-    private var _textSource by mutableStateOf(TextSource.from(prefs.getString("radio345.textSource", null)))
+    private var _textSource by mutableStateOf(TextSource.SAME)
     var textSource: TextSource
         get() = _textSource
         set(v) { _textSource = v; put("radio345.textSource", v.raw) }
+
+    private var _selectionTerms by mutableStateOf(prefs.getString("radio345.selectionTerms", "") ?: "")
+    var selectionTerms: String
+        get() = _selectionTerms
+        set(v) { _selectionTerms = v; put("radio345.selectionTerms", v) }
 
     private var _channel by mutableStateOf(StreamChannel.from(prefs.getString("radio345.channel", null)))
     var channel: StreamChannel

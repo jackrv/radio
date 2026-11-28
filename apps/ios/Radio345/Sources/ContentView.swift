@@ -16,7 +16,7 @@ extension Color {
 struct ContentView: View {
     @Environment(RadioModel.self) private var model
     @State private var showSettings = false
-    @State private var page = 0
+    @State private var page = 1
 
     var body: some View {
         ZStack {
@@ -32,8 +32,9 @@ struct ContentView: View {
                 .animation(.easeOut(duration: 0.15), value: model.transmitter.level)
             if model.settings.isConfigured {
                 TabView(selection: $page) {
-                    RadioPage(showSettings: $showSettings).tag(0)
-                    HistoryPage().tag(1)
+                    SelectionPage().tag(0)
+                    RadioPage(showSettings: $showSettings).tag(1)
+                    HistoryPage().tag(2)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .indexViewStyle(.page(backgroundDisplayMode: .never))
@@ -484,6 +485,8 @@ struct SettingsView: View {
     @Environment(RadioModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var isSheet = false
+    @State private var piHost = ""
+    @State private var hostLoaded = false
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -509,33 +512,147 @@ struct SettingsView: View {
             }
 
             Section {
-                Picker("Ефір і передача", selection: $settings.receiver) {
-                    ForEach(Receiver.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: settings.receiver) { model.receiverChanged() }
-                TextField("Адреса Mac (ім'я або 100.x.y.z)", text: $settings.macHost)
+                TextEditor(text: $settings.selectionTerms)
+                    .frame(minHeight: 80)
+                    .autocorrectionDisabled()
+            } header: {
+                Text("Фрази для вибірки")
+            } footer: {
+                Text("До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази; регістр і розділові знаки не важливі. Сторінка — свайп праворуч від рації.")
+            }
+
+            Section {
+                TextField("Адреса Pi (напр. radio345)", text: $piHost)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    .onSubmit { model.hostChanged(.mac) }
-                TextField("Адреса Pi (напр. radio345)", text: $settings.piHost)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    .onSubmit { model.hostChanged(.pi) }
-                Picker("Тексти", selection: $settings.textSource) {
-                    ForEach(TextSource.allCases) { Text($0.title).tag($0) }
-                }
-                .onChange(of: settings.textSource) { model.textSourceChanged() }
+                    .onSubmit { applyHost() }
             } header: {
                 Text("Підключення")
             } footer: {
-                Text("«Наживо» й передача йдуть з обраного вузла ефіру; тексти, «Відібрані» й повтор фраз — з вузла текстів. Збій одного не зупиняє інший. Ім'я пристрою в Tailscale або адреса 100.x.y.z; порт типово 8346. Токен не потрібен: приймач пускає лише пристрої вашого облікового запису Tailscale.")
+                Text("Усі канали, тексти й вибірки надходять із Pi. Адреса в Tailscale; порт типово 8346. Доступ лише з вашого облікового запису Tailscale.")
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color.radioBg.ignoresSafeArea())
+        .onAppear { piHost = model.settings.piHost; hostLoaded = true }
+        .onDisappear { applyHost() }
         .navigationTitle(isSheet ? "Налаштування" : "Підключення")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if isSheet { Button("Готово") { dismiss() } }
+            Button(isSheet ? "Готово" : "Зберегти") {
+                applyHost()
+                if isSheet { dismiss() }
+            }
+        }
+    }
+
+    private func applyHost() {
+        guard hostLoaded else { return }
+        let host = piHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        if host != model.settings.piHost {
+            model.settings.piHost = host
+            model.hostChanged(.pi)
+        }
+    }
+}
+
+
+struct SelectionPage: View {
+    @Environment(RadioModel.self) private var model
+    @State private var since = Calendar.current.startOfDay(for: Date())
+    @State private var until = Date()
+    @State private var items: [SelectionItem] = []
+    @State private var total = 0
+    @State private var busy = false
+    @State private var searched = false
+    @State private var error: String?
+    @State private var applied: (String, Date, Date)?
+    @State private var generation = UUID()
+    @State private var task: Task<Void, Never>?
+
+    private var terms: [String] {
+        model.settings.selectionTerms.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+    private var changed: Bool {
+        guard let applied else { return false }
+        return applied.0 != model.settings.selectionTerms || applied.1 != since || applied.2 != until
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Вибірка").font(.largeTitle.bold())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(Array(terms.enumerated()), id: \.offset) { _, term in
+                        Text(term).font(.caption).padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Color.radioLime.opacity(0.12), in: Capsule())
+                    }
+                }
+            }
+            if terms.isEmpty { Text("Додайте фрази в налаштуваннях рації").font(.subheadline).foregroundStyle(Color.radioMuted) }
+            DatePicker("Від", selection: $since, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("До", selection: $until, displayedComponents: [.date, .hourAndMinute])
+            HStack {
+                Button("Сьогодні") { until = Date(); since = Calendar.current.startOfDay(for: until) }
+                Button("24 год") { until = Date(); since = until.addingTimeInterval(-86400) }
+                Button("7 днів") { until = Date(); since = until.addingTimeInterval(-7 * 86400) }
+                Spacer()
+                Button(busy ? "Пошук…" : "Знайти") { search() }
+                    .buttonStyle(.borderedProminent).disabled(busy || terms.isEmpty || since >= until)
+            }.font(.caption)
+            if since >= until { Text("Початок має бути раніше завершення").font(.caption).foregroundStyle(Color.radioBad) }
+            if let error { Text(error).font(.caption).foregroundStyle(Color.radioBad) }
+            if changed { Text("Фільтри змінено — натисніть «Знайти»").font(.caption).foregroundStyle(Color.radioMuted) }
+            if searched { Text("Знайдено: \(total)").font(.caption).foregroundStyle(Color.radioMuted) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if searched && items.isEmpty && !busy && error == nil { Text("За цей період збігів немає").padding(.vertical) }
+                    ForEach(items) { item in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(Date(timeIntervalSince1970: item.created), format: .dateTime.hour().minute().second())
+                                    .font(.title2.monospacedDigit().bold()).foregroundStyle(Color.radioLime)
+                                Spacer()
+                                Text(Date(timeIntervalSince1970: item.created), format: .dateTime.day().month().year())
+                                    .font(.caption).foregroundStyle(Color.radioMuted)
+                            }
+                            Text(item.text).font(.body).textSelection(.enabled)
+                            Text((item.reviewed ? "Розмічено · " : "Без розмітки · ") + item.mentions.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(Color.radioMuted)
+                        }.padding(.vertical, 10)
+                        Divider()
+                    }
+                    if items.count < total {
+                        Button("Ще записи (\(items.count)/\(total))") { search(more: true) }
+                            .disabled(busy || changed).padding(.vertical)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 40)
+        .foregroundStyle(Color.white)
+    }
+
+    private func search(more: Bool = false) {
+        task?.cancel()
+        let token = UUID(); generation = token
+        let query = more ? applied! : (model.settings.selectionTerms, since, until)
+        let offset = more ? items.count : 0
+        if !more { items = []; total = 0; searched = false }
+        busy = true; error = nil
+        task = Task {
+            do {
+                let result = try await model.fetchSelection(terms: query.0, since: query.1, until: query.2, offset: offset)
+                guard !Task.isCancelled, generation == token else { return }
+                items += result.items.filter { row in !items.contains { $0.id == row.id } }
+                total = result.total; applied = query; searched = true
+            } catch {
+                guard !Task.isCancelled, generation == token else { return }
+                let failure = error as NSError
+                self.error = failure.domain == "selection" ? error.localizedDescription :
+                    (error is DecodingError ? "Не вдалося прочитати відповідь Pi" : "Pi недоступний. Перевірте Tailscale та спробуйте ще раз")
+            }
+            if generation == token { busy = false }
         }
     }
 }

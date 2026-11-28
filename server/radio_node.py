@@ -39,6 +39,9 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
 
     _attach_signal_filter(stream, config, log)
 
+    from server.mobile_selection import reader
+    stream.selection = reader(config.RECORDINGS_DIR) if hasattr(config, "RECORDINGS_DIR") else None
+
     stream.level = meter = LevelMeter()
     frames = DropOldestQueue(100)
     segments = DropOldestQueue(5)

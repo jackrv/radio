@@ -267,6 +267,23 @@ class RadioModel(private val context: Context) {
         air.await(); texts.await()
     }
 
+    suspend fun fetchSelection(terms: String, since: Long, until: Long, offset: Int): SelectionResponse = withContext(Dispatchers.IO) {
+        val url = settings.url("/selection", Receiver.PI, listOf("terms" to terms,
+            "since" to (since / 1000.0).toString(), "until" to (until / 1000.0).toString(),
+            "offset" to offset.toString(), "api" to "1")) ?: error("Укажіть адресу Pi в налаштуваннях")
+        val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
+        http.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
+            check(response.code == 200) {
+                when (response.code) {
+                    404 -> "Оновіть Radio 345 на Pi: вибірка ще недоступна"
+                    403 -> "Перевірте доступ Tailscale"
+                    else -> "Не вдалося завантажити вибірку (${response.code}). Перевірте період і фрази"
+                }
+            }
+            SelectionResponse.parse(response.body?.string() ?: error("Порожня відповідь Pi"))
+        }
+    }
+
     private suspend fun fetchEvents(source: Receiver, after: Long): Pair<SourceState, EventsResponse?> {
         val url = settings.url("/events", source, listOf("after" to after.toString(), "api" to "1"))
             ?: return SourceState.UNKNOWN to null

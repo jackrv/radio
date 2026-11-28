@@ -133,3 +133,17 @@ enum SourceState: Equatable {
         }
     }
 }
+
+// Архівна вибірка незалежна від останніх 30 подій ефіру.
+struct SelectionItem: Decodable, Identifiable {
+    let id: String
+    let created: Double
+    let text: String
+    let reviewed: Bool
+    let mentions: [String]
+}
+
+struct SelectionResponse: Decodable {
+    let items: [SelectionItem]
+    let total: Int
+}

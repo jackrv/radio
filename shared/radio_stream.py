@@ -14,6 +14,7 @@ import hashlib
 import ipaddress
 import itertools
 import json
+import sqlite3
 import os
 import queue
 import shutil
@@ -789,6 +790,17 @@ def _handler_for(stream):
                     "mode": stream.mode,
                 }, ensure_ascii=False).encode()
                 return self._send(200, body, "application/json; charset=utf-8")
+            if url.path == "/selection":
+                selection = getattr(stream, "selection", None)
+                if selection is None:
+                    return self._send(404, b"selection unavailable")
+                try:
+                    result = selection(query)
+                except ValueError as exc:
+                    return self._send(422, json.dumps({"error": str(exc)}, ensure_ascii=False).encode(), "application/json")
+                except (OSError, sqlite3.Error):
+                    return self._send(503, b'{"error":"archive unavailable"}', "application/json")
+                return self._send(200, json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
             if url.path.startswith("/clip/") and url.path.endswith(".mp3"):
                 try:
                     pcm = stream.clip_pcm(int(url.path[6:-4]))

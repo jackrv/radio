@@ -12,6 +12,14 @@ import java.nio.file.Files
 
 /** Ті самі перевірки, що tests/ios_feeds_check.swift для iOS; тексти синтетичні. */
 class FeedsTest {
+    @Test fun archiveSelectionIsIndependentOfLiveHistory() {
+        val response = SelectionResponse.parse("""{"items":[{"id":"synthetic","created":100,"text":"Клен 12","reviewed":true,"mentions":["клен"]}],"total":51}""")
+        assertEquals(51, response.total)
+        assertEquals(listOf("клен"), response.items.single().mentions)
+        assertTrue(response.items.single().reviewed)
+        assertTrue(SelectionResponse.parse("""{"items":[],"total":0}""").items.isEmpty())
+    }
+
     private fun response(session: String?, ids: List<Int>, base: Double = 1000.0): EventsResponse {
         val json = JSONObject()
         json.put("clips", JSONArray(ids.map {

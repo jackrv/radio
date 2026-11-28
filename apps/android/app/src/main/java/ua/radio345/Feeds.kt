@@ -220,3 +220,21 @@ fun buildUrl(base: String, path: String, query: List<Pair<String, String>> = emp
         java.net.URLEncoder.encode(k, "UTF-8") + "=" + java.net.URLEncoder.encode(v, "UTF-8")
     }
 }
+
+
+data class SelectionItem(val id: String, val created: Double, val text: String, val reviewed: Boolean, val mentions: List<String>)
+data class SelectionResponse(val items: List<SelectionItem>, val total: Int) {
+    companion object {
+        fun parse(raw: String): SelectionResponse {
+            val obj = org.json.JSONObject(raw)
+            val rows = obj.getJSONArray("items")
+            val items = (0 until rows.length()).map { i ->
+                val row = rows.getJSONObject(i)
+                val terms = row.getJSONArray("mentions")
+                SelectionItem(row.getString("id"), row.getDouble("created"), row.getString("text"),
+                    row.getBoolean("reviewed"), (0 until terms.length()).map { terms.getString(it) })
+            }
+            return SelectionResponse(items, obj.getInt("total"))
+        }
+    }
+}

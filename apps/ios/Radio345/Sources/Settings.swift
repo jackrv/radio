@@ -20,6 +20,7 @@ final class ConnectionSettings {
     var piHost: String { didSet { UserDefaults.standard.set(piHost, forKey: "radio345.piHost") } }
     /// Тексти й «Відібрані» — з цього вузла; ефір і передача — завжди з `receiver`.
     var textSource: TextSource { didSet { UserDefaults.standard.set(textSource.rawValue, forKey: "radio345.textSource") } }
+    var selectionTerms: String { didSet { UserDefaults.standard.set(selectionTerms, forKey: "radio345.selectionTerms") } }
     var channel: StreamChannel {
         didSet { UserDefaults.standard.set(channel.rawValue, forKey: Self.channelKey) }
     }
@@ -31,10 +32,11 @@ final class ConnectionSettings {
 
     init() {
         let defaults = UserDefaults.standard
+        selectionTerms = defaults.string(forKey: "radio345.selectionTerms") ?? ""
         filterSignals = defaults.bool(forKey: "radio345.filterSignals")
         autoHome = defaults.object(forKey: "radio345.autoHome") as? Bool ?? true
-        receiver = Receiver(rawValue: defaults.string(forKey: Self.receiverKey) ?? "") ?? .mac
-        textSource = TextSource(rawValue: defaults.string(forKey: "radio345.textSource") ?? "") ?? .same
+        receiver = .pi
+        textSource = .same
         macHost = defaults.string(forKey: "radio345.host") ?? ""
         piHost = defaults.string(forKey: "radio345.piHost") ?? ""
         channel = StreamChannel(rawValue: defaults.string(forKey: Self.channelKey) ?? "") ?? .selected

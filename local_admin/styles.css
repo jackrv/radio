@@ -1201,6 +1201,12 @@ button.stat-tile.goal { background: linear-gradient(160deg, rgba(184, 239, 134, 
 .quality-track i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #86c890, var(--lime)); animation: stat-fill .9s cubic-bezier(.2, .8, .2, 1) both; }
 .quality-row b { text-align: right; font-variant-numeric: tabular-nums; }
 .quality-row .quality-meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+/* Вузько (телефон, збільшений шрифт): підпис дня — другим рядком, без розпирання сторінки */
+@media (max-width: 760px) {
+  .quality-head { margin-left: 0; }
+  .quality-row { grid-template-columns: minmax(56px, auto) minmax(40px, 1fr) auto; row-gap: 0; padding: 4px 0; }
+  .quality-row .quality-meta { grid-column: 1 / -1; white-space: normal; }
+}
 .overview-tech > .panel { margin-bottom: 12px; }
 /* «Ефір зараз»: перемикач «лише фрази» */
 .live-head { display: flex; align-items: center; gap: 10px; }
@@ -1969,3 +1975,37 @@ button.armed { background: #4b2427; color: var(--bad); border: 1px solid #6b3b3b
 .impact-examples summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .impact-example { padding: 4px 0 4px 10px; border-left: 2px solid var(--border); margin: 4px 0; overflow-wrap: anywhere; }
 .impact-names { overflow-wrap: anywhere; color: var(--muted); }
+
+/* Телефон і планшет: одна прокрутка — у сторінки. Блоки зі своєю прокруткою всередині сторінки
+   (стрічка «Ефір зараз», списки фраз, таблиці, служби, групи налаштувань) — на всю висоту.
+   На ширшому за 1100 px робочий стіл лишається колонками зі своєю прокруткою: так задумано. */
+@media (max-width: 1099px) {
+  .overview-live #live, .sys-list, .phrase-pattern-rows, .table-wrap, #runtime-fields .runtime-group { max-height: none; }
+  /* Довгий список фраз: пошук і «Зберегти» лишаються вгорі екрана */
+  .pattern-toolbar { position: sticky; top: 0; z-index: 4; background: var(--surface); padding: 6px 0; }
+}
+
+/* Телефон компактніше: кнопка «Потребує уваги» — праворуч у рядку; плитки — по три;
+   «Ефір зараз» — менші відступи й кнопка відтворення 32 px (палець ще влучає). */
+@media (max-width: 700px) {
+  .attention-item { flex-wrap: nowrap; gap: 8px; padding: 6px 8px; }
+  .attention-text { flex: 1 1 0; }
+  .attention-actions { flex-wrap: nowrap; }
+  .attention-actions button { min-height: 32px; padding: 0 10px; }
+  .stat-tile { min-width: 96px; padding: 6px 9px 7px; }
+  .live-row, [data-panel="overview"] .live-row { gap: 2px; padding: 6px 4px 5px 12px; }
+  main .live-play { width: 32px; min-height: 32px; height: 32px; }
+  [data-panel="overview"] .live-meta { gap: 6px; }
+  /* Плитки робочого столу — по три в ряд */
+  .workdesk.archive-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  /* Стан служб: кожна — рядок «назва · значення», пояснення дрібно під ним */
+  .health-line { gap: 2px; padding: 6px 8px; }
+  .health-item { display: grid !important; grid-template-columns: 6px auto 1fr; align-items: center; column-gap: 7px;
+    width: 100%; min-height: 0; padding: 3px 4px !important; }
+  .health-item::before { grid-column: 1; grid-row: 1; }
+  .health-item .health-label { grid-column: 2; grid-row: 1; }
+  .health-item b { grid-column: 3; grid-row: 1; }
+  .health-item .health-detail { grid-column: 2 / -1; grid-row: 2; }
+  .workdesk .stat-tile .stat-value, .workdesk .stat-tile .stat-extra { white-space: normal; overflow: visible; text-overflow: clip; }
+  .workdesk .stat-tile.codes.missing .stat-value { font-size: 14px; }
+}

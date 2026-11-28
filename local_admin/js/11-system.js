@@ -260,7 +260,7 @@
       mute.hidden = !muted;
       const humNote = el("p", "muted small", "");
       const hum = el("label", "switch"), humBox = el("input"); humBox.type = "checkbox"; humBox.checked = !!data.highpass;
-      hum.append(humBox, "Зрізати гул нижче 200 Гц (мережа 50 Гц)");
+      hum.append(humBox, "Зрізати гул і дзижчання: нижче 200 Гц та 250/350/450/550 Гц");
       humBox.addEventListener("change", async () => {
         humBox.disabled = true;
         try { await request(`/api/devices/${name}/highpass`, "PUT", { enabled: humBox.checked }); offerRestart(humNote, humBox.checked ? "Увімкнено. " : "Вимкнено. "); }

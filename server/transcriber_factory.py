@@ -7,10 +7,7 @@ from shared.pipeline import build_text_pipeline
 from server.event_processor import EventProcessor
 from server.transcriber import Transcriber
 from shared.analyzer import correction_is_safe
-from shared.notification_templates import load_templates
-from shared.notification_spectral import (
-    SpectralNotificationMatcher,
-)
+
 
 from shared.event_store import save_event
 from shared.word_rule_engine import apply_verified_word_rules
@@ -144,14 +141,6 @@ def build_transcriber(
     live_dictionaries.on_prompt(update_prompt)
     text_lists.on_change(update_prompt)
 
-    # Фільтр створюється завжди: режим і пороги змінюються в панелі на льоту (apply_settings нижче).
-    spectral_mode = config.SPECTRAL_NOTIFICATION_MODE
-    templates = load_templates(config.NOTIFICATION_SOUNDS_DIR, config.SR, log)
-    log.info("Фільтр звуків сповіщень: завантажено зразків — %d", len(templates))
-    spectral_matcher = SpectralNotificationMatcher(
-        templates, config.SR, prepared=True, threshold=config.SPECTRAL_NOTIFICATION_THRESHOLD,
-        max_outside_s=config.SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S, max_extra=config.SPECTRAL_NOTIFICATION_MAX_EXTRA)
-
     worker = Transcriber(
         abandon_event=abandon_event,
         segments=segments,
@@ -167,13 +156,7 @@ def build_transcriber(
         log=log,
         health=health,
         recorder=recorder,
-        spectral_matcher=spectral_matcher,
-        spectral_mode=spectral_mode,
     )
-    if radio_stream is not None:
-        # Той самий фільтр і режим — для каналу «наживо без сигналів».
-        radio_stream.set_signal_matcher(spectral_matcher, lambda: worker.spectral_mode)
-
     code_format_cache = {}
 
     def format_confirmed_code_commas(text, recorded_at):
@@ -225,10 +208,6 @@ def build_transcriber(
         template_text.CLOSING_TURN = values["TEXT_FIX_CLOSING_TURN"]
         template_text.JOIN_NUMBERS = values["TEXT_FIX_JOIN_NUMBERS"]
         template_text.I_BEFORE_CALLSIGN = values["TEXT_FIX_I_BEFORE_CALLSIGN"]
-        worker.spectral_mode = values["SPECTRAL_NOTIFICATION_MODE"]
-        spectral_matcher.threshold = values["SPECTRAL_NOTIFICATION_THRESHOLD"]
-        spectral_matcher.max_outside_s = values["SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S"]
-        spectral_matcher.max_extra = values["SPECTRAL_NOTIFICATION_MAX_EXTRA"]
         if code_cache["enabled"] != values["WHISPER_PROMPT_DAILY_CODE"]:
             code_cache["enabled"], code_cache["at"] = values["WHISPER_PROMPT_DAILY_CODE"], None
             update_prompt()

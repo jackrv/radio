@@ -1,5 +1,5 @@
   // ---------- Огляд: «Ефір зараз» ----------
-  const LIVE_TONE = { ready: "ok", ready_fallback: "ok", notification: "info", low_confidence: "warn", blacklist: "warn",
+  const LIVE_TONE = { ready: "ok", ready_fallback: "ok", low_confidence: "warn", blacklist: "warn",
     garbage: "warn", short_garbage: "warn", bare_callsign: "warn", dictionary_echo: "warn", empty_text: "", whisper_error: "bad" };
   const LIVE_PHRASES_KEY = "radio345:live-phrases";
   try { $("live-phrases").checked = localStorage.getItem(LIVE_PHRASES_KEY) === "on"; } catch (_) { /* типово — усе */ }

@@ -11,7 +11,7 @@ plain_tokens = words
 
 
 # Шум приміщення (клавіатура тощо) — артефакт тестової установки: окремо від шуму ефіру.
-SPEECH, UNCLEAR, NON_SPEECH = ("speech",), ("unclear",), ("noise", "notification")
+SPEECH, UNCLEAR, NON_SPEECH = ("speech",), ("unclear",), ("noise",)
 ROOM = ("room",)
 
 

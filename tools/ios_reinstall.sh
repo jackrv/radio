@@ -35,6 +35,7 @@ sync_snapshot() {
   (umask 077; mkdir -p "$SNAPSHOT/tools" "$SNAPSHOT/apps/ios" "$SNAPSHOT/.local-ios")
   chmod 700 "$SNAPSHOT"
   rsync -a --delete --exclude xcuserdata "$ROOT/apps/ios/" "$SNAPSHOT/apps/ios/"
+  cp "$ROOT/apps/mobile.properties" "$SNAPSHOT/apps/mobile.properties"
   cp "$ROOT/tools/ios_reinstall.sh" "$SNAPSHOT/tools/ios_reinstall.sh"
   printf '%s\n' "$DEVICE" > "$SNAPSHOT/.local-ios/device-id"
   if [[ "$STATE/last-install" -nt "$SNAPSHOT/.local-ios/last-install" ]]; then

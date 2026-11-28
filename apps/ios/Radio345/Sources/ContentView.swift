@@ -485,20 +485,12 @@ struct SettingsView: View {
     @Environment(RadioModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var isSheet = false
-    @State private var piHost = ""
-    @State private var hostLoaded = false
 
     var body: some View {
         @Bindable var settings = model.settings
         @Bindable var bindable = model
         Form {
             if isSheet {
-                Section {
-                    Toggle("Відсіювати сигнали в «Наживо»", isOn: $settings.filterSignals)
-                        .onChange(of: settings.filterSignals) { model.settingsChanged() }
-                } footer: {
-                    Text("Звуки сповіщень телефонів не граються. Початок кожної передачі звучить на ~2–3 с пізніше: приймач чекає, щоб відрізнити сигнал від мовлення.")
-                }
                 Section {
                     Toggle("Вмикати «Вдома» автоматично", isOn: $settings.autoHome)
                 } footer: {
@@ -521,38 +513,18 @@ struct SettingsView: View {
                 Text("До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази; регістр і розділові знаки не важливі. Сторінка — свайп праворуч від рації.")
             }
 
-            Section {
-                TextField("Адреса Pi (напр. radio345)", text: $piHost)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    .onSubmit { applyHost() }
-            } header: {
-                Text("Підключення")
-            } footer: {
-                Text("Усі канали, тексти й вибірки надходять із Pi. Адреса в Tailscale; порт типово 8346. Доступ лише з вашого облікового запису Tailscale.")
-            }
         }
         .scrollContentBackground(.hidden)
         .background(Color.radioBg.ignoresSafeArea())
-        .onAppear { piHost = model.settings.piHost; hostLoaded = true }
-        .onDisappear { applyHost() }
         .navigationTitle(isSheet ? "Налаштування" : "Підключення")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button(isSheet ? "Готово" : "Зберегти") {
-                applyHost()
                 if isSheet { dismiss() }
             }
         }
     }
 
-    private func applyHost() {
-        guard hostLoaded else { return }
-        let host = piHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        if host != model.settings.piHost {
-            model.settings.piHost = host
-            model.hostChanged(.pi)
-        }
-    }
 }
 
 
@@ -579,47 +551,52 @@ struct SelectionPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Вибірка").font(.largeTitle.bold())
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text("Вибірка").font(.title3.bold())
+                if searched { Text("\(total)").font(.caption).foregroundStyle(Color.radioMuted) }
+                Spacer(minLength: 0)
+                Menu("Період") {
+                    Button("Сьогодні") { until = Date(); since = Calendar.current.startOfDay(for: until) }
+                    Button("24 години") { until = Date(); since = until.addingTimeInterval(-86400) }
+                    Button("7 днів") { until = Date(); since = until.addingTimeInterval(-7 * 86400) }
+                }.font(.caption)
+                Button(busy ? "Пошук…" : "Знайти") { search() }
+                    .font(.caption).buttonStyle(.borderedProminent).controlSize(.small)
+                    .disabled(busy || terms.isEmpty || since >= until)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
+                HStack(spacing: 5) {
                     ForEach(Array(terms.enumerated()), id: \.offset) { _, term in
-                        Text(term).font(.caption).padding(.horizontal, 10).padding(.vertical, 5)
+                        Text(term).font(.caption2).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(Color.radioLime.opacity(0.12), in: Capsule())
                     }
                 }
             }
-            if terms.isEmpty { Text("Додайте фрази в налаштуваннях рації").font(.subheadline).foregroundStyle(Color.radioMuted) }
-            DatePicker("Від", selection: $since, displayedComponents: [.date, .hourAndMinute])
-            DatePicker("До", selection: $until, displayedComponents: [.date, .hourAndMinute])
-            HStack {
-                Button("Сьогодні") { until = Date(); since = Calendar.current.startOfDay(for: until) }
-                Button("24 год") { until = Date(); since = until.addingTimeInterval(-86400) }
-                Button("7 днів") { until = Date(); since = until.addingTimeInterval(-7 * 86400) }
-                Spacer()
-                Button(busy ? "Пошук…" : "Знайти") { search() }
-                    .buttonStyle(.borderedProminent).disabled(busy || terms.isEmpty || since >= until)
-            }.font(.caption)
+            if terms.isEmpty { Text("Додайте фрази в налаштуваннях рації").font(.caption).foregroundStyle(Color.radioMuted) }
+            HStack(spacing: 8) {
+                SelectionDateButton(label: "Від", value: $since)
+                SelectionDateButton(label: "До", value: $until)
+            }
             if since >= until { Text("Початок має бути раніше завершення").font(.caption).foregroundStyle(Color.radioBad) }
             if let error { Text(error).font(.caption).foregroundStyle(Color.radioBad) }
             if changed { Text("Фільтри змінено — натисніть «Знайти»").font(.caption).foregroundStyle(Color.radioMuted) }
-            if searched { Text("Знайдено: \(total)").font(.caption).foregroundStyle(Color.radioMuted) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if searched && items.isEmpty && !busy && error == nil { Text("За цей період збігів немає").padding(.vertical) }
-                    ForEach(items) { item in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(Date(timeIntervalSince1970: item.created), format: .dateTime.hour().minute().second())
-                                    .font(.title2.monospacedDigit().bold()).foregroundStyle(Color.radioLime)
-                                Spacer()
-                                Text(Date(timeIntervalSince1970: item.created), format: .dateTime.day().month().year())
-                                    .font(.caption).foregroundStyle(Color.radioMuted)
-                            }
-                            Text(item.text).font(.body).textSelection(.enabled)
-                            Text((item.reviewed ? "Розмічено · " : "Без розмітки · ") + item.mentions.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Color.radioMuted)
-                        }.padding(.vertical, 10)
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        let date = Date(timeIntervalSince1970: item.created)
+                        if index == 0 || !Calendar.current.isDate(date, inSameDayAs: Date(timeIntervalSince1970: items[index - 1].created)) {
+                            Text(date, format: .dateTime.day().month().year())
+                                .font(.caption2).foregroundStyle(Color.radioMuted).padding(.top, 10).padding(.bottom, 2)
+                        }
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(date, format: .dateTime.hour().minute())
+                                .font(.title2.monospacedDigit().bold()).foregroundStyle(Color.radioLime)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Text(item.text).font(.body).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(.vertical, 7)
                         Divider()
                     }
                     if items.count < total {
@@ -629,7 +606,7 @@ struct SelectionPage: View {
                 }
             }
         }
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 40)
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
         .foregroundStyle(Color.white)
     }
 
@@ -653,6 +630,34 @@ struct SelectionPage: View {
                     (error is DecodingError ? "Не вдалося прочитати відповідь Pi" : "Pi недоступний. Перевірте Tailscale та спробуйте ще раз")
             }
             if generation == token { busy = false }
+        }
+    }
+}
+
+
+private struct SelectionDateButton: View {
+    let label: String
+    @Binding var value: Date
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack(spacing: 4) {
+                Text(label).foregroundStyle(Color.radioMuted)
+                Text(value, format: .dateTime.day().month(.twoDigits).hour().minute())
+                    .monospacedDigit().lineLimit(1)
+            }.font(.caption).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered).controlSize(.small)
+        .accessibilityLabel("\(label): \(value.formatted(date: .complete, time: .shortened))")
+        .popover(isPresented: $open) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(label).font(.headline)
+                DatePicker(label, selection: $value, displayedComponents: [.date, .hourAndMinute])
+                    .labelsHidden().datePickerStyle(.compact)
+                Button("Готово") { open = false }.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding().presentationCompactAdaptation(.popover)
         }
     }
 }

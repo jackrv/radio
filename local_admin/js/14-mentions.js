@@ -2,7 +2,7 @@
   let mentionSelection = null;
   const mentionPanel = el('section'); mentionPanel.dataset.panel = 'mentions'; mentionPanel.hidden = true;
   mentionPanel.append(el('h2', '', 'Вибірки за згадками'),
-    el('p', 'muted', 'У розмічених записах шукаємо лише в еталоні, у нерозмічених — у поточному тексті розпізнавання. Шум, сигнали й кімната, а також нерозмічене, яке відсіяла програма, виключені. Хибне розпізнавання може пропустити згадку.'));
+    el('p', 'muted', 'У розмічених записах шукаємо лише в еталоні, у нерозмічених — у поточному тексті розпізнавання. Шум і кімната, а також нерозмічене, яке відсіяла програма, виключені. Хибне розпізнавання може пропустити згадку.'));
   const mentionForm = el('form', 'mention-form');
   const mentionTerms = el('input', 'mention-term-input'); mentionTerms.type = 'text'; mentionTerms.placeholder = '＋ Слово або фраза';
   mentionTerms.autocomplete = 'off';
@@ -306,7 +306,7 @@
       }
       mentionLoaded += result.items.length; mentionOffset = mentionLoaded;
       const sorting=mentionQuery.get('order')==='unreviewed'?'Спершу нерозмічені; у кожній групі — за часом.':'За вибраним порядком часу.';
-      mentionFeedback.textContent = `Знайдено ${result.total}; показано ${mentionLoaded}. ${sorting} Нерозмічені виділено кольором. Шум, сигнали й кімнату виключено. Період зафіксовано на час пошуку.`;
+      mentionFeedback.textContent = `Знайдено ${result.total}; показано ${mentionLoaded}. ${sorting} Нерозмічені виділено кольором. Шум і кімнату виключено. Період зафіксовано на час пошуку.`;
       mentionMore.hidden = mentionLoaded >= result.total;
     } catch (error) { if(revision===mentionRevision)mentionFeedback.textContent = error.message; }
     finally { if(revision===mentionRevision){mentionSearch.disabled = false; mentionMore.disabled = false;} }

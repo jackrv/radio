@@ -530,17 +530,11 @@ private fun HistoryRow(model: RadioModel, clip: Clip) {
 private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> Unit) {
     val settings = model.settings
     val focus = LocalFocusManager.current
-    var piHost by remember { mutableStateOf(settings.piHost) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.notifyInBackground = granted
     }
 
-    /** Адреса застосовується, коли введення завершено, а не на кожну літеру. */
-    fun commitHosts() {
-        if (piHost.trim() != settings.piHost) { settings.piHost = piHost.trim(); model.hostChanged(Receiver.PI) }
-    }
-
-    fun close() { focus.clearFocus(); commitHosts(); onClose() }
+    fun close() { focus.clearFocus(); onClose() }
     if (isSheet) BackHandler { close() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -552,11 +546,6 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (isSheet) {
-                Section(footer = "Звуки сповіщень телефонів не граються. Початок кожної передачі звучить на ~2–3 с пізніше: приймач чекає, щоб відрізнити сигнал від мовлення.") {
-                    ToggleRow("Відсіювати сигнали в «Наживо»", settings.filterSignals) {
-                        settings.filterSignals = it; model.settingsChanged()
-                    }
-                }
                 Section(footer = "Коли телефон повертається в мережу приймача, звук вимикається, щоб його мікрофон не чув телефон. Режим знімається сам, щойно телефон виходить із цієї мережі.") {
                     ToggleRow("Вмикати «Вдома» автоматично", settings.autoHome) { settings.autoHome = it }
                 }
@@ -572,10 +561,6 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                 androidx.compose.material3.OutlinedTextField(value = settings.selectionTerms,
                     onValueChange = { settings.selectionTerms = it }, label = { Text("Фрази") },
                     minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
-            }
-            Section(header = "Підключення",
-                footer = "Усі канали, тексти й вибірки надходять із Pi. Адреса в Tailscale; порт типово 8346. Доступ лише з вашого облікового запису Tailscale.") {
-                HostField(piHost, "Адреса Pi (напр. radio345)", { piHost = it }) { focus.clearFocus(); commitHosts() }
             }
         }
     }
@@ -617,15 +602,6 @@ private fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, on
         }
     }
 }
-
-@Composable
-private fun HostField(value: String, label: String, onChange: (String) -> Unit, onDone: () -> Unit) {
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = RadioColors.lime, unfocusedBorderColor = RadioColors.border))
-}
-
 
 @Composable
 private fun SelectionPage(model: RadioModel) {

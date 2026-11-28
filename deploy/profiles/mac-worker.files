@@ -34,8 +34,6 @@
 /shared/model_exclusion.py
 /shared/model_pause.py
 /shared/move_data.py
-/shared/notification_spectral.py
-/shared/notification_templates.py
 /shared/paths.py
 /shared/phrase_patterns.py
 /shared/private_files.py

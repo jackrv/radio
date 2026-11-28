@@ -7,7 +7,6 @@
     empty_text: "Whisper тексту не дав (часто тиша або зациклення)", low_rms: "Затихо — до Whisper не дійшло",
     blacklist: "Текст збігся з фразою-галюцинацією з чорного списку — відкинуто", garbage: "Довге сміття Whisper — відкинуто",
     short_garbage: "Короткий шум зі списку — відкинуто", bare_callsign: "Лише позивний без змісту — відкинуто",
-    notification: "Фільтр сигналів визнав звуком сповіщення — до Whisper не дійшло",
     dictionary_echo: "Whisper переписав перелік назв із підказки — відкинуто", low_confidence: "Коротка фраза з низькою впевненістю — відкинуто",
   };
   // navigator.clipboard є лише на https і localhost; панель Pi — http-адреса Tailscale.
@@ -108,7 +107,7 @@
       pill.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
     }
   }
-  const ROW_KIND = { speech: "Мовлення", unclear: "Нерозбірливо", noise: "Шум", notification: "Сигнал", room: "Кімната" };
+  const ROW_KIND = { speech: "Мовлення", unclear: "Нерозбірливо", noise: "Шум", room: "Кімната" };
   function recordingRow(item, controller) {
     const row = el("div", "recording-row");
     row.tabIndex = 0; row.setAttribute?.("role", "button");
@@ -139,7 +138,7 @@
       const editing = typed !== undefined && controller.dirty;
       text.className = editing || item.reference != null ? "row-text" : "row-text heard";
       text.textContent = editing ? typed || "—" : item.reference || heard || "Whisper: порожньо — варто прослухати";
-      // Суперечність розмітки: «мовлення» без тексту або шум / кімната / сигнал із текстом.
+      // Суперечність розмітки: «мовлення» без тексту або шум / кімната із текстом.
       const reference = (item.reference || "").trim(), speechLike = ["speech", "unclear"].includes(item.label);
       const conflict = item.reference != null && (speechLike ? !reference : Boolean(reference));
       row.classList.toggle("conflict", conflict);
@@ -518,7 +517,7 @@
       for (const group of $("recording-view").querySelectorAll?.("optgroup") || [])
         group.hidden = ![...group.children].some(option => !option.hidden); }
     const quality = summary.quality;
-    $("recording-summary-details").textContent = `Записів: ${Object.values(summary.statuses).reduce((a,b) => a+b, 0)} · перевірено: ${summary.reviewed} · аудіо: ${(summary.bytes / 1048576).toFixed(1)} МБ · WER Whisper: ${pct(quality.raw_text.wer)} · WER виходу: ${pct(quality.final_text.wer)} · мовлення без тексту: ${summary.missed_speech} · хибний текст на шумі ефіру/сигналі: ${summary.false_text} · кімнатний шум: ${summary.room ?? 0} (з текстом: ${summary.room_false_text ?? 0}) · кілька передач у записі: ${summary.multiple_messages ?? 0} з ${summary.speech_reviewed ?? 0} · точність «кому»: ${pct(summary.roles?.recipient?.accuracy)} (${summary.roles?.recipient?.evaluated || 0}) · «від кого»: ${pct(summary.roles?.sender?.accuracy)} (${summary.roles?.sender?.evaluated || 0}). Неперевірені: ${summary.low_rms_retention_seconds != null ? `тихі — ${Math.round(summary.low_rms_retention_seconds / 60)} хв, решта — ` : ""}${summary.retention_days} днів / ${(summary.max_bytes / 1073741824).toFixed(1)} ГБ; перевірені зберігаються.`;
+    $("recording-summary-details").textContent = `Записів: ${Object.values(summary.statuses).reduce((a,b) => a+b, 0)} · перевірено: ${summary.reviewed} · аудіо: ${(summary.bytes / 1048576).toFixed(1)} МБ · WER Whisper: ${pct(quality.raw_text.wer)} · WER виходу: ${pct(quality.final_text.wer)} · мовлення без тексту: ${summary.missed_speech} · хибний текст на шумі ефіру: ${summary.false_text} · кімнатний шум: ${summary.room ?? 0} (з текстом: ${summary.room_false_text ?? 0}) · кілька передач у записі: ${summary.multiple_messages ?? 0} з ${summary.speech_reviewed ?? 0} · точність «кому»: ${pct(summary.roles?.recipient?.accuracy)} (${summary.roles?.recipient?.evaluated || 0}) · «від кого»: ${pct(summary.roles?.sender?.accuracy)} (${summary.roles?.sender?.evaluated || 0}). Неперевірені: ${summary.low_rms_retention_seconds != null ? `тихі — ${Math.round(summary.low_rms_retention_seconds / 60)} хв, решта — ` : ""}${summary.retention_days} днів / ${(summary.max_bytes / 1073741824).toFixed(1)} ГБ; перевірені зберігаються.`;
     // Шапка: плитки — головна мета («Без правок», зі шкалою), сьогоднішня робота, WER до → після, записів у виді.
     // Плитки щоразу створюються наново, тож при оновленні значення «спливають» (анімація в CSS).
     {
@@ -608,17 +607,6 @@
       card.append(header);
       // «Фартушок» під карткою: текст Whisper (з «Повернути розпізнане») і технічні деталі.
       const apron = el("div", "recording-apron");
-      {
-        const sample = el("button", "ghost small-button", "＋ До зразків сигналу"); sample.type = "button";
-        sample.title = "Зробити цей звук зразком фільтра сигналів (лише чистий сигнал без мовлення)";
-        sample.addEventListener("click", () => action(async () => {
-          if (!twice(sample, "Лише чистий сигнал? Ще раз")) return;
-          await request(`/api/recordings/${item.id}/notification-sample`, "POST", { confirmed_isolated: true });
-          sample.disabled = true; sample.textContent = "✓ у зразках";
-          note("Зразок додано. Він почне діяти після перезапуску (кнопка внизу меню).");
-        }));
-        apron.sample = sample;
-      }
       const details = el("details", "recording-details");
       details.append(el("summary", "", "Технічні деталі"));
       details.append(el("p", "muted small", `Тривалість: ${fix(signal.duration_s)} с · рівень: ${fix(signal.rms_dbfs, 1)} dBFS · кліпінг: ${pct(signal.clipping_ratio)} · Whisper: ${fix(d.whisper_s)} с · Qwen: ${fix(d.qwen_s)} с · черга: ${fix(d.queue_wait_s)} с`));
@@ -645,8 +633,8 @@
       }
       showQuality(item); details.append(qualityLine);
       const form = el("form"), input = el("textarea");
-      // Тип запису — кнопками; «Шум ефіру», «Сигнал» і «Кімната» зберігаються одразу (без тексту й ролей).
-      const CATEGORIES = [["speech", "1 Мовлення"], ["noise", "2 Шум ефіру"], ["notification", "3 Сигнал"], ["unclear", "4 Нерозбірливо"], ["room", "5 Кімната / клавіатура"]];
+      // Тип запису — кнопками; «Шум ефіру» і «Кімната» зберігаються одразу (без тексту й ролей).
+      const CATEGORIES = [["speech", "1 Мовлення"], ["noise", "2 Шум ефіру"], ["unclear", "3 Нерозбірливо"], ["room", "4 Кімната / клавіатура"]];
       const category = { value: item.label || "speech" };
       const segmented = el("div", "segmented");
       const categoryButtons = {};
@@ -1126,9 +1114,6 @@
         restore.addEventListener("click", () => { input.value = heardText; grow(); updateDirty(); checkText(0); suggest(); });
         rawRow.append(restore);
       }
-      if (typeof d.notification_score === "number")
-        details.append(el("p", "muted small", `Фільтр сигналів: схожість ${fix(d.notification_score)}${d.notification_candidate ? " (кандидат)" : ""} · поза збігом ${fix(d.notification_outside_s)} с · стороннє ${pct(d.notification_extra)}`));
-      details.append(apron.sample);
       details.append(el("pre", "", JSON.stringify(d, null, 2)));
       apron.append(rawRow, details);
       card.append(form); $("recordings").append(deck, card, apron);
@@ -1187,7 +1172,7 @@
   rememberValue("learning-filter", "radio345:learning-filter");
   rememberValue("role", "radio345:preview-role");
 
-  const loaders = { recordings: () => recordings(true), overview, flow: () => flowView(), filter: filterView, dictionaries, codes: dailyCodes, texts, learning, settings, users, activity: () => activity(), system, sessions: system, storage: system, checks: system, quality: async () => { await quality(); await training(); }, experiments, preview: roles };
+  const loaders = { recordings: () => recordings(true), overview, flow: () => flowView(), dictionaries, codes: dailyCodes, texts, learning, settings, users, activity: () => activity(), system, sessions: system, storage: system, checks: system, quality: async () => { await quality(); await training(); }, experiments, preview: roles };
 
   // ---------- Швидка розмітка архіву: активна картка, клавіші, швидкість ----------
   const REVIEW_PREFS = "radio345:review-prefs";
@@ -1311,7 +1296,7 @@
       if (current.audio.paused) current.audio.play().catch(() => {}); else current.audio.pause();
     } else if (["1", "2", "3", "4", "5"].includes(event.key)) {
       event.preventDefault();
-      current.setCategory(["speech", "noise", "notification", "unclear", "room"][Number(event.key) - 1], true);
+      current.setCategory(["speech", "noise", "unclear", "room"][Number(event.key) - 1], true);
       if (["1", "4"].includes(event.key)) current.focusText();
     } else if (event.key === "j" || event.key === "о" || event.key === "ArrowDown") { event.preventDefault(); stepReview(1); }
     else if (event.key === "k" || event.key === "л" || event.key === "ArrowUp") { event.preventDefault(); stepReview(-1); }

@@ -14,7 +14,6 @@ import hashlib
 import ipaddress
 import itertools
 import json
-import sqlite3
 import os
 import queue
 import shutil
@@ -33,10 +32,6 @@ LIVE_MAX_PENDING_S = 1.5    # наживо: відставання понад ц
 BURST_S = 3.0
 LIVE_BURST_S = 1.5
 BYTES_PER_S = 4000          # 32 кбіт/с
-# «Наживо без сигналів»: скільки притримувати початок сегмента (див. SignalGate).
-HOLD_PREROLL_S = 0.5        # PREROLL_MS приймача
-HOLD_MARGIN_S = 0.2
-MAX_HOLD_S = 4.0
 # PTT з iPhone: PCM16 моно 16 кГц у бінарних повідомленнях WebSocket.
 TX_MAX_S = 120.0            # довша передача обривається (захист від завислої кнопки)
 TX_IDLE_S = 3.0             # без даних стільки — з'єднання вважається обірваним
@@ -250,77 +245,6 @@ def runtime_count(name):
         pass
 
 
-class SignalGate:
-    """Канал «наживо без сигналів»: початок сегмента притримується, доки не ясно,
-    чи це звук сповіщення.
-
-    Сегмент, що закінчився за ``hold_s``, оцінюється тим самим спектральним фільтром,
-    що й у приймачі; сигнал не грається. Довший сегмент сигналом бути не може
-    (зразок + звук поза збігом + preroll/тиша) — його відпускаємо, далі він іде наживо.
-    Ціна — затримка початку кожної передачі на ``hold_s``.
-    """
-
-    def __init__(self, sample_rate, emit, matcher=None, mode_getter=None):
-        self.sample_rate = sample_rate
-        self.emit = emit
-        self.matcher = matcher
-        self.mode_getter = mode_getter
-        self.held = None
-        self.held_bytes = 0
-        self.dropped = 0
-
-    @property
-    def active(self):
-        m = self.matcher
-        mode = self.mode_getter() if self.mode_getter else "active"
-        return m is not None and bool(m.templates) and mode != "off"
-
-    @property
-    def hold_s(self):
-        from shared.notification_spectral import HOP
-        longest = max((t.frames for t in self.matcher.templates), default=0) * HOP / self.sample_rate
-        return min(HOLD_PREROLL_S + longest + self.matcher.max_outside_s + HOLD_MARGIN_S, MAX_HOLD_S)
-
-    def feed(self, pcm, phase):
-        if phase == "start":
-            if self.held is not None:  # попередній сегмент без «end»: не губимо
-                self.emit(b"".join(self.held))
-            if not self.active:
-                self.held = None
-                self.emit(pcm)
-                return
-            self.held, self.held_bytes = [pcm], len(pcm)
-            return
-        if self.held is None:
-            self.emit(pcm)
-            return
-        self.held.append(pcm)
-        self.held_bytes += len(pcm)
-        if phase == "end":
-            segment = b"".join(self.held)
-            self.held = None
-            if self._is_signal(segment):
-                self.dropped += 1
-                runtime_count("radio_stream.signal_dropped")
-            else:
-                self.emit(segment)
-        elif self.held_bytes / 2 / self.sample_rate > self.hold_s:
-            self.emit(b"".join(self.held))
-            self.held = None
-
-    def _is_signal(self, segment):
-        if not self.active:
-            return False
-        result = self.matcher.score_pcm(segment)
-        if result is None:
-            return False
-        if isinstance(result, dict):
-            score, outside, extra = result.get("score"), result.get("outside_s"), result.get("extra_ratio")
-        else:
-            score, outside, extra = (getattr(result, k, None) for k in ("score", "outside_s", "extra_ratio"))
-        if score is None:
-            return False
-        return bool(self.matcher.is_candidate(score, outside, extra))
 
 
 class TailnetPeers:
@@ -531,10 +455,7 @@ class RadioStream:
         self.channels = {
             "selected": _Channel("selected", sample_rate, MAX_PENDING_S, log, BURST_S),
             "live": _Channel("live", sample_rate, LIVE_MAX_PENDING_S, log, LIVE_BURST_S),
-            "live_clean": _Channel("live_clean", sample_rate, LIVE_MAX_PENDING_S + MAX_HOLD_S, log, LIVE_BURST_S),
         }
-        self.gate = SignalGate(sample_rate, self.channels["live_clean"].mixer.add)
-        self._gate_queue = queue.Queue(2000)
         self.peers = peers or TailnetPeers()
         # Передача: поки що звук грає на динаміках Mac; з передавачем — на його вхід + PTT.
         self.transmit_enabled = bool(transmit)
@@ -591,20 +512,15 @@ class RadioStream:
         """Кадри мовлення з VAD у реальному часі; викликається з потоку захоплення.
 
         ``phase``: start (preroll + перший кадр), frame, end (останній кадр сегмента).
-        Сира копія йде одразу; оцінка сигналів — в окремому потоці, щоб не гальмувати захоплення.
+        Звук передається одразу, без додаткової затримки.
         """
         if self._stop.is_set():
             return
         self._air_at = float("-inf") if phase == "end" else time.monotonic()
         self.channels["live"].mixer.add(pcm)
-        try:
-            self._gate_queue.put_nowait((pcm, phase))
-        except queue.Full:
-            runtime_count("radio_stream.gate_overflow")
-
     def features(self):
         """Що вміє саме цей вузол: застосунок ховає недоступне, а не вгадує за адресою."""
-        return ["live", "live_clean", "selected", "events", "clips", *(("transmit",) if self.transmit_enabled else ())]
+        return ["live", "selected", "events", "clips", *(("transmit",) if self.transmit_enabled else ())]
 
     def on_air(self):
         """Зараз іде мовлення; без кінця сегмента згасає само."""
@@ -646,23 +562,7 @@ class RadioStream:
                 self._tx_lock.release()
         return time.monotonic() - started, total, reason
 
-    def set_signal_matcher(self, matcher, mode_getter):
-        """Фільтр сигналів приймача для каналу «наживо без сигналів»; режим — як у приймачі."""
-        self.gate.matcher = matcher
-        self.gate.mode_getter = mode_getter
 
-    def _gate_loop(self):
-        while not self._stop.is_set():
-            try:
-                pcm, phase = self._gate_queue.get(timeout=0.5)
-            except queue.Empty:
-                continue
-            try:
-                self.gate.feed(pcm, phase)
-            except Exception:
-                runtime_count("radio_stream.gate_error")
-                if self.log:
-                    self.log.exception("Потік для iPhone: помилка відсіювання сигналів")
 
     def history(self, after=0):
         with self._history_lock:
@@ -696,8 +596,7 @@ class RadioStream:
         self._server.daemon_threads = True
         for channel in self.channels.values():
             channel.start(self._stop, self._threads)
-        for target, name in ((self._server.serve_forever, "radio-stream-http"),
-                             (self._gate_loop, "radio-stream-gate")):
+        for target, name in ((self._server.serve_forever, "radio-stream-http"),):
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
             self._threads.append(t)
@@ -767,8 +666,6 @@ def _handler_for(stream):
                 return self._stream(stream.channels["live"])
             if url.path == "/transmit":
                 return self._transmit()
-            if url.path == "/live-clean.mp3":
-                return self._stream(stream.channels["live_clean"])
             if url.path == "/events":
                 try:
                     after = int((query.get("after") or ["0"])[0])
@@ -778,9 +675,8 @@ def _handler_for(stream):
                     "clips": stream.history(after),
                     "session": stream.session,
                     "listeners": stream.listeners,
-                    "live_listeners": stream.channels["live"].listeners + stream.channels["live_clean"].listeners,
+                    "live_listeners": stream.channels["live"].listeners,
                     "at_home": stream.peers.is_home(self.client_address[0]),
-                    "signals_dropped": stream.gate.dropped,
                     "transmit": stream.transmit_enabled,
                     "transmitting": stream._tx_active,
                     "air": stream.on_air(),
@@ -798,7 +694,7 @@ def _handler_for(stream):
                     result = selection(query)
                 except ValueError as exc:
                     return self._send(422, json.dumps({"error": str(exc)}, ensure_ascii=False).encode(), "application/json")
-                except (OSError, sqlite3.Error):
+                except OSError:
                     return self._send(503, b'{"error":"archive unavailable"}', "application/json")
                 return self._send(200, json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
             if url.path.startswith("/clip/") and url.path.endswith(".mp3"):

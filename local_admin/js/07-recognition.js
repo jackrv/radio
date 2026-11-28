@@ -909,7 +909,7 @@
         const tone = r.worse ? "bad" : r.better ? "ok" : "";
         const summary = el("div", `summary ${tone}`);
         summary.append(el("b", "", r.changed ? `Змінилося фраз: ${r.changed} — краще ${r.better}, гірше ${r.worse}` : "Жодна фраза не змінилася"),
-          el("div", "small muted", `Мовлення: ${r.records} · шум/сигнали/кімната: ${b.non_speech_records || 0} · без правок ${b.no_edits} → ${a.no_edits} · пропущено ${b.missed} → ${a.missed} · хибний текст ${b.false_text} → ${a.false_text} · помилка в словах ${pct(b.wer)} → ${pct(a.wer)} · позивні ${b.callsigns_hit} → ${a.callsigns_hit} з ${a.callsigns_ref} (хибних ${b.callsigns_false} → ${a.callsigns_false}) · команди ${b.commands_hit} → ${a.commands_hit} з ${a.commands_ref}`));
+          el("div", "small muted", `Мовлення: ${r.records} · шум/кімната: ${b.non_speech_records || 0} · без правок ${b.no_edits} → ${a.no_edits} · пропущено ${b.missed} → ${a.missed} · хибний текст ${b.false_text} → ${a.false_text} · помилка в словах ${pct(b.wer)} → ${pct(a.wer)} · позивні ${b.callsigns_hit} → ${a.callsigns_hit} з ${a.callsigns_ref} (хибних ${b.callsigns_false} → ${a.callsigns_false}) · команди ${b.commands_hit} → ${a.commands_hit} з ${a.commands_ref}`));
         out.replaceChildren(summary);
         for (const c of r.examples) {
           const item = el("div", `eval-item ${c.delta > 0 ? "bad" : c.delta < 0 ? "ok" : ""}`);
@@ -1058,10 +1058,6 @@
     WHISPER_COMPRESSION_LIMIT: "Відкидати шматок зі стисненням вище (зациклення; 0 — вимкнено)",
     WHISPER_NO_SPEECH_PROB: "Шматок-тиша: no_speech вище (0 — вимкнено)",
     WHISPER_NO_SPEECH_LOGPROB: "…і впевненість нижча за (avg_logprob)",
-    SPECTRAL_NOTIFICATION_MODE: "Режим",
-    SPECTRAL_NOTIFICATION_THRESHOLD: "Поріг схожості на зразок",
-    SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S: "Звуку поза збігом не більше, с",
-    SPECTRAL_NOTIFICATION_MAX_EXTRA: "Сторонньої енергії не більше (0–1)",
     TELEGRAM_AUTO_DELETE_HOURS: "Автовидалення копій Telegram, год (0 — вимкнено)",
     TEXT_FIX_DOUBLE_OVER: "«прийом, прийом» → «прийнято, прийом»",
     TEXT_FIX_CLOSING_TURN: "Кінцеве «прийом» + випадкове слово → «прийнято, прийом»",
@@ -1072,9 +1068,6 @@
     { title: "Звук і нарізка на фрази", about: "Що вважати фразою — ще до Whisper.", fields: [
       ["restart", "VAD_LEVEL"], ["restart", "SILENCE_END_MS"], ["restart", "MIN_SPEECH_MS"], ["restart", "MAX_SEGMENT_S"],
       ["runtime", "MIN_RMS"], ["runtime", "LIVE_MIN_RMS"]] },
-    { title: "Фільтр сигналів сповіщень", about: "Звук телефона відкидається до Whisper.", link: ["filter", "Зразки й перевірка →"], fields: [
-      ["runtime", "SPECTRAL_NOTIFICATION_MODE"], ["runtime", "SPECTRAL_NOTIFICATION_THRESHOLD"],
-      ["runtime", "SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S"], ["runtime", "SPECTRAL_NOTIFICATION_MAX_EXTRA"]] },
     { title: "Whisper", about: "Підказка, другий шанс і шматки відповіді, що відкидаються мовчки.", fields: [
       ["runtime", "WHISPER_RETRY_WITHOUT_PROMPT"], ["runtime", "WHISPER_PROMPT_DAILY_CODE"],
       ["runtime", "WHISPER_COMPRESSION_LIMIT"], ["runtime", "WHISPER_NO_SPEECH_PROB"], ["runtime", "WHISPER_NO_SPEECH_LOGPROB"],
@@ -1091,7 +1084,7 @@
   ];
   // Має своє місце: «Система → Дані й копії» поруч з іншими строками зберігання.
   const SETTINGS_ELSEWHERE = new Set(["TELEGRAM_AUTO_DELETE_HOURS"]);
-  const RUNTIME_CHOICES = { off: "вимкнено", shadow: "лише оцінювати", active: "відкидати сигнали" };
+  const RUNTIME_CHOICES = { off: "вимкнено",  };
   let runtimeCurrent = null, restartCurrent = null;
   const showValue = (value, limits) => limits.type === "str" ? RUNTIME_CHOICES[value] || value
     : limits.type === "bool" ? (value ? "так" : "ні") : String(value).replace(".", ",");
@@ -1113,15 +1106,13 @@
   const SETTING_SLIDERS = {
     VAD_LEVEL: [0, 3, 1], SILENCE_END_MS: [200, 2000, 50], MIN_SPEECH_MS: [100, 2000, 50], MAX_SEGMENT_S: [5, 30, 1],
     MIN_RMS: [0, 0.06, 0.001], LIVE_MIN_RMS: [0, 0.06, 0.001],
-    SPECTRAL_NOTIFICATION_THRESHOLD: [0.5, 0.99, 0.01], SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S: [0, 3, 0.1],
-    SPECTRAL_NOTIFICATION_MAX_EXTRA: [0, 0.5, 0.01],
     WHISPER_COMPRESSION_LIMIT: [0, 6, 0.1], WHISPER_NO_SPEECH_PROB: [0, 1, 0.05], WHISPER_NO_SPEECH_LOGPROB: [-3, 0, 0.05],
     GARBAGE_MIN_WORDS: [4, 60, 1], GARBAGE_MIN_UNIQUE_RATIO: [0, 1, 0.05], GARBAGE_MAX_WORDS_PER_S: [1, 15, 0.5],
     GARBAGE_EXTRA_WORDS: [0, 20, 1], LOW_CONFIDENCE_MAX_WORDS: [0, 10, 1], LOW_CONFIDENCE_LOGPROB: [-3, 0, 0.05],
     DICTIONARY_ECHO_MIN_RUN: [0, 10, 1], COOLDOWN_S: [0, 120, 1], PHRASE_FRESH_S: [30, 3600, 30],
   };
   // Який фільтр (статус у lab.analysis filters) керується цим полем — поруч показуємо його цифри й вердикт.
-  const FILTER_OF_SETTING = { MIN_RMS: "low_rms", SPECTRAL_NOTIFICATION_MODE: "notification", GARBAGE_MIN_WORDS: "garbage",
+  const FILTER_OF_SETTING = { MIN_RMS: "low_rms", GARBAGE_MIN_WORDS: "garbage",
     LOW_CONFIDENCE_MAX_WORDS: "low_confidence", DICTIONARY_ECHO_MIN_RUN: "dictionary_echo", REJECT_BARE_CALLSIGN: "bare_callsign",
     WHISPER_COMPRESSION_LIMIT: "segment_loop", WHISPER_NO_SPEECH_PROB: "segment_silence", WHISPER_RETRY_WITHOUT_PROMPT: "empty_text" };
   const FILTER_OF_SECTION = { "Відсів тексту": ["blacklist", "short_garbage"] };

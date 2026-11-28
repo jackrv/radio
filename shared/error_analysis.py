@@ -276,11 +276,11 @@ def analyse(records, names):
 
 # Фільтри приймача: статус запису → назва. Порядок — як вони спрацьовують (docs/filters.md).
 FILTERS = {
-    "low_rms": "тихо (MIN_RMS)", "notification": "сигнал сповіщення", "empty_text": "порожній текст Whisper",
+    "low_rms": "тихо (MIN_RMS)", "empty_text": "порожній текст Whisper",
     "garbage": "довге сміття", "blacklist": "чорний список", "dictionary_echo": "перелік назв із підказки",
     "low_confidence": "коротке невпевнене", "short_garbage": "короткі вигадки", "bare_callsign": "лише позивний",
 }
-NON_SPEECH = ("noise", "room", "notification")
+NON_SPEECH = ("noise", "room")
 # Мовчазний відсів шматків Whisper (shared/whisper_result.py): статусу немає, рахується за whisper_segments.
 SEGMENT_FILTERS = {"segment_loop": ("loop", "шматок-зациклення Whisper"), "segment_silence": ("silence", "шматок-тиша Whisper")}
 # Особливі: empty_text — не поріг, а зациклення Whisper; low_rms без розмітки живе лише годину (TTL архіву).

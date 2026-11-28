@@ -17,7 +17,7 @@ from shared.paths import place, root_of
 # але це не почуте мовлення й не має потрапляти до робочої вибірки. Так само
 # не беремо нерозмічене, яке відсіяла програма (чорний список, низька впевненість,
 # луна словника…): це переважно шум із вигаданим текстом.
-SPEECH_FILTER = ("(label IS NULL OR label NOT IN ('noise','notification','room')) "
+SPEECH_FILTER = ("(label IS NULL OR label NOT IN ('noise','room')) "
                  "AND (reference IS NOT NULL OR status IN ('ready','empty_text'))")
 
 

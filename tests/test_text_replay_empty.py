@@ -9,7 +9,7 @@ from shared.text_replay import load_records, run
 def test_empty_sources_remain_in_speech_and_negative_denominators(tmp_path):
     store = RecordingStore(tmp_path/'archive')
     with store.connect() as db:
-        for number, label, reference in ((1,'speech','Клен 15, прийом'), (2,'noise',''), (3,'notification',''), (4,'room','')):
+        for number, label, reference in ((1,'speech','Клен 15, прийом'), (2,'noise',''), (3,'noise',''), (4,'room','')):
             db.execute('INSERT INTO recordings(id,created,status,bytes,data,reference,label) VALUES(?,?,?,?,?,?,?)',
                        (str(number)*32,1,'empty_text',0,json.dumps({'raw_text':'','final_text':''}),reference,label))
     speech = load_records(store.root)

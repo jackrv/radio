@@ -33,7 +33,7 @@ for text in ['Клен 12, прийом','Клен 12, я Дуб 34','Без з�
   remember_delivery(db,data['fix_id'],{'chat':{'id':1001},'message_id':88},'voice')
  store.save(b''.join(struct.pack('<h',int(8000*math.sin(i*.1))) if .2 <= i/16000 < 1.4 or 2 <= i/16000 < 3.7 else b'\0\0' for i in range(64000)),16000,data)
 sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-app=create_dashboard(db,'x'*43,port=port,samples_dir=root/'samples',diagnostics_path=root/'diagnostics.json',
+app=create_dashboard(db,'x'*43,port=port,diagnostics_path=root/'diagnostics.json',
  recordings_dir=store.root,launcher_root=root,experiments_dir=root/'experiments',backup_dir=root/'backups')
 print(json.dumps({'port':port}),flush=True)
 uvicorn.Server(uvicorn.Config(app,log_level='error')).run(sockets=[sock])

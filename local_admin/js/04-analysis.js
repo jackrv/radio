@@ -243,7 +243,7 @@
     blacklist: "Чорний список",
     text_fix: "Виправлення тексту",
   };
-  const IMPACT_LABELS = { noise: "шум", notification: "сигнал", room: "кімната" };
+  const IMPACT_LABELS = { noise: "шум", room: "кімната" };
   let impactTask = null;
   function impactPanel() {
     if (!impactTask) impactTask = serverJobPanel({button: $("text-impact-run"), box: $("text-impact-results"), kind: "impact",
@@ -264,7 +264,7 @@
       summary.append(el("span", `impact-count ${g.tone}${n ? "" : " zero"}`, `${g.title.split(" — ")[0]}: ${num(n)}`));
     }
     const parts = [summary, el("p", "muted small",
-      `Перевірено на ${num(report.records)} розмічених фразах мовлення і ${num(report.non_speech_records)} записах шуму, сигналів і кімнати.`)];
+      `Перевірено на ${num(report.records)} розмічених фразах мовлення і ${num(report.non_speech_records)} записах шуму й кімнати.`)];
     if (!report.checks.length) parts.push(el("p", "muted", "Активних текстових правил для перевірки немає."));
     for (const g of impactGroups()) {
       const items = by(g.effect);
@@ -469,7 +469,7 @@
     const box = $("experiments-result");
     box.replaceChildren(el("h3", "", info.title), el("p", "muted small", `${run.name} · ${info.details}`),
       el("p", "small", `${run.complete ? "Завершено" : "Незавершено — це частковий результат"}: ${run.done} / ${run.params.records || "?"} записів · помилок виконання ${s.errors ?? "невідомо"}. Модель: ${run.params.model || "не вказана"}.`),
-      el("p", "small", `Без правок: ${s.exact_phrases ?? "—"} / ${s.speech_records ?? "—"}; шум/сигнали: ${s.false_text_on_non_speech ?? "—"} / ${s.non_speech_records ?? "—"}; кімната: ${s.false_text_on_room_noise ?? "—"} / ${s.room_records ?? "—"}. «—» означає відсутність даних, а не нуль помилок.`));
+      el("p", "small", `Без правок: ${s.exact_phrases ?? "—"} / ${s.speech_records ?? "—"}; шум: ${s.false_text_on_non_speech ?? "—"} / ${s.non_speech_records ?? "—"}; кімната: ${s.false_text_on_room_noise ?? "—"} / ${s.room_records ?? "—"}. «—» означає відсутність даних, а не нуль помилок.`));
     if (data.comparison) { box.append(el("p", "muted small", `База: ${data.baseline}`), comparisonDetails(data.comparison)); }
     else box.append(el("p", "muted small", "Для порівняння потрібні завершені базовий рецепт «Як зараз у приймачі» та цей тест. Результати автоматично не вмикають зміни розпізнавання."));
     if (s.literal_phrases !== undefined) box.append(el('p','muted small',

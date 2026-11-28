@@ -6,9 +6,8 @@ from shared.archive_event_sync import sync_event_from_reference
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import Response
 
-from server.notification_samples import add_sample
 from shared.sqlite_connection import get_db
-from server.api.panel.models import RecordingRestore, RecordingReview, RoleSuggestion, TextCheck, ListeningHold, SampleConfirmation
+from server.api.panel.models import RecordingRestore, RecordingReview, RoleSuggestion, TextCheck, ListeningHold
 
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)\Z")
 
@@ -33,7 +32,6 @@ def register(app, ctx):
     db_path = ctx.db_path
     recordings = ctx.recordings
     actor = ctx.actor
-    samples_dir = ctx.samples_dir
 
     @app.post("/api/recordings/suggest-roles")
     def suggest_roles(payload: RoleSuggestion, admin=Depends(actor)):
@@ -194,11 +192,11 @@ def register(app, ctx):
     def recording_review(record_id: str, payload: RecordingReview, admin=Depends(actor)):
         if payload.label == "speech" and not payload.reference.strip():
             raise HTTPException(422, "Введіть почутий текст або позначте нерозбірливий запис")
-        if payload.label in ("noise", "notification", "room") and payload.reference.strip():
+        if payload.label in ("noise", "room") and payload.reference.strip():
             raise HTTPException(422, "Для запису без мовлення залиште текст порожнім")
         role_fields = {name: getattr(payload, name) for name in ("reference_recipient", "reference_sender", "multiple_messages")
                        if name in payload.model_fields_set}
-        if payload.label in ("noise", "notification", "room") and any(
+        if payload.label in ("noise", "room") and any(
                 isinstance(value, str) and value.strip() for value in role_fields.values()):
             raise HTTPException(422, "Для запису без мовлення позивні не вказуються")
         try:
@@ -234,19 +232,6 @@ def register(app, ctx):
         return result
 
 
-    @app.post("/api/recordings/{record_id}/notification-sample")
-    def recording_sample(record_id: str, payload: SampleConfirmation, admin=Depends(actor)):
-        """Чистий звук сповіщення з архіву стає зразком спектрального фільтра (після перезапуску)."""
-        if not payload.confirmed_isolated:
-            raise HTTPException(422, "Підтвердь, що у фрагменті немає мовлення")
-        try:
-            content = recordings.audio(record_id)
-        except (LookupError, ValueError):
-            raise HTTPException(404, "Аудіо запису недоступне") from None
-        try:
-            return add_sample(samples_dir, content, confirmed_isolated=True)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from None
 
     @app.put("/api/listening-hold")
     def listening_hold(payload: ListeningHold, admin=Depends(actor)):

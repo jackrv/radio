@@ -47,7 +47,6 @@ diagnostics-report.json
 .local-ios/
 .local-experiments/
 .local-models/
-.local-notification-sounds/
 .radio345.lock
 .radio345-owner.lock
 .radio345-worker.lock

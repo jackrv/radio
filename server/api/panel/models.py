@@ -7,7 +7,7 @@ class RecordingReview(BaseModel):
     reference_recipient: str | None = Field(default=None, max_length=300)
     reference_sender: str | None = Field(default=None, max_length=300)
     reference: str = Field(max_length=2000)
-    label: str = Field(pattern=r"^(speech|noise|notification|unclear|room)$")
+    label: str = Field(pattern=r"^(speech|noise|unclear|room)$")
     expected_revision: int = Field(ge=0)
     multiple_messages: bool | None = None
 
@@ -16,7 +16,7 @@ class RecordingRestore(BaseModel):
     """Стан запису до швидкої розмітки — для «↶ Скасувати» (reference=None — нерозмічений)."""
     expected_revision: int = Field(ge=0)
     reference: str | None = Field(default=None, max_length=2000)
-    label: str | None = Field(default=None, pattern=r"^(speech|noise|notification|unclear|room)$")
+    label: str | None = Field(default=None, pattern=r"^(speech|noise|unclear|room)$")
     reference_recipient: str | None = Field(default=None, max_length=300)
     reference_sender: str | None = Field(default=None, max_length=300)
     multiple_messages: bool | None = None
@@ -140,8 +140,6 @@ class PauseUpdate(BaseModel):
     expected_revision: int = Field(ge=0, strict=True)
 
 
-class SampleConfirmation(BaseModel):
-    confirmed_isolated: bool = Field(strict=True)
 
 
 class HomeMoveStart(BaseModel):

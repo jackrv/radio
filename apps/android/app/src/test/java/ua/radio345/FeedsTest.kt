@@ -12,6 +12,20 @@ import java.nio.file.Files
 
 /** Ті самі перевірки, що tests/ios_feeds_check.swift для iOS; тексти синтетичні. */
 class FeedsTest {
+    @Test fun connectionUsesProjectConfigInsteadOfOldPhoneAddresses() {
+        val old = android.content.SharedPreferences::class.java
+        val prefs = java.lang.reflect.Proxy.newProxyInstance(old.classLoader, arrayOf(old)) { _, method, args ->
+            when (method.name) {
+                "getString" -> if (args?.get(0) in listOf("radio345.host", "radio345.piHost")) "old.invalid" else args?.get(1)
+                "getBoolean" -> args?.get(1)
+                else -> null
+            }
+        } as android.content.SharedPreferences
+        val settings = ConnectionSettings(prefs)
+        assertEquals("${BuildConfig.RADIO345_HOST}:${BuildConfig.RADIO345_PORT}", settings.host(Receiver.PI))
+        assertFalse(settings.url("/events", Receiver.PI)!!.contains("old.invalid"))
+    }
+
     @Test fun archiveSelectionIsIndependentOfLiveHistory() {
         val response = SelectionResponse.parse("""{"items":[{"id":"synthetic","created":100,"text":"Клен 12","reviewed":true,"mentions":["клен"]}],"total":51}""")
         assertEquals(51, response.total)

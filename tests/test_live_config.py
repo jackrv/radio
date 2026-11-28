@@ -121,7 +121,7 @@ def test_runtime_settings_defaults_validation_and_conflicts(db_path):
     assert state["revision"] == 0 and state["values"]["COOLDOWN_S"] == project_config.COOLDOWN_S
     assert state["values"]["GARBAGE_MIN_WORDS"] == 12
     for bad in ({"COOLDOWN_S": -1}, {"GARBAGE_MIN_WORDS": 2.5}, {"LOG_CALLSIGNS_ONLY": 1}, {"MIN_RMS": 0.5},
-                {"SPECTRAL_NOTIFICATION_MODE": "loud"}, {"MODEL_REPO": "x"}):
+                {"UNKNOWN_MODE": "loud"}, {"MODEL_REPO": "x"}):
         with pytest.raises(ValueError):
             write_runtime_settings(db_path, bad, 0)
     saved = write_runtime_settings(db_path, {"COOLDOWN_S": 10}, 0)
@@ -134,10 +134,10 @@ def test_runtime_settings_defaults_validation_and_conflicts(db_path):
     with sqlite3.connect(db_path) as db:
         stored = json.loads(db.execute("SELECT values_json FROM runtime_settings").fetchone()[0])
     assert stored == {"COOLDOWN_S": 10.0}, "у базі — лише змінене відносно config.py"
-    write_runtime_settings(db_path, {"COOLDOWN_S": project_config.COOLDOWN_S, "SPECTRAL_NOTIFICATION_MODE": "shadow"}, 1)
+    write_runtime_settings(db_path, {"COOLDOWN_S": project_config.COOLDOWN_S, "MIN_RMS": 0.03}, 1)
     with sqlite3.connect(db_path) as db:
         stored = json.loads(db.execute("SELECT values_json FROM runtime_settings").fetchone()[0])
-    assert stored == {"SPECTRAL_NOTIFICATION_MODE": "shadow"}, "повернуте до config.py — більше не зберігається"
+    assert stored == {"MIN_RMS": 0.03}, "повернуте до config.py — більше не зберігається"
 
 
 def test_live_settings_apply_once_per_revision_and_survive_db_errors(db_path):
@@ -175,7 +175,7 @@ def test_receiver_applies_dictionary_and_settings_without_restart(db_path, tmp_p
     values = {k: getattr(project_config, k) for k in dir(project_config) if k.isupper()}
     config = SimpleNamespace(**{**values, "DB_PATH": str(db_path), "USE_LLM": False,
                                 "RECORDINGS_DIR": tmp_path / "recordings",
-                                "SPECTRAL_NOTIFICATION_MODE": "off",
+
                                 "NOTIFICATION_SOUNDS_DIR": tmp_path / "none"})
     empty = Callsigns.from_lines([])
     cooldown = Cooldown(3.0)
@@ -221,7 +221,7 @@ def test_local_panel_edits_runtime_settings(db_path, tmp_path):
     from server.api.local_dashboard import create_dashboard
     init_users_db(db_path)
     bootstrap_admin(db_path, 1001)
-    app = create_dashboard(db_path, KEY, samples_dir=tmp_path / "s", diagnostics_path=tmp_path / "d.json",
+    app = create_dashboard(db_path, KEY, diagnostics_path=tmp_path / "d.json",
                            recordings_dir=tmp_path / "r")
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 1)) as client:
         client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN})
@@ -242,7 +242,7 @@ def test_receiver_applies_whisper_prompt_list_without_restart(db_path, tmp_path)
     values = {k: getattr(project_config, k) for k in dir(project_config) if k.isupper()}
     config = SimpleNamespace(**{**values, "DB_PATH": str(db_path), "USE_LLM": False,
                                 "RECORDINGS_DIR": tmp_path / "recordings",
-                                "SPECTRAL_NOTIFICATION_MODE": "off",
+
                                 "NOTIFICATION_SOUNDS_DIR": tmp_path / "none"})
     empty = Callsigns.from_lines([])
     with patch("shared.recognition.WhisperRecognizer") as whisper:

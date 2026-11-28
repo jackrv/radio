@@ -12,7 +12,7 @@ from shared.telegram_media_store import FIX_RE
 from shared.telegram_recall import request_delete
 
 GRACE_S = 20
-NON_SPEECH = ('noise', 'notification', 'room')
+NON_SPEECH = ('noise',  'room')
 
 
 def stage(db, record_id, *, now=None):

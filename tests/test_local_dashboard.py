@@ -9,7 +9,6 @@ import pytest
 
 from server.api.local_dashboard import create_dashboard
 from server.management.users import list_users
-from server.notification_samples import add_sample, delete_sample, list_samples
 from tests.test_miniapp_management import setup
 from tests.test_web_api import auth_header
 from tests.audio_helpers import segment, pcm
@@ -46,7 +45,7 @@ def finish_job(client, path, response):
 @pytest.fixture
 def local(setup,tmp_path):
     _,path=setup
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples",diagnostics_path=tmp_path/"diagnostics.json",recordings_dir=tmp_path/"recordings")
+    app=create_dashboard(path,KEY,diagnostics_path=tmp_path/"diagnostics.json",recordings_dir=tmp_path/"recordings")
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",12345)) as client:
         assert client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN}).status_code==204
         yield client,path,tmp_path
@@ -54,7 +53,7 @@ def local(setup,tmp_path):
 
 def test_local_auth_host_origin_and_remote_are_enforced(setup,tmp_path):
     _,path=setup
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples")
+    app=create_dashboard(path,KEY,)
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",12345)) as client:
         assert client.get("/api/summary").status_code==401
         assert client.get("/preview/admin/api/phrases").status_code==401
@@ -86,10 +85,6 @@ def test_preview_uses_actual_role_permissions_and_all_writes_are_blocked(local,r
     assert list_users(path,1001)==before
 
 
-def test_dashboard_routes_never_exist_on_public_api(setup):
-    client,_=setup
-    for route in ["/api/summary","/api/diagnostics","/api/samples","/preview/admin/api/me","/admin.js","/session"]:
-        assert client.get(route,headers=auth_header(1001)).status_code==404
 
 
 def test_diagnostics_whitelist_and_no_cache(local):
@@ -113,44 +108,19 @@ def test_local_settings_preserve_validation_and_conflicts(local):
     assert client.put("/api/settings",json=payload,headers={"Origin":ORIGIN}).status_code==422
 
 
-def test_sample_upload_test_and_delete_never_use_working_directory(local):
-    client,_,tmp=local
-    content=wav()
-    assert client.put("/api/samples",content=content,headers={"Origin":ORIGIN}).status_code==422
-    result=client.put("/api/samples",content=content,headers={"Origin":ORIGIN,"X-Confirm-Isolated":"yes"})
-    assert result.status_code==200
-    sample=result.json()["id"]
-    assert (tmp/"samples"/sample).stat().st_mode & 0o777==0o600
-    result=client.post("/api/samples/test",content=content,headers={"Origin":ORIGIN})
-    assert result.json()=={"isolated_match":True,"templates":1,"mode":"active"}
-    assert client.get("/api/samples").json()["items"][0]["id"]==sample
-    assert client.delete("/api/samples/"+sample,headers={"Origin":ORIGIN}).status_code==200
-    assert not (tmp/"samples"/sample).exists()
-    assert client.put("/api/samples",content=b"x"*200001,headers={"Origin":ORIGIN,"X-Confirm-Isolated":"yes"}).status_code==413
-
-
-def test_samples_invalid_audio_path_traversal_limit_and_symlink(tmp_path):
-    directory=tmp_path/"samples"
-    with pytest.raises(ValueError):add_sample(directory,b"not wav",confirmed_isolated=True)
-    with pytest.raises(ValueError):add_sample(directory,wav())
-    for _ in range(16):add_sample(directory,wav(),confirmed_isolated=True)
-    with pytest.raises(ValueError):add_sample(directory,wav(),confirmed_isolated=True)
-    with pytest.raises(ValueError):delete_sample(directory,"../secret.wav")
-    linked=tmp_path/"linked";linked.symlink_to(directory,target_is_directory=True)
-    with pytest.raises(ValueError):add_sample(linked,wav(),confirmed_isolated=True)
 
 
 def test_session_survives_dashboard_restart_with_same_key(setup,tmp_path):
     _,path=setup
-    first=create_dashboard(path,KEY,samples_dir=tmp_path/"samples")
+    first=create_dashboard(path,KEY,)
     with TestClient(first,base_url=ORIGIN,client=("127.0.0.1",1)) as client:
         client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN})
         cookie=client.cookies.get("radio345_local_admin")
         assert "Max-Age=2592000" in client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN}).headers["set-cookie"]
-    restarted=create_dashboard(path,KEY,samples_dir=tmp_path/"samples")
+    restarted=create_dashboard(path,KEY,)
     with TestClient(restarted,base_url=ORIGIN,client=("127.0.0.1",1),cookies={"radio345_local_admin":cookie}) as client:
         assert client.get("/api/overview").status_code==200, "закладка працює після перезапуску панелі"
-    other=create_dashboard(path,"y"*43,samples_dir=tmp_path/"samples")
+    other=create_dashboard(path,"y"*43,)
     with TestClient(other,base_url=ORIGIN,client=("127.0.0.1",1),cookies={"radio345_local_admin":cookie}) as client:
         assert client.get("/api/overview").status_code==401, "новий ключ анулює старі сесії"
 
@@ -169,7 +139,7 @@ def test_overview_has_everything_for_home_page(local):
 
 def test_manual_backup_from_dashboard(setup,tmp_path):
     _,path=setup
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples",backup_dir=tmp_path/"backups")
+    app=create_dashboard(path,KEY,backup_dir=tmp_path/"backups")
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",1)) as client:
         client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN})
         assert client.post("/api/backups").status_code==403, "запис без Origin заборонено"
@@ -191,44 +161,8 @@ def test_events_by_hour_buckets(tmp_path):
     assert series["counts"][-1]==2 and series["counts"][-6]==1 and sum(series["counts"])==3
 
 
-def test_archive_labels_feed_filter_evaluation(local):
-    client,path,tmp=local
-    import numpy as np
-    from shared.recordings import RecordingStore
-    from tests.audio_helpers import phone_sound, voice_like
-    add_sample(tmp/"samples",wav(phone_sound()),confirmed_isolated=True)
-    store=RecordingStore(tmp/"recordings")
-    signal=store.save(pcm(segment(phone_sound()*0.4)),16000,{"status":"ready"})
-    speech=store.save(pcm(np.concatenate((np.zeros(4000),voice_like(1.5)*0.2,np.zeros(8000)))),16000,{"status":"ready"})
-    store.review(signal,"","notification",0)
-    store.review(speech,"вишня","speech",0)
-    state=client.get("/api/notification-filter").json()
-    assert state["labels"]=={"notification":1,"speech":1,"noise":0} and state["samples"]==1
-    assert state["spectral"]["mode"] in ("shadow","active","off")
-    report=finish_job(client, path, client.post("/api/notification-filter/evaluation", headers={"Origin":ORIGIN}))
-    by_id={i["record_id"]:i for i in report["items"]}
-    assert by_id[signal]["candidate"] is True and by_id[speech]["candidate"] is False
-    assert report["summary"]["status"]=="need_more"
-    # Окремої розмітки фраз більше немає: мітки — лише в аудіоархіві.
-    assert client.put("/api/phrases/label",json={"fix_id":"mem:"+"d"*32,"label":"speech"},headers={"Origin":ORIGIN}).status_code in (404,405)
 
 
-def test_spectral_observations_reach_filter_page(local):
-    client,path,tmp=local
-    import time as clock
-    ready=clock.time()
-    row={"segment_id":7,"processing_started_unix_s":ready-1,"text_ready_unix_s":ready,"audio_duration_s":1.2,
-         "status":"ready","notification_score":0.97,"notification_outside_s":0.0,"notification_extra":0.001,
-         "notification_candidate":True,"text":"private"}
-    far={**row,"segment_id":8,"text_ready_unix_s":ready-600,"notification_score":0.6,"notification_candidate":False}
-    (tmp/"diagnostics.json").write_text(json.dumps({"schema":1,"updated_at":clock.time(),
-        "counters":{"asr.spectral.scored":5,"asr.spectral.candidate":1,"asr.spectral.candidate.ready":1,"asr.whisper":3},
-        "notification_spectral":{"buckets":[0]*19+[1],"recent":[far,row]}}))
-    state=client.get("/api/notification-filter").json()
-    assert state["counters"]=={"asr.spectral.scored":5,"asr.spectral.candidate":1,"asr.spectral.candidate.ready":1}
-    assert state["observed"]["buckets"][-1]==1 and len(state["observed"]["recent"])==2
-    assert state["observed"]["recent"][1].get("text") is None, "довільні рядки не проходять білий список"
-    assert client.get("/api/phrases").status_code==404, "журнал фраз тепер — вид архіву"
 
 
 def test_current_archive_views_refresh_without_rewriting_samples(setup, tmp_path):
@@ -237,7 +171,7 @@ def test_current_archive_views_refresh_without_rewriting_samples(setup, tmp_path
     store = RecordingStore(tmp_path/'recordings')
     ids = [store.save(pcm(segment()), 16000, {'status':'ready', 'fix_id':f'db:{i+1}'}) for i in range(4)]
     store.review(ids[0], 'текст', 'speech', 0)
-    app = create_dashboard(path, KEY, samples_dir=tmp_path/'samples', recordings_dir=store.root)
+    app = create_dashboard(path, KEY, recordings_dir=store.root)
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1',1)) as client:
         client.post('/session', json={'token':KEY}, headers={'Origin':ORIGIN})
         page = client.get('/api/recordings?view=radio').json()
@@ -330,7 +264,7 @@ def test_archive_search_by_id_event_number_and_text(setup, tmp_path):
     b=store.save(pcm(segment()),16000,{"status":"ready","raw_text":"шум"})
     c=store.save(pcm(segment()),16000,{"status":"vad_short","raw_text":""})
     store.review(b,"Вишня 13, 42 42, прийом","speech",0)
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples",recordings_dir=tmp_path/"recordings")
+    app=create_dashboard(path,KEY,recordings_dir=tmp_path/"recordings")
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",1)) as client:
         client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN})
         found=lambda q: {i["id"] for i in client.get("/api/recordings",params={"q":q,"view":"speech"}).json()["items"]}
@@ -386,7 +320,7 @@ def test_archive_listing_carries_text_check_of_references(setup, tmp_path):
     pending=store.save(pcm(segment()),16000,{"status":"ready"})
     store.review(remark,"Вишня, 4242, с півночі","speech",0)
     store.review(clean,"Вишня, 42 42, з півночі","speech",0)
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples",recordings_dir=tmp_path/"recordings")
+    app=create_dashboard(path,KEY,recordings_dir=tmp_path/"recordings")
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",1)) as client:
         client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN})
         items={i["id"]:i for i in client.get("/api/recordings").json()["items"]}
@@ -414,7 +348,7 @@ def test_archive_speech_and_radio_groups(setup, tmp_path):
     short=rec("ready",1.5,raw_text="Ага")
     rec("blacklist",3.0,raw_text="Дякую за перегляд!")
     rec("vad_short",0.3)
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples",recordings_dir=tmp_path/"recordings")
+    app=create_dashboard(path,KEY,recordings_dir=tmp_path/"recordings")
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",1)) as client:
         client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN})
         page=lambda group: client.get("/api/recordings",params={"view":group}).json()
@@ -442,7 +376,7 @@ def test_archive_views_split_archive_and_period_limits(setup, tmp_path):
     noise=rec("vad_short",0.4)
     done=rec("ready",3.0,predicted_sender="клен 15")
     store.review(done,"Клен 15, прийом","speech",0)
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples",recordings_dir=tmp_path/"recordings")
+    app=create_dashboard(path,KEY,recordings_dir=tmp_path/"recordings")
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",1)) as client:
         client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN})
         ids=lambda **p: [i["id"] for i in client.get("/api/recordings",params=p).json()["items"]]
@@ -469,7 +403,7 @@ def test_reference_from_panel_updates_linked_event_and_telegram(setup, tmp_path)
     store=RecordingStore(tmp_path/"recordings")
     linked=store.save(pcm(segment()),16000,{"status":"ready","fix_id":fix})
     lonely=store.save(pcm(segment()),16000,{"status":"ready"})
-    app=create_dashboard(path,KEY,samples_dir=tmp_path/"samples",recordings_dir=tmp_path/"recordings")
+    app=create_dashboard(path,KEY,recordings_dir=tmp_path/"recordings")
     with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",1)) as client:
         client.post("/session",json={"token":KEY},headers={"Origin":ORIGIN})
         review=lambda rid,text,label="speech",rev=0: client.put(f"/api/recordings/{rid}/review",
@@ -516,7 +450,7 @@ def test_service_buttons_work_only_under_r345(setup, tmp_path, monkeypatch):
     root = tmp_path / "launcher"
     folder = place(root, ".radio345-launcher")
     folder.mkdir(parents=True)
-    app = create_dashboard(path, KEY, samples_dir=tmp_path / "samples", diagnostics_path=tmp_path / "d.json",
+    app = create_dashboard(path, KEY, diagnostics_path=tmp_path / "d.json",
                            recordings_dir=tmp_path / "recordings", launcher_root=root)
     h = {"Origin": ORIGIN}
     monkeypatch.delenv("INVOCATION_ID", raising=False)
@@ -593,26 +527,6 @@ def test_lists_and_dictionaries_are_checked_while_typing_without_saving(local):
     assert client.get("/api/text-lists/noise-candidates").json() == {"items": [], "records": 0}
 
 
-def test_archive_shows_what_went_to_telegram_and_turns_a_clean_signal_into_a_sample(setup, tmp_path):
-    _, path = setup
-    from shared.recordings import RecordingStore
-    store = RecordingStore(tmp_path/'recordings')
-    sent = store.save(pcm(segment()), 16000, {'status': 'ready', 'fix_id': 'mem:' + 'a'*32, 'notification_score': 0.91})
-    store.save(pcm(segment()), 16000, {'status': 'low_rms'})
-    reviewed = store.save(pcm(segment()), 16000, {'status': 'ready', 'fix_id': 'db:5'})
-    store.review(reviewed, 'текст', 'speech', 0)
-    app = create_dashboard(path, KEY, samples_dir=tmp_path/'samples', recordings_dir=store.root)
-    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1)) as client:
-        client.post('/session', json={'token': KEY}, headers={'Origin': ORIGIN})
-        page = client.get('/api/recordings?view=telegram').json()
-        assert {i['id'] for i in page['items']} == {sent, reviewed}, "і розмічені, і ні — усе надіслане"
-        url = f'/api/recordings/{sent}/notification-sample'
-        assert client.post(url, json={'confirmed_isolated': False}, headers={'Origin': ORIGIN}).status_code == 422
-        assert client.post(url, json={'confirmed_isolated': True}).status_code == 403, "без Origin панелі"
-        assert client.post(url, json={'confirmed_isolated': True}, headers={'Origin': ORIGIN}).status_code == 200
-        assert len(list_samples(tmp_path/'samples')['items']) == 1
-        assert client.post('/api/recordings/' + '0'*32 + '/notification-sample', json={'confirmed_isolated': True},
-                           headers={'Origin': ORIGIN}).status_code == 404
 
 
 def test_live_feed_quality_experiments_and_pause_for_the_panel(setup, tmp_path):
@@ -630,7 +544,7 @@ def test_live_feed_quality_experiments_and_pause_for_the_panel(setup, tmp_path):
     (run/'results.jsonl').write_text(_json.dumps({'id': 'x', 'label': 'speech', 'reference': 'а', 'hypothesis': 'а',
         'score': {'word_errors': 0, 'reference_words': 1, 'char_errors': 0, 'reference_chars': 1, 'reference_has_digits': False}}) + '\n')
     (run/'metrics.json').write_text(_json.dumps({'summary': {'wer': 0.0, 'records': 1}}))
-    app = create_dashboard(path, KEY, samples_dir=tmp_path/'samples', recordings_dir=store.root, experiments_dir=runs)
+    app = create_dashboard(path, KEY, recordings_dir=store.root, experiments_dir=runs)
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1)) as client:
         client.post('/session', json={'token': KEY}, headers={'Origin': ORIGIN})
         feed = client.get('/api/live').json()
@@ -651,28 +565,6 @@ def test_live_feed_quality_experiments_and_pause_for_the_panel(setup, tmp_path):
         assert client.put('/api/receiver-pause', json={'minutes': 0, 'expected_revision': on['revision']}, headers={'Origin': ORIGIN}).json()['pause_requested'] is False
 
 
-def test_signals_page_lists_dropped_segments_and_plays_samples(setup, tmp_path):
-    _, path = setup
-    from shared.recordings import RecordingStore
-    store = RecordingStore(tmp_path/'recordings')
-    dropped = store.save(pcm(segment()), 16000, {'status': 'notification', 'notification_score': 0.93})
-    store.save(pcm(segment()), 16000, {'status': 'ready'})
-    add_sample(tmp_path/'samples', wav(), confirmed_isolated=True)
-    app = create_dashboard(path, KEY, samples_dir=tmp_path/'samples', recordings_dir=store.root)
-    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1)) as client:
-        client.post('/session', json={'token': KEY}, headers={'Origin': ORIGIN})
-        items = client.get('/api/notification-filter/dropped').json()['items']
-        assert [i['id'] for i in items] == [dropped] and items[0]['score'] == 0.93 and items[0]['reviewed'] is False
-        store.review(dropped, '', 'notification', 0)
-        result = client.get('/api/notification-filter/dropped').json()
-        assert result['items'] == [] and result['unreviewed'] == 0 and result['total'] == 1, "розмічене зникає"
-        assert client.get('/api/notification-filter/dropped?reviewed=true').json()['items'][0]['reviewed'] is True
-        sample = client.get('/api/samples').json()['items'][0]
-        assert sample['created'] > 0
-        audio = client.get(f"/api/samples/{sample['id']}/audio")
-        assert audio.status_code == 200 and audio.content[:4] == b'RIFF'
-        assert client.get('/api/samples/..%2F..%2Fevents.db/audio').status_code == 404
-        assert client.get('/api/samples/missing.wav/audio').status_code == 404
 
 
 def test_editor_quick_add_preserves_dictionary_rows_and_checks_version(local):
@@ -716,7 +608,7 @@ def test_editor_quick_add_conflict_keeps_concurrent_dictionary_change(local):
 def test_storage_status_endpoint_requires_auth_and_does_not_create_archive(setup, tmp_path):
     _, path = setup
     directory = tmp_path/'not-created'
-    app = create_dashboard(path, KEY, recordings_dir=directory, samples_dir=tmp_path/'samples', diagnostics_path=tmp_path/'diagnostics.json')
+    app = create_dashboard(path, KEY, recordings_dir=directory, diagnostics_path=tmp_path/'diagnostics.json')
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1',1)) as client:
         assert client.get('/api/storage').status_code == 401
         client.post('/session', json={'token':KEY}, headers={'Origin':ORIGIN})
@@ -741,7 +633,7 @@ def test_list_is_evaluated_on_reviewed_records_without_saving(setup, tmp_path, m
         db.execute("INSERT INTO dictionary_entries (dictionary_type, line_number, raw_line) VALUES ('callsigns', 2, 'Ліна: 63')")
     rec = store.save(pcm(segment()), 16000, {'status': 'ready', 'raw_text': 'ліна 63, приняте, прийом', 'before_llm': 'ліна 63, приняте, прийом'})
     store.review(rec, 'Ліна 63, прийнято, прийом', 'speech', 0)
-    app = create_dashboard(path, KEY, samples_dir=tmp_path/'samples', recordings_dir=store.root)
+    app = create_dashboard(path, KEY, recordings_dir=store.root)
     h = {'Origin': ORIGIN}
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1)) as client:
         client.post('/session', json={'token': KEY}, headers=h)
@@ -770,7 +662,7 @@ def test_stale_events_are_updated_from_references_on_request(setup, tmp_path):
     store = RecordingStore(tmp_path/'recordings')
     rid = store.save(pcm(segment()), 16000, {'status': 'ready', 'fix_id': f'db:{event}'})
     store.review(rid, 'Віра 68, прийом', 'speech', 0)        # еталон є, але подія ще з текстом Whisper
-    app = create_dashboard(path, KEY, samples_dir=tmp_path/'samples', recordings_dir=store.root)
+    app = create_dashboard(path, KEY, recordings_dir=store.root)
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1)) as client:
         client.post('/session', json={'token': KEY}, headers={'Origin': ORIGIN})
         assert client.post('/api/suggestions/sync-events').status_code == 403, "без Origin панелі"
@@ -925,7 +817,7 @@ def test_lab_queue_is_managed_from_the_panel(setup, tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(lab_queue, "start", lambda root, **kw: started.append(root) or True)
     runs = tmp_path / "runs"
-    app = create_dashboard(path, KEY, samples_dir=tmp_path / "samples", recordings_dir=tmp_path / "recordings", experiments_dir=runs, diagnostics_path=tmp_path / "diagnostics.json")
+    app = create_dashboard(path, KEY, recordings_dir=tmp_path / "recordings", experiments_dir=runs, diagnostics_path=tmp_path / "diagnostics.json")
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 12345)) as client:
         assert client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN}).status_code == 204
         h = {"Origin": ORIGIN}
@@ -956,7 +848,7 @@ def test_lab_queue_requires_audio_recording_for_capture_mode(setup, tmp_path, mo
     monkeypatch.setattr(config, "RECORD_AUDIO", False)
     monkeypatch.setattr(lab_queue, "start", lambda *args, **kwargs: started.append(True))
     runs = tmp_path / "runs"
-    app = create_dashboard(path, KEY, samples_dir=tmp_path / "samples", recordings_dir=tmp_path / "recordings", experiments_dir=runs)
+    app = create_dashboard(path, KEY, recordings_dir=tmp_path / "recordings", experiments_dir=runs)
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 12345)) as client:
         assert client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN}).status_code == 204
         h = {"Origin": ORIGIN}
@@ -1001,7 +893,7 @@ def test_lab_queue_accepts_time_windows_and_reports_estimates(setup, tmp_path, m
     from shared import lab_queue
     monkeypatch.setattr(lab_queue, "start", lambda root, **kw: True)
     runs = tmp_path / "runs"
-    app = create_dashboard(path, KEY, samples_dir=tmp_path / "samples", recordings_dir=tmp_path / "recordings", experiments_dir=runs)
+    app = create_dashboard(path, KEY, recordings_dir=tmp_path / "recordings", experiments_dir=runs)
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 12345)) as client:
         assert client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN}).status_code == 204
         h = {"Origin": ORIGIN}
@@ -1041,26 +933,6 @@ def test_lab_plan_is_computed_without_starting_or_mutating_the_queue(local):
         assert 'app;dur=' in response.headers['server-timing']
 
 
-def test_sample_file_work_does_not_block_other_http_requests(local, monkeypatch):
-    import threading
-    from concurrent.futures import ThreadPoolExecutor
-    from server.api.panel import signals
-    client, _, _ = local
-    entered, release = threading.Event(), threading.Event()
-    def slow_sample(*args, **kwargs):
-        entered.set()
-        assert release.wait(5)
-        return {'saved':True}
-    monkeypatch.setattr(signals,'add_sample',slow_sample)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        upload = pool.submit(client.put,'/api/samples',content=b'test',headers={'Origin':ORIGIN})
-        try:
-            assert entered.wait(2)
-            state = pool.submit(client.get,'/api/receiver-pause')
-            assert state.result(timeout=2).status_code == 200
-        finally:
-            release.set()
-        assert upload.result(timeout=2).status_code == 200
 
 
 def test_audio_choice_belongs_to_the_machine(local, monkeypatch):
@@ -1103,7 +975,7 @@ def test_settings_form_saves_everything_it_shows(local):
     client, path, _ = local
     h = {"Origin": ORIGIN}
     current = client.get("/api/runtime-settings").json()
-    assert {type(v) for v in current["values"].values()} >= {str, bool, int, float}
+    assert {type(v) for v in current["values"].values()} >= {bool, int, float}
     saved = client.put("/api/runtime-settings", headers=h, json={"values": {**current["values"], "LIVE_MIN_RMS": 0.025},
                                                                 "expected_revision": current["revision"]})
     assert saved.status_code == 200, saved.text

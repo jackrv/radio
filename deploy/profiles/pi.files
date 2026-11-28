@@ -36,7 +36,6 @@
 /local_admin/js/03-live.js
 /local_admin/js/04-analysis.js
 /local_admin/js/05-overview.js
-/local_admin/js/06-signals.js
 /local_admin/js/07-recognition.js
 /local_admin/js/08-learning.js
 /local_admin/js/09-launcher.js
@@ -68,7 +67,6 @@
 /server/api/panel/people.py
 /server/api/panel/recognition.py
 /server/api/panel/recordings.py
-/server/api/panel/signals.py
 /server/api/panel/system.py
 /server/asr_alerts.py
 /server/asr_service.py
@@ -97,7 +95,6 @@
 /server/mobile_selection.py
 /server/node_bridge.py
 /server/node_control.py
-/server/notification_samples.py
 /server/phrase_feed.py
 /server/pi_update.py
 /server/queue_monitor.py
@@ -108,6 +105,8 @@
 /server/restart_policy.py
 /server/segment_spool.py
 /server/segment_timing.py
+/server/selection_query.py
+/server/selection_reader.py
 /server/storage_status.py
 /server/supervisor.py
 /server/telegram.py
@@ -166,9 +165,6 @@
 /shared/model_pause.py
 /shared/move_data.py
 /shared/noise_candidates.py
-/shared/notification_eval.py
-/shared/notification_spectral.py
-/shared/notification_templates.py
 /shared/panel_jobs.py
 /shared/panel_tasks.py
 /shared/paths.py

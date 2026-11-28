@@ -9,20 +9,18 @@ import config
 from shared.management.learning import learning_queue
 from server.management.overview import overview
 from server.management.settings import read_settings
-from server.notification_samples import list_samples
 from server.receiver_status import read_receiver_status
 from shared.sqlite_connection import get_db
 from shared.user_store import PERMISSIONS
 from shared.telegram_sync import sync_status
 from server.api.panel.models import SuggestionDismiss, SuggestionMute, SuggestionRestore
-from server.api.panel.common import ROOT, spectral_settings, events_by_hour, users_overview, backups_overview, read_diagnostics
+from server.api.panel.common import ROOT, events_by_hour, users_overview, backups_overview, read_diagnostics
 from shared.paths import place
 
 def register(app, ctx):
     db_path = ctx.db_path
     recordings = ctx.recordings
     actor = ctx.actor
-    samples_dir = ctx.samples_dir
     diagnostics_path = ctx.diagnostics_path
     experiments_dir = ctx.experiments_dir
     suggestion_worker = ctx.suggestion_worker
@@ -41,8 +39,6 @@ def register(app, ctx):
         return {"receiver": read_receiver_status(db_path), "overview": overview(db_path),
                 "events_by_hour": events_by_hour(db_path), "users": users_overview(db_path),
                 "backups": backups_overview(backup_dir), "telegram_sync": sync_status(db_path),
-                "spectral": spectral_settings(db_path),
-                "samples": len(list_samples(samples_dir)["items"]),
                 "models": {"whisper": config.MODEL_REPO, "qwen": config.LLM_REPO},
                 "diagnostics": read_diagnostics(diagnostics_path)}
 

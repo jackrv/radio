@@ -5,7 +5,6 @@ paths:
   - "shared/command_completion.py"
   - "shared/correction.py"
   - "shared/dictionary_blocks.py"
-  - "shared/notification_spectral.py"
   - "shared/phrase_patterns.py"
   - "shared/pipeline.py"
   - "shared/recognition.py"

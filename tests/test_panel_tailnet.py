@@ -11,8 +11,7 @@ HOSTS = ["100.64.0.9", "pi.example.ts.net", "pi"]
 def client(tmp_path, peer, base):
     db = tmp_path / "events.db"
     init_db(db)
-    app = local_dashboard.create_dashboard(db, "k" * 40, recordings_dir=tmp_path / "r", samples_dir=tmp_path / "s",
-                                           hosts=HOSTS, client_ok=lambda ip: ip == "100.64.0.1")
+    app = local_dashboard.create_dashboard(db, "k" * 40, recordings_dir=tmp_path / "r", hosts=HOSTS, client_ok=lambda ip: ip == "100.64.0.1")
     return TestClient(app, base_url=base, client=(peer, 1))
 
 
@@ -39,7 +38,7 @@ def test_foreign_host_and_origin_are_rejected(tmp_path):
 def test_default_panel_stays_local(tmp_path):
     init_db(tmp_path / "events.db")
     app = local_dashboard.create_dashboard(tmp_path / "events.db", "k" * 40, recordings_dir=tmp_path / "r",
-                                           samples_dir=tmp_path / "s")
+                                           )
     assert TestClient(app, base_url="http://127.0.0.1:8766", client=("127.0.0.1", 1)).get("/").status_code == 200
     assert TestClient(app, base_url="http://127.0.0.1:8766", client=("100.64.0.1", 1)).get("/").status_code == 403
 

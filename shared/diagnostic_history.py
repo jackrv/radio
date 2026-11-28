@@ -20,7 +20,7 @@ SESSION_RE = re.compile(r"[0-9a-f]{32}\Z")
 FILE_RE = re.compile(r"[0-9]{8}T[0-9]{12}Z-[0-9a-f]{32}\.json\Z")
 FIELDS = frozenset({
     "schema", "session", "started_at", "updated_at", "session_status", "ended_at",
-    "counters", "gauges", "timings", "asr_latency", "notification_spectral",
+    "counters", "gauges", "timings", "asr_latency",
 })
 
 
@@ -40,7 +40,7 @@ def checked_snapshot(data):
     if "ended_at" in data and not _timestamp(data["ended_at"]):
         raise ValueError("Некоректний час завершення сесії")
     result = {key: value for key, value in data.items() if key in FIELDS}
-    for key in ("counters", "gauges", "timings", "asr_latency", "notification_spectral"):
+    for key in ("counters", "gauges", "timings", "asr_latency"):
         if key in result and not isinstance(result[key], dict):
             raise ValueError("Некоректна структура метрик")
     if result.get("session_status") not in ("running", "finished"):

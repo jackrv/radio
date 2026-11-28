@@ -101,6 +101,10 @@ def test_http_stream_events_and_clip_on_loopback():
         assert denied.value.code == 403
         stream.peers.is_owner = lambda address: True
 
+        with pytest.raises(urllib.error.HTTPError) as removed:
+            urllib.request.urlopen(base + "/live-clean.mp3", timeout=5)
+        assert removed.value.code == 404
+
         clip_id = stream.publish(tone(0.5), "Подія: Ефір\n\nсинтетична фраза")
         events = json.load(urllib.request.urlopen(base + "/events", timeout=5))
         assert [c["caption"] for c in events["clips"]] == ["Подія: Ефір\n\nсинтетична фраза"]
@@ -175,47 +179,10 @@ def test_new_listener_gets_burst_of_recent_audio():
         stream.stop()
 
 
-class FakeMatcher:
-    def __init__(self, candidate, frames=100):
-        self.templates = [SimpleNamespace(frames=frames)]  # 100 × 10 мс = 1 с
-        self.max_outside_s = 0.6
-        self.candidate = candidate
-
-    def score_pcm(self, pcm):
-        return {"score": 0.9, "outside_s": 0.1, "extra_ratio": 0.0, "candidate": self.candidate}
-
-    def is_candidate(self, score, outside, extra):
-        return self.candidate
 
 
-def test_signal_gate_drops_short_signal_and_releases_speech():
-    out = []
-    gate = rs.SignalGate(SR, out.append, FakeMatcher(candidate=True), lambda: "active")
-    assert gate.hold_s == pytest.approx(0.5 + 1.0 + 0.6 + 0.2)
-    gate.feed(tone(0.5), "start"); gate.feed(tone(0.03), "frame"); gate.feed(tone(0.03), "end")
-    assert out == [] and gate.dropped == 1
-
-    gate.matcher.candidate = False
-    gate.feed(tone(0.5), "start"); gate.feed(tone(0.03), "end")
-    assert len(out) == 1 and len(out[0]) == len(tone(0.53))
-
-    # Довше за hold_s — відпускаємо без оцінки, далі кадри йдуть одразу.
-    out.clear(); gate.matcher.candidate = True
-    gate.feed(tone(0.5), "start")
-    for _ in range(60):
-        gate.feed(tone(0.03), "frame")   # 0,5 + 1,8 = 2,3 с — ще притримується
-    assert out == []
-    gate.feed(tone(0.03), "frame")       # понад hold_s — відпущено разом
-    assert len(out) == 1 and len(out[0]) == len(tone(0.5)) + 61 * len(tone(0.03))
-    gate.feed(tone(0.03), "frame"); gate.feed(tone(0.03), "end")
-    assert len(out) == 3 and gate.dropped == 1
 
 
-def test_signal_gate_passes_through_when_filter_off():
-    out = []
-    gate = rs.SignalGate(SR, out.append, FakeMatcher(candidate=True), lambda: "off")
-    gate.feed(b"ab", "start"); gate.feed(b"cd", "end")
-    assert out == [b"ab", b"cd"]
 
 
 def _status():

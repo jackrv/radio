@@ -148,19 +148,15 @@ def test_radio_node_wires_stream_and_forwards_segments():
         def __init__(self, **kwargs):
             captured.update(kwargs)
 
-    stream = SimpleNamespace(live_audio=Mock(), input_muted=Mock(return_value=False),
-                             set_signal_matcher=Mock())
+    stream = SimpleNamespace(live_audio=Mock(), input_muted=Mock(return_value=False))
     cfg = SimpleNamespace(SR=16000, GAIN=1.0, FRAME_MS=30, FRAME_LEN=480, VAD_LEVEL=2, PREROLL_MS=500,
                           SILENCE_END_MS=600, MIN_SPEECH_MS=500, MAX_SEGMENT_S=20,
-                          NOTIFICATION_SOUNDS_DIR="/nonexistent", SPECTRAL_NOTIFICATION_THRESHOLD=0.74,
-                          SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S=0.6, SPECTRAL_NOTIFICATION_MAX_EXTRA=0.15,
-                          SPECTRAL_NOTIFICATION_MODE="active", RADIO_INPUT_DEVICE="")
+                          RADIO_INPUT_DEVICE="")
     sink = []
     supervisor, got = radio_node.build_node(cfg, logging.getLogger("test"), segment_sink=sink.append,
                                             stream_starter=lambda c, l, **kw: stream, supervisor_cls=FakeSupervisor)
     assert got is stream and captured["on_live_audio"] is stream.live_audio
     assert captured["input_muted"] is stream.input_muted and captured["telegram_listener"] is None
-    stream.set_signal_matcher.assert_called_once()
     captured["segments"].put(b"\1\0")
     import threading
     worker = threading.Thread(target=captured["transcriber"], daemon=True)

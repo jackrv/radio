@@ -323,7 +323,7 @@
     $("workdesk").replaceChildren(goal,
       queue("Ефір без розмітки", q.radio_24h, "за 24 год", "radio", "24", "Записи з позивним чи подією за добу, ще не розмічені"),
       queue("Без ролей", q.no_roles, "мовлення", "no_roles", "", "Розмічене мовлення без «Кому / Від»"),
-      queue("Хибний текст", q.false_text, "на шумі / сигналі", "false_text", "", "Програма дала текст там, де мовлення немає"),
+      queue("Хибний текст", q.false_text, "на шумі", "false_text", "", "Програма дала текст там, де мовлення немає"),
       queue("Пропущене", q.missed, "мовлення", "missed", "", "Мовлення, з якого тексту не вийшло"),
       codes);
     drawQualityMini(w.quality || []);
@@ -403,9 +403,7 @@
         !fresh ? (sync.exhausted ? "bad" : "") : g["workers.telegram_alive"] === false || sync.exhausted ? "bad" : sync.pending ? "warn" : "ok", () => show("system"), "Система: Telegram"],
       ["Копія бази", backupAge === null ? "Немає" : `${ago(backupAge)} тому`, `${data.backups.length} автоматичних`,
         backupAge === null ? "bad" : backupAge > 30 * 3600 ? "warn" : "ok", () => show("storage"), "Система: резервні копії"],
-      ["Сигнали", !data.samples ? "Немає зразків" : SPECTRAL_MODES[data.spectral?.mode] || "Спектральний",
-        `зразків: ${data.samples} · відкинуто: ${num(c["asr.outcome.notification"] || 0)} · кандидатів: ${num(c["asr.spectral.candidate"] || 0)}`,
-        data.samples ? (data.spectral?.mode === "active" ? "ok" : "info") : "warn", () => show("filter"), "Сигнали: фільтр"],
+
     ];
     renderServices(services);
     workdesk();

@@ -8,7 +8,7 @@
   GARBAGE_*, LOW_CONFIDENCE_*, MIN_RMS, WHISPER_RETRY_WITHOUT_PROMPT,
   WHISPER_PROMPT_DAILY_CODE, WHISPER_COMPRESSION_LIMIT, WHISPER_NO_SPEECH_*,
   DICTIONARY_ECHO_MIN_RUN, REJECT_BARE_CALLSIGN, PHRASE_FRESH_S, TEXT_FIX_*,
-  SPECTRAL_NOTIFICATION_* (shared/runtime_settings.py).
+  (shared/runtime_settings.py).
 - Після перезапуску приймача («Розпізнавання»): USE_LLM, VAD_LEVEL, SILENCE_END_MS,
   MIN_SPEECH_MS, MAX_SEGMENT_S (server/management/settings.py).
 - Решта — лише тут, діє після перезапуску. Секрети й адреси — у .env.
@@ -41,21 +41,6 @@ DEBUG_AUDIO_DIR = BASE_DIR / "debug_audio"
 DIAGNOSTICS_HISTORY_DAYS = 14
 DIAGNOSTICS_HISTORY_MAX_SESSIONS = 100
 DIAGNOSTICS_HISTORY_MAX_BYTES = 50 * 1024 * 1024
-NOTIFICATION_SOUNDS_DIR = place(BASE_DIR, ".local-notification-sounds")
-# Спектральний фільтр сповіщень: "shadow" — лише оцінює кожен сегмент і показує
-# оцінки в локальній панелі, нічого не відкидає; "active" — відкидає кандидатів;
-# "off" — вимкнено. Поріг обирається в панелі за розміченими записами «Аудіоархіву».
-# 16.11.2026: на розмітці (74 «Сигнали», 112 мовлення) 0,80 / 0,6 с / 0,06 знаходять
-# 29 сигналів проти 10 і не зачіпають мовлення: найближче мовлення має ≥2,4 с звуку
-# поза зразком. Шум кімнати навколо сигналу давав 0,24–0,54 с і зайву енергію 0,03–0,06.
-# 18.11.2026: на розмітці (159 «Сигналів» до 10 с, 252 мовлення) 76 із 102 пропущених
-# сигналів відсікав лише ліміт сторонньої енергії (шум ефіру під сигналом, медіана 0,115).
-# 0,74 / 0,6 с / 0,15 знаходять 101 сигнал проти 45 і не зачіпають мовлення (0 з 252):
-# мовлення відсікає «звук поза збігом» — у нього 2–3 с.
-SPECTRAL_NOTIFICATION_MODE = "active"
-SPECTRAL_NOTIFICATION_THRESHOLD = 0.90
-SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S = 0.6
-SPECTRAL_NOTIFICATION_MAX_EXTRA = 0.15
 # Видалення лише нових копій фраз у Telegram; 0 — вимкнено. WAV і розмітка лишаються.
 TELEGRAM_AUTO_DELETE_HOURS = 0
 # COOLDOWN_S, LOG_CALLSIGNS_ONLY і GARBAGE_* — початкові значення; змінюються в

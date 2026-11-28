@@ -13,7 +13,7 @@ from rapidfuzz import fuzz
 
 from shared.callsigns import FOLD
 
-NON_SPEECH = ("noise", "room", "notification")
+NON_SPEECH = ("noise", "room")
 SPEECH = ("speech", "unclear")
 NEAR_NAME = 80           # слово, схоже на назву зі словника («маган» ~ позивний) — не пропонуємо
 SHORT_WORDS = 3          # до трьох слів — «Короткий шум», довше — «Фрази-галюцинації»

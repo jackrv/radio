@@ -1,11 +1,10 @@
   // ---------- Навігація: розділи й вкладки ----------
-  const titles = { recordings: "Аудіоархів", overview: "Огляд", filter: "Сигнали сповіщень", dictionaries: "Словники", codes: "Коди доби", texts: "Фільтри тексту", learning: "Навчання", settings: "Налаштування", users: "Користувачі", activity: "Активність", preview: "Mini App", quality: "Якість по днях", experiments: "Експерименти", system: "Стан", flow: "Схема", sessions: "Діагностика", storage: "Дані й копії", checks: "Перевірки" };
+  const titles = { recordings: "Аудіоархів", overview: "Огляд", dictionaries: "Словники", codes: "Коди доби", texts: "Фільтри тексту", learning: "Навчання", settings: "Налаштування", users: "Користувачі", activity: "Активність", preview: "Mini App", quality: "Якість по днях", experiments: "Експерименти", system: "Стан", flow: "Схема", sessions: "Діагностика", storage: "Дані й копії", checks: "Перевірки" };
   const GROUPS = {
     mentions: ["Вибірки", ["mentions"]],
     overview: ["Огляд", ["overview"]],
     recordings: ["Аудіоархів", ["recordings"]],
     recognition: ["Розпізнавання", ["dictionaries", "codes", "texts", "learning", "settings"]],
-    signals: ["Сигнали сповіщень", ["filter"]],
     people: ["Люди", ["users", "activity", "preview"]],
     analysis: ["Аналіз", ["quality", "experiments"]],
     system: ["Система", ["system", "flow", "sessions", "storage", "checks"]],

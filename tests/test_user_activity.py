@@ -54,7 +54,7 @@ def test_panel_activity_page(tmp_path):
     db = tmp_path / "events.db"
     init_db(db); init_users_db(db); bootstrap_admin(db, 1001); create_user(db, 1001, 3003, role="editor")
     user_activity.record(db, 3003, "correction", "db:5", {"from": "а", "to": "б", "changed": True})
-    app = create_dashboard(db, KEY, samples_dir=tmp_path / "samples", recordings_dir=tmp_path / "recordings")
+    app = create_dashboard(db, KEY, recordings_dir=tmp_path / "recordings")
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 1)) as client:
         client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN})
         body = client.get("/api/activity").json()
@@ -78,7 +78,7 @@ def test_archive_filter_by_editor(tmp_path):
     other = store.save(pcm(segment()), 16000, {"status": "ready"})
     store.label_from_correction("db:6", "Береза 56, прийом")          # стара правка з Mini App, автор невідомий
     user_activity.record(db, 3003, "correction", "db:5", {"from": "берега", "to": "Береза 56", "changed": True})
-    app = create_dashboard(db, KEY, samples_dir=tmp_path / "samples", recordings_dir=tmp_path / "recordings")
+    app = create_dashboard(db, KEY, recordings_dir=tmp_path / "recordings")
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 1)) as client:
         client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN})
         page = lambda **p: client.get("/api/recordings", params=p).json()

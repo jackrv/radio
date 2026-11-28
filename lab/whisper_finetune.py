@@ -69,7 +69,7 @@ def prepare(archive, output, seed=345, profile=None):
     candidates, rejected = [], Counter()
     for r in load_records(archive, labelled_only=True, profile=profile):
         label = r['label']
-        if label not in ('speech', 'noise', 'notification', 'room'):
+        if label not in ('speech', 'noise',  'room'):
             continue
         text = training_text(r['reference'] or '') if label == 'speech' else ''
         if label == 'speech' and not text:

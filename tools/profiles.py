@@ -57,14 +57,14 @@ def files(name):
     folders = {str(Path(p).parent) for p in result}
     listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "--", "shared", "server", "worker", "lab"],
                             cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
-    result.update(p for p in listed if p and not p.endswith(".py") and str(Path(p).parent) in folders)
+    result.update(p for p in listed if p and (ROOT / p).is_file() and not p.endswith(".py") and str(Path(p).parent) in folders)
     result.add(data["requirements"])
     for item in data.get("extra", ()):
         target = ROOT / item
         if target.is_dir():
             tracked = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "--", item], cwd=ROOT,
                                      capture_output=True, text=True, check=True).stdout.split("\n")
-            result.update(t for t in tracked if t)
+            result.update(t for t in tracked if t and (ROOT / t).is_file())
         else:
             result.add(item)
     result.add(f"deploy/profiles/{name}.files")

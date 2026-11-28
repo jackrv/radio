@@ -9,7 +9,7 @@ def record(label, raw, status="ready", reference=""):
 def test_repeated_non_speech_texts_become_candidates_with_safety_flags():
     records = [
         record("room", "Пау, пау, пау!"), record("noise", "пау пау пау", status="low_confidence"),
-        record("room", "Дякую за перегляд, підписуйтесь на канал"), record("notification", "Дякую за перегляд, підписуйтесь на канал"),
+        record("room", "Дякую за перегляд, підписуйтесь на канал"), record("noise", "Дякую за перегляд, підписуйтесь на канал"),
         record("room", "Вишня 12"), record("room", "Вишня 12"),
         record("noise", "клен"), record("noise", "клен"),
         record("room", "добре"), record("room", "добре"), record("speech", "добре, прийом", reference="Дуб 14, добре, прийом"),

@@ -46,8 +46,7 @@ def panel(setup, tmp_path):
     """Локальна панель над тією самою базою: керування переїхало сюди з Mini App."""
     from server.api.local_dashboard import create_dashboard
     _, path = setup
-    app = create_dashboard(path, PANEL_KEY, samples_dir=tmp_path / "samples",
-                           diagnostics_path=tmp_path / "diagnostics.json", recordings_dir=tmp_path / "recordings")
+    app = create_dashboard(path, PANEL_KEY, diagnostics_path=tmp_path / "diagnostics.json", recordings_dir=tmp_path / "recordings")
     with TestClient(app, base_url=PANEL_ORIGIN, client=("127.0.0.1", 12345)) as client:
         assert client.post("/session", json={"token": PANEL_KEY}, headers=WRITE).status_code == 204
         yield client, path

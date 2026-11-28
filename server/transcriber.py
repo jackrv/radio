@@ -27,8 +27,6 @@ class Transcriber:
         blacklist,
         log,
         health=None,
-        spectral_matcher=None,
-        spectral_mode="shadow",
         text_lists=None,
         recorder=None,
         abandon_event=None,
@@ -38,8 +36,6 @@ class Transcriber:
         self.segments = segments
         # Стан прогресу для супервізора; None — без контролю (тести, старий код).
         self.health = health
-        self.spectral_matcher = spectral_matcher
-        self.spectral_mode = spectral_mode
         # Живі списки з SQLite (фрази-галюцинації, алиаси); None — статичний blacklist.
         self.text_lists = text_lists
         # Інші живі джерела (словники, налаштування обробки): викликаються перед сегментом.
@@ -134,20 +130,6 @@ class Transcriber:
                 else:
                     self.recorder.submit(pcm, self.sample_rate, trace)
 
-    def _spectral_score(self, pcm):
-        """Оцінка спектрального збігу. У режимі спостереження лише записується."""
-        if self.spectral_mode == "off" or self.spectral_matcher is None or not self.spectral_matcher.templates:
-            return None
-        try:
-            with runtime.timed("asr.notification_spectral"):
-                result = self.spectral_matcher.score_pcm(pcm)
-        except Exception:
-            runtime.count("asr.spectral.error")
-            self.log.exception("Помилка спектрального фільтра; сегмент передано далі")
-            return None
-        if result is not None:
-            runtime.asr_notification_score(result)
-        return result
 
     def _process_segment(self, pcm, deferred_id=None):
         runtime.count("asr.segments")
@@ -203,15 +185,6 @@ class Transcriber:
                     'Аудио #%d: %s | RMS=%.4f',
                     self.debug_audio_count, paths[0], rms,
                 )
-
-        spectral = self._spectral_score(pcm)
-
-        if spectral is not None and spectral["candidate"] and self.spectral_mode == "active":
-            runtime.asr_status("notification")
-            runtime.count("asr.notification_filtered")
-            runtime.count("asr.spectral.filtered")
-            self.log.info("Відкинуто окремий звук сповіщення: спектральний збіг %.3f", spectral["score"])
-            return
 
         self._whisper_called = True
         try:

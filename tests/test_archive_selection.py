@@ -93,7 +93,7 @@ def test_mentions_exclude_non_speech_and_use_chronology_on_every_page(tmp_path):
     saved = load_selection(tmp_path/'events.db', token)
     assert page_selection(store.root, saved, 0, 1)['items'][0]['id'] == a
     assert store.listing(order='old', selected_ids=[a,b])['items'][0]['id'] == a
-    for label in ('noise','notification','room'):
+    for label in ('noise','noise','room'):
         current = store.get(b)
         store.review(b, '', label, current['revision'])
         assert find(store.root, 'клен', 0, 300)['ids'] == [a]

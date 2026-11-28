@@ -33,9 +33,6 @@ def execute(job, progress):
     if job["kind"] == "training_export":
         from shared.training_set import export
         return export(store, place(root_of(job["db_path"]), ".local-training"), progress=progress)
-    if job["kind"] == "notification_evaluation":
-        from shared.notification_eval import evaluate
-        return evaluate(store, options["samples_dir"], progress=progress, **options["limits"])
     if job["kind"] == "sync_events":
         from shared.archive_event_sync import sync_event_from_reference
         from shared.suggestions import reference_checks, refresh

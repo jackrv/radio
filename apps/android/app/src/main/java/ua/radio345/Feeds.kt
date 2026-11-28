@@ -34,9 +34,9 @@ enum class StreamChannel(val raw: String, val title: String, val hint: String) {
     SELECTED("selected", "Відібрані", "Фрази за режимом Telegram, після розпізнавання"),
     LIVE("live", "Наживо", "Усе мовлення одразу, без відбору за текстом");
 
-    fun path(filterSignals: Boolean): String = when (this) {
+    fun path(): String = when (this) {
         SELECTED -> "/stream.mp3"
-        LIVE -> if (filterSignals) "/live-clean.mp3" else "/live.mp3"
+        LIVE -> "/live.mp3"
     }
 
     companion object {

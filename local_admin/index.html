@@ -54,7 +54,6 @@
       <button data-group="recordings"><span>▶</span>Аудіоархів <b id="archive-todo-nav" class="todo-count" hidden></b><b id="archive-drafts-nav" class="draft-count" hidden></b></button>
       <button data-group="mentions" title="Вибірки за згадками"><span>⌕</span>Вибірки</button>
       <button data-group="recognition"><span>☰</span>Розпізнавання</button>
-      <button data-group="signals"><span>🔔</span>Сигнали</button>
       <button data-group="people"><span>♙</span>Люди</button>
       <button data-group="analysis"><span>📈</span>Аналіз</button>
       <button data-group="system"><span>▤</span>Система</button>
@@ -120,7 +119,7 @@
                 <option value="radio">Ефір: є позивний або подія</option>
                 <option value="speech" data-rare>Інше мовлення (часто розмови в кімнаті)</option>
                 <option value="deferred" data-rare>Очікують розпізнавання</option>
-                <option value="filtered" data-rare>Шум, сигнали й короткі (відсіяне програмою)</option>
+                <option value="filtered" data-rare>Шум і короткі (відсіяне програмою)</option>
               </optgroup>
               <optgroup label="Перегляд">
                 <option value="reviewed">Розмічені (останні першими)</option>
@@ -130,7 +129,7 @@
                 <option value="all">Усі записи</option>
               </optgroup>
               <optgroup label="Перевірити — помилки програми й неповна розмітка">
-                <option value="false_text">Хибний текст на шумі / сигналі</option>
+                <option value="false_text">Хибний текст на шумі</option>
                 <option value="missed">Пропущене мовлення (тексту не вийшло)</option>
                 <option value="no_roles">Мовлення без ролей</option>
                 <option value="unclear">Нерозбірливі</option>
@@ -165,7 +164,7 @@
             <footer class="archive-footer">
               <details class="small archive-help"><summary>Як розмічати, клавіші й статистика</summary>
             <p class="muted keys">Клавіші: <kbd>Пробіл</kbd> грати / пауза · <kbd>1</kbd>–<kbd>5</kbd> тип (2, 3 і 5 — одразу зберегти) · <kbd>Enter</kbd> до тексту · <kbd>⌘/Ctrl+Enter</kbd> зберегти й далі · <kbd>J</kbd>/<kbd>K</kbd> або <kbd>↓</kbd>/<kbd>↑</kbd> наступний / попередній · <kbd>→</kbd>/<kbd>←</kbd> увімкнути наступний / попередній · <kbd>R</kbd> з початку · <kbd>]</kbd>/<kbd>[</kbd> швидше / повільніше · <kbd>Esc</kbd> вийти з поля (і застосувати правки оформлення).</p>
-            <p class="muted">Прослухайте запис і введіть почутий текст. Еталон мовлення для запису з подією стає й текстом події: оновлюються журнал і повідомлення в Telegram, правка йде в навчання правил — як у Mini App. Архів ділиться на три частини: «Ефір» — програма знайшла позивний або створила подію; «Інше мовлення» — Whisper щось почув (довше 2 с), але позивного немає; «Шум, сигнали й короткі» — усе, що програма відсіяла (тиша, сигнали, чорний список, коротке). Ролі — у рядку позивних: «Кому / Від» біля позивного; не обрано — у фразі не вказано. Перевірені записи захищені від очищення.</p>
+            <p class="muted">Прослухайте запис і введіть почутий текст. Еталон мовлення для запису з подією стає й текстом події: оновлюються журнал і повідомлення в Telegram, правка йде в навчання правил — як у Mini App. Архів ділиться на три частини: «Ефір» — програма знайшла позивний або створила подію; «Інше мовлення» — Whisper щось почув (довше 2 с), але позивного немає; «Шум і короткі» — усе, що програма відсіяла (тиша, чорний список, коротке). Ролі — у рядку позивних: «Кому / Від» біля позивного; не обрано — у фразі не вказано. Перевірені записи захищені від очищення.</p>
             <p class="muted"><b>Як розмічати:</b></p>
             <ul class="muted rules">
               <li>Пишіть усе, що чутно, по порядку, навіть якщо в записі кілька передач. Розділові знаки на оцінку не впливають.</li>
@@ -173,7 +172,6 @@
               <li>Частину не розібрати — позначте весь запис «Нерозбірливо» (текст можна записати, скільки чутно). Такі записи не входять в оцінку помилок у словах.</li>
               <li>Передача обрізана на краю запису — пишіть лише те, що чутно в самому записі.</li>
               <li>Клавіатура, кроки й інший звук кімнати — «Кімната / клавіатура» (клавіша 5), а не «Шум ефіру».</li>
-              <li>«Сигнал» — чутно звук сповіщення й немає мовлення, навіть якщо більшу частину запису займає шум кімнати. Сигнал разом із мовленням — «Мовлення».</li>
               <li>«Шум ефіру» — шипіння чи тріск самої рації між передачами. Тиші як такої немає: чутно лише приміщення — «Кімната / клавіатура».</li>
               <li>Не вгадуйте: ролі вказуйте лише чуті в цьому записі, а не з контексту інших повідомлень.</li>
             </ul>
@@ -188,35 +186,6 @@
 
 
       <!-- Фільтр сповіщень -->
-      <section data-panel="filter" hidden>
-        <div class="cards" id="filter-cards"></div>
-        <div class="grid two">
-          <article class="panel" id="dropped-panel"><div class="panel-head"><h2>Останні відкинуті як сигнал</h2><span id="dropped-count" class="muted small">прослухайте й підтвердіть</span></div>
-            <div id="dropped" class="live-feed"></div></article>
-          <article class="panel" id="samples-panel"><div class="panel-head"><h2>Зразки звуків</h2><span id="samples-count" class="muted small"></span></div>
-            <div id="samples" class="sample-list"></div>
-            <p class="muted small">Новий зразок з архіву — кнопка «＋ До зразків» у картці запису. Зразки діють після перезапуску (кнопка внизу меню).</p>
-            <details><summary>Додати зразок з файлу WAV</summary>
-              <p class="muted small">Чистий звук без мовлення: моно WAV PCM16, 16000 Гц, до 5 с; сам сигнал — до 2 с. До 16 зразків.</p>
-              <div class="toolbar"><input id="sample-file" type="file" accept=".wav,audio/wav"><label class="check"><input id="sample-confirm" type="checkbox"> Прослухав: мовлення немає</label>
-                <button id="sample-add">Додати зразок</button><button id="sample-test" class="ghost">Перевірити WAV</button></div></details></article>
-        </div>
-        <article class="panel"><details id="filter-how"><summary>Як працює фільтр</summary>
-            <ol class="steps">
-              <li>Фільтр увімкнено (режим <code>active</code>): сегмент, схожий на зразок сповіщення, відкидається ще до Whisper. Поточний поріг і режим — угорі цієї сторінки.</li>
-              <li>Зразки — у блоці «Зразки звуків» на цій сторінці або кнопкою «＋ До зразків» у картці запису «Аудіоархіву». Нові зразки діють після перезапуску (кнопка «Перезапустити» внизу меню).</li>
-              <li>У «Аудіоархіві» позначайте записи: <b>«Сигнал»</b>, <b>«Мовлення»</b>, «Нерозбірливо», «Шум ефіру» чи «Кімната / клавіатура». Там справжній звук приймача, зокрема відкинуті сегменти.</li>
-              <li>«Оцінити розмітку» перевіряє фільтр на вашій розмітці: скільки «Сигналів» він знайде і чи не зачепить «Мовлення». Угорі — висновок: чи варто щось міняти. Якщо пише «можна ловити більше» — внесіть запропоновані межі в «Розпізнавання → Налаштування → Фільтр сигналів сповіщень» (діє без перезапуску). Вам лише потрібно й далі розмічати сигнали й мовлення в «Аудіоархіві».</li>
-            </ol></details>
-          <details><summary>Розподіл оцінок поточного запуску</summary>
-            <div id="filter-hist" class="chart"></div>
-            <p class="muted small">Оцінка — спектральна схожість сегмента з найближчим зразком (1 — той самий звук). Пунктир — поточний поріг.</p></details>
-          <details><summary>Високі збіги (оцінка ≥ 0,5, найновіші вгорі)</summary>
-            <div class="table-wrap"><table id="filter-recent"></table></div></details></article>
-        <article class="panel"><div class="panel-head"><h2>Перевірка на розмічених записах</h2><button id="filter-eval">Оцінити розмітку</button></div><div id="filter-job-result" role="status"></div>
-          <p id="filter-labels" class="muted"></p><div id="filter-summary"></div>
-          <div class="grid eval"><div class="table-wrap"><table id="filter-table"></table></div><div class="table-wrap nowrap"><table id="filter-items"></table></div></div></article>
-      </section>
 
       <!-- Текстові списки -->
       <section data-panel="dictionaries" hidden>

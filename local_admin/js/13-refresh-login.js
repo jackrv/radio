@@ -21,7 +21,6 @@
       await overview();
       $("refresh-ring")?.classList?.remove("failed");
       if (SYSTEM_VIEWS.has(view)) await system();
-      else if (view === "filter") await filterView();
       else if (view === "activity") await activity();
       else if (view === "recordings") await refreshArchiveNotice();
       else if (view === "experiments") await labQueue();   // хід черги тестів
@@ -110,7 +109,6 @@
     let wanted = new URLSearchParams(location.search).get("view");
     // Колишня вкладка «Фрази» тепер — вид «Надіслано в Telegram» в «Аудіоархіві».
     if (wanted === "phrases") { $("recording-view").value = "telegram"; wanted = "recordings"; }
-    if (wanted === "sounds") wanted = "filter";   // зразки тепер на сторінці «Сигнали»
     // ?view=recordings&q=1a2b3c4d — посилання одразу на потрібні записи.
     const query = new URLSearchParams(location.search).get("q");
     if (query) $("recording-search").value = query.slice(0, 200);

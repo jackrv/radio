@@ -17,10 +17,10 @@ for f in events.db events.db-wal events.db-shm .local-recordings/index.sqlite3 .
 done
 mv "$src/events.db" "$root/events.db"
 mv "$src/index.sqlite3" "$root/.local-recordings/index.sqlite3"
-for d in .local-notification-sounds .local-selections .local-text-checks; do
+for d in .local-selections .local-text-checks; do
     [ ! -d "$src/$d" ] || { mkdir -p "$root/$d"; cp -Rp "$src/$d/." "$root/$d/"; }
 done
-chown -R "$user:" "$root/events.db" "$root/.local-recordings" "$root/.local-backups" "$root/.local-notification-sounds" "$root/.local-selections" "$root/.local-text-checks"
+chown -R "$user:" "$root/events.db" "$root/.local-recordings" "$root/.local-backups" "$root/.local-selections" "$root/.local-text-checks"
 chmod 700 "$root/.local-backups" "$root/.local-recordings"
 chmod 600 "$root/events.db" "$root/.local-recordings/index.sqlite3"
 sudo -u "$user" "$root/.venv/bin/python" -c "import sqlite3,sys

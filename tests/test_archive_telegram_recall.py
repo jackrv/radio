@@ -39,7 +39,7 @@ def bot(path):
     return service
 
 
-@pytest.mark.parametrize('label', ['noise', 'notification', 'room'])
+@pytest.mark.parametrize('label', ['noise', 'noise', 'room'])
 @pytest.mark.parametrize('fix', ['db:1', 'mem:' + 'a' * 32])
 def test_marking_non_speech_recalls_voice_and_text_for_all_recipients(tmp_path, label, fix):
     path, store, rid = make_archive(tmp_path, fix)

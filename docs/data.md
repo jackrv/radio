@@ -10,7 +10,6 @@
 | `recordings/` | аудіоархів і його індекс |
 | `backups/` | копії бази |
 | `diagnostics/`, `diagnostics.json`, `radio.log` | метрики й журнал |
-| `notification-sounds/`, `experiments/`, `selections/`, `text-checks/` | зразки сигналів, лабораторія, дані панелі |
 | `panel-key/`, `*.lock`, `run/` | ключ панелі, замки, стан `r345` |
 
 До `./r345 move-data` усе це лежить у корені під старими іменами (`.local-recordings` тощо). Секрети — `.env`. У Git нічого з цього немає.

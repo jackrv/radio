@@ -1,8 +1,7 @@
 """Радіовузол без розпізнавання: захоплення → VAD → потоки для iPhone + PTT.
 
 Те, що переїде на Raspberry Pi 5 поруч із рацією: не потрібні Mac, Whisper,
-база подій і Telegram. Працюють «Наживо», «Наживо без сигналів» (фільтр сигналів —
-numpy), передача з iPhone на вихід звуку з ключем PTT і напівдуплекс.
+база подій і Telegram. Працюють «Наживо», передача з iPhone на вихід звуку з ключем PTT і напівдуплекс.
 «Відібрані» й тексти приходять файлами від server.asr_service (phrase_feed); без неї канал порожній.
 
 Розпізнавання підключається через ``segment_sink`` (готовий VAD-сегмент PCM16):
@@ -37,7 +36,6 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
     if stream is None:
         return None, None
 
-    _attach_signal_filter(stream, config, log)
 
     from server.mobile_selection import reader
     stream.selection = reader(config.RECORDINGS_DIR) if hasattr(config, "RECORDINGS_DIR") else None
@@ -101,20 +99,6 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
     return supervisor, stream
 
 
-def _attach_signal_filter(stream, config, log):
-    try:
-        from shared.notification_spectral import SpectralNotificationMatcher
-        from shared.notification_templates import load_templates
-        templates = load_templates(config.NOTIFICATION_SOUNDS_DIR, config.SR, log)
-        matcher = SpectralNotificationMatcher(
-            templates, config.SR, prepared=True, threshold=config.SPECTRAL_NOTIFICATION_THRESHOLD,
-            max_outside_s=config.SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S,
-            max_extra=config.SPECTRAL_NOTIFICATION_MAX_EXTRA)
-        mode = config.SPECTRAL_NOTIFICATION_MODE
-        stream.set_signal_matcher(matcher, lambda: mode)
-        log.info("Радіовузол: зразків сигналів — %d (режим %s)", len(templates), mode)
-    except Exception:
-        log.exception("Радіовузол: фільтр сигналів недоступний; «наживо без сигналів» = «наживо»")
 
 
 def main():

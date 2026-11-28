@@ -179,7 +179,7 @@ class RadioModel(private val context: Context) {
         streamPlayer?.stop()
         streamPlayer = null
         // Новий запит щоразу: сервер віддає свіжий запас і живий край ефіру.
-        val url = settings.url(settings.channel.path(settings.filterSignals), settings.streamReceiver,
+        val url = settings.url(settings.channel.path(), settings.streamReceiver,
             listOf("s" to (System.currentTimeMillis() / 1000).toString()))
         if (url == null) {
             state = PlayerState.Failed("Некоректна адреса ${settings.streamReceiver.title}")
@@ -270,7 +270,7 @@ class RadioModel(private val context: Context) {
     suspend fun fetchSelection(terms: String, since: Long, until: Long, offset: Int): SelectionResponse = withContext(Dispatchers.IO) {
         val url = settings.url("/selection", Receiver.PI, listOf("terms" to terms,
             "since" to (since / 1000.0).toString(), "until" to (until / 1000.0).toString(),
-            "offset" to offset.toString(), "api" to "1")) ?: error("Укажіть адресу Pi в налаштуваннях")
+            "offset" to offset.toString(), "api" to "1")) ?: error("Адреса радіовузла недоступна")
         val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
         http.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
             check(response.code == 200) {

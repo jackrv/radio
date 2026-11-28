@@ -10,6 +10,19 @@ from tools import components, profiles
 SPARSE = [n for n in profiles.names() if not profiles.load(n).get("full_checkout")]
 
 
+def test_deleted_tracked_assets_do_not_enter_profile(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    (tmp_path / 'assets').mkdir()
+    (tmp_path / 'assets/kept.js').write_text('')
+    monkeypatch.setattr(profiles, 'ROOT', tmp_path)
+    monkeypatch.setattr(profiles, 'load', lambda name: dict(processes=[], extra=['assets'], requirements='requirements.txt'))
+    monkeypatch.setattr(components, 'graph', lambda: ({}, {}))
+    monkeypatch.setattr(components, 'modules', lambda: {})
+    monkeypatch.setattr(profiles.subprocess, 'run', lambda *a, **k: SimpleNamespace(stdout='assets/deleted.js\nassets/kept.js\n'))
+    selected = profiles.files('test')
+    assert 'assets/kept.js' in selected and 'assets/deleted.js' not in selected
+
+
 @pytest.mark.parametrize("name", SPARSE)
 def test_manifest_is_current_and_safe(name):
     assert profiles.manifest(name).read_text(encoding="utf-8") == profiles.render(name), \

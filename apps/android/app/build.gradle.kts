@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val mobileSettings = Properties().apply {
+    rootProject.file("../mobile.properties").inputStream().use { load(it) }
+}
+val radioHost = mobileSettings.getProperty("RADIO345_HOST").trim()
+val radioPort = mobileSettings.getProperty("RADIO345_PORT").trim().toInt()
+require(radioHost.matches(Regex("[A-Za-z0-9.-]+")) && radioPort in 1..65535)
 
 android {
     namespace = "ua.radio345"
@@ -14,6 +23,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "RADIO345_HOST", "\"$radioHost\"")
+        buildConfigField("int", "RADIO345_PORT", radioPort.toString())
     }
 
     buildTypes {
@@ -30,7 +41,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 

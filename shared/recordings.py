@@ -18,7 +18,7 @@ from shared.paths import place, root_of
 
 UNSET = object()
 # Звук із кімнати (клавіатура, кроки) — не радіоефір: окремо від шуму ефіру в метриках.
-NON_SPEECH = ("noise", "notification", "room")
+NON_SPEECH = ("noise", "room")
 # Групи для розмітки тексту: Whisper щось розпізнав (або зациклився на довгому
 # мовленні) і запис довший за 2 с; «Ефір» — серед них ті, де є позивний чи подія.
 SPEECH_GROUP = ("(status IN ('ready','empty_text') "
@@ -64,7 +64,7 @@ VIEWS = {
     "telegram": ("all", "json_extract(data,'$.fix_id') IS NOT NULL"),   # усе, що надіслано в Telegram
     "all": ("all", "1"),
     # «Перевірити»: де помиляється програма або розмітка неповна.
-    "false_text": ("reviewed", "label IN ('noise','notification') AND TRIM(COALESCE(json_extract(data,'$.final_text'),''))<>''"),
+    "false_text": ("reviewed", "label IN ('noise') AND TRIM(COALESCE(json_extract(data,'$.final_text'),''))<>''"),
     "missed": ("reviewed", "label='speech' AND TRIM(COALESCE(json_extract(data,'$.final_text'),''))=''"
                            " AND TRIM(COALESCE(json_extract(data,'$.raw_text'),''))=''"),
     "no_roles": ("reviewed", "label='speech' AND reference_recipient IS NULL AND COALESCE(multiple_messages,0)=0"),
@@ -430,11 +430,11 @@ class RecordingStore:
                           "reference": row["reference"], "raw_text": d.get("raw_text") or "",
                           "final_text": d.get("final_text") or "", "rejected_text": d.get("rejected_text") or "",
                           "fix_id": d.get("fix_id"), "duration_s": (d.get("signal") or {}).get("duration_s")
-                          or d.get("audio_duration_s"), "notification_candidate": d.get("notification_candidate")})
+                          or d.get("audio_duration_s")})
         return {"items": items, "skipped_quiet": skipped}
 
     def by_status(self, status, limit=15, *, unreviewed=False):
-        """Останні записи з цим статусом (напр. відкинуті як сигнал) для швидкої перевірки.
+        """Останні записи з цим статусом (відкинуті програмою) для швидкої перевірки.
 
         ``unreviewed`` — лише ще не розмічені: розмічене зникає зі списку перевірки.
         """
@@ -448,8 +448,7 @@ class RecordingStore:
             items.append({"id": row["id"], "created": row["created"], "label": row["label"], "revision": row["revision"],
                           "reviewed": row["reference"] is not None,
                           "duration_s": (d.get("signal") or {}).get("duration_s") or d.get("audio_duration_s"),
-                          "score": d.get("notification_score"), "outside_s": d.get("notification_outside_s"),
-                          "extra": d.get("notification_extra")})
+                          })
         return items
 
     def count_status(self, status, *, unreviewed=False):
@@ -621,8 +620,8 @@ class RecordingStore:
                 "low_rms_retention_seconds": self.low_rms_retention_seconds,
                 "reviewed_protected": True,
                 "missed_speech": sum(r["label"] == "speech" and not r["data"].get("raw_text") for r in decoded),
-                "raw_false_text": sum(r["label"] in ("noise", "notification") and bool(r["data"].get("raw_text")) for r in decoded),
-                "false_text": sum(r["label"] in ("noise", "notification") and bool(r["data"].get("final_text")) for r in decoded),
+                "raw_false_text": sum(r["label"] in ("noise") and bool(r["data"].get("raw_text")) for r in decoded),
+                "false_text": sum(r["label"] in ("noise") and bool(r["data"].get("final_text")) for r in decoded),
                 # Кімнатний шум рахується окремо: на робочому прототипі його не буде.
                 "room": sum(r["label"] == "room" for r in decoded),
                 "room_false_text": sum(r["label"] == "room" and bool(r["data"].get("final_text")) for r in decoded),

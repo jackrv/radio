@@ -24,7 +24,7 @@ def archive(tmp_path):
         for i, label, reference, text in [(200, 'speech', 'Сосна 12', 'Клен 12'),
                                          (201, 'speech', '', 'Клен 12'),
                                          (202, 'noise', None, 'Клен 12'),
-                                         (203, 'notification', None, 'Клен 12'),
+                                         (203, 'noise', None, 'Клен 12'),
                                          (204, 'room', None, 'Клен 12'),
                                          (205, None, None, 'Кленок 12')]:
             db.execute('INSERT INTO recordings(id,created,status,bytes,data,label,reference) VALUES (?,?,?,?,?,?,?)',

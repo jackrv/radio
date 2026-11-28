@@ -1,22 +1,22 @@
-"""Readonly вибірка архіву для власних телефонів Tailscale."""
+"""Вибірка телефону без SQLite-залежностей у процесі ефіру."""
+import json
 from pathlib import Path
-from shared.mention_selection import find
+import subprocess
+import sys
 
 
 def reader(root):
     def selection(query):
-        terms = query.get('terms', [''])[0]
-        if len(terms) > 3030:
-            raise ValueError('Забагато фраз')
         try:
-            since = float(query.get('since', [''])[0])
-            until = float(query.get('until', [''])[0])
-            offset = int(query.get('offset', ['0'])[0])
-            limit = int(query.get('limit', ['50'])[0])
-        except (ValueError, TypeError):
-            raise ValueError('Перевірте період і сторінку вибірки') from None
-        if not (Path(root) / 'index.sqlite3').is_file():
-            raise FileNotFoundError('Архів поки недоступний')
-        result = find(root, terms, since, until, order='new', offset=offset, limit=limit)
-        return {key: value for key, value in result.items() if key != 'ids'}
+            done = subprocess.run([sys.executable, '-m', 'server.selection_query'],
+                                  input=json.dumps({'root': str(root), 'query': query}),
+                                  capture_output=True, text=True, timeout=30,
+                                  cwd=Path(__file__).resolve().parents[1])
+        except subprocess.TimeoutExpired:
+            raise OSError('Архів не відповідає') from None
+        if done.returncode == 2:
+            raise ValueError(json.loads(done.stdout)['error'])
+        if done.returncode:
+            raise FileNotFoundError('Архів недоступний')
+        return json.loads(done.stdout)
     return selection

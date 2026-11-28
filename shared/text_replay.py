@@ -21,7 +21,7 @@ from shared.paths import place, root_of
 
 
 def load_records(archive, *, include_non_speech=False):
-    """Розмічене мовлення; за запитом також шум, сигнали й кімната."""
+    """Розмічене мовлення; за запитом також шум і кімната."""
     index = Path(archive) / "index.sqlite3"
     if not index.is_file():
         return []
@@ -29,7 +29,7 @@ def load_records(archive, *, include_non_speech=False):
     try:
         rows = []
         query = ("SELECT id, reference, data, label FROM recordings "
-                 "WHERE reference IS NOT NULL AND label IN ('speech','noise','notification','room')"
+                 "WHERE reference IS NOT NULL AND label IN ('speech','noise','room')"
                  if include_non_speech else
                  "SELECT id, reference, data FROM recordings WHERE reference IS NOT NULL AND label='speech'")
         for row in db.execute(query):
@@ -97,7 +97,7 @@ def run(rows, dictionaries, short_garbage, blacklist=(), *, progress=None):
     totals = {"records": 0, "non_speech_records": 0, "words": 0, "errors": 0,
               "callsigns_ref": 0, "callsigns_hit": 0, "callsigns_false": 0,
               "commands_ref": 0, "commands_hit": 0, "commands_false": 0, "no_edits": 0, "missed": 0,
-              "false_text": 0, "false_text_by_label": {"noise": 0, "notification": 0, "room": 0}}
+              "false_text": 0, "false_text_by_label": {"noise": 0, "room": 0}}
     outputs = {}
     for index, row in enumerate(rows):
         if progress and index % 25 == 0:

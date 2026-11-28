@@ -88,7 +88,7 @@ main { min-height: 0; height: 100%; overflow: auto; overscroll-behavior: contain
 .chart .axis { fill: #6d7d8f; font-size: 10px; }
 .bar { fill: var(--lime2); } .bar:hover { fill: var(--lime); }
 .st-ready { fill: var(--ok); background: var(--ok); } .st-low_rms { fill: #4f6273; background: #4f6273; }
-.st-notification { fill: var(--info); background: var(--info); } .st-short { fill: #3a4a5a; background: #3a4a5a; }
+.st-short { fill: #3a4a5a; background: #3a4a5a; }
 .st-blacklist, .st-garbage, .st-empty_text, .st-low_confidence { fill: var(--warn); background: var(--warn); }
 .st-whisper_error, .st-error { fill: var(--bad); background: var(--bad); } .st-stale, .st-discarded { fill: #8a7aa8; background: #8a7aa8; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--muted); }
@@ -404,10 +404,6 @@ button.ghost:hover { box-shadow: var(--glow); }
 h1 { letter-spacing: -.02em; }
 iframe.phone-preview { max-width: 430px; height: 760px; margin: 10px auto 0; }
 #roles-panel summary { color: var(--text); }
-.sample-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.sample-row { display: grid; grid-template-columns: 90px 1fr auto auto; align-items: center; gap: 8px; padding: 4px 8px; background: var(--surface2); border-radius: 8px; }
-.sample-row audio { height: 28px; width: 200px; }
-.sample-name { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--cyan); }
 /* Лаунчер: напис і три маленькі кнопки. */
 .launcher-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; white-space: nowrap; }
 .launcher-line > span:first-child { overflow: hidden; text-overflow: ellipsis; }
@@ -1417,7 +1413,6 @@ main .page-note:hover, main .page-note:focus-within { -webkit-line-clamp: unset;
 main table th { font-size: 10px; letter-spacing: .08em; color: var(--muted); }
 main table tr:hover td { background: rgba(255, 255, 255, .02); }
 /* Порожні стрічки не стоять великими порожніми прямокутниками */
-#dropped:empty::before { content: "Нічого не відкинуто як сигнал — черга перевірки порожня."; color: var(--muted); font-size: 13px; }
 main button.outline-button { background: linear-gradient(160deg, rgba(184, 239, 134, .2), rgba(184, 239, 134, .07) 70%), var(--surface);
   color: var(--lime); border: 1px solid rgba(184, 239, 134, .45); font-weight: 700; padding: 5px 12px; font-size: 12px; }
 main button.outline-button:hover { background: rgba(184, 239, 134, .22); filter: none; }

@@ -26,7 +26,7 @@ from shared import home_marker
 from shared.sqlite_connection import get_db
 from shared.user_store import PERMISSIONS
 from shared.diagnostic_history import DiagnosticsHistory, history_directory
-from server.api.panel import jobs, lab, overview, people, recognition, signals, system, mentions
+from server.api.panel import jobs, lab, overview, people, recognition, system, mentions
 from server.api.panel import recordings as recordings_api
 from server.api.panel.common import session_value
 from server.api.panel.models import SessionInput
@@ -49,7 +49,7 @@ def panel_script():
             "(() => {\n" + parts + "})();\n")
 
 
-def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, samples_dir=None, bot_token="local-preview", backup_dir=None, recordings_dir=None, launcher_root=None, experiments_dir=None, suggestions=False, hosts=None, client_ok=None):
+def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, bot_token="local-preview", backup_dir=None, recordings_dir=None, launcher_root=None, experiments_dir=None, suggestions=False, hosts=None, client_ok=None):
     if len(capability)<32:
         raise ValueError("Надто короткий локальний ключ")
     suggestion_worker = None
@@ -62,7 +62,6 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, s
                 suggestion_worker.stop()
                 suggestion_worker.thread.join(timeout=5)
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None, lifespan=lifespan)
-    samples_dir = Path(samples_dir or config.NOTIFICATION_SOUNDS_DIR)
     diagnostics_path = Path(diagnostics_path or config.DIAGNOSTICS_PATH)
     diagnostic_history = DiagnosticsHistory(
         history_directory(diagnostics_path), retention_days=config.DIAGNOSTICS_HISTORY_DAYS,
@@ -94,7 +93,6 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, s
         (re.compile(r"/api/users/([0-9]+)"), "Користувач {0}"),
         (re.compile(r"/api/(runtime-settings|settings)"), "Налаштування розпізнавання"),
         (re.compile(r"/api/daily-codes/(.+)"), "Коди доби: {0}"),
-        (re.compile(r"/api/samples(/(?!test$)[^/]+)?|/api/recordings/[^/]+/notification-sample"), "Зразки сигналів"),
         (re.compile(r"/api/backups"), "Запит на створення копії бази"),
         (re.compile(r"/api/training/export"), "Запит на вивантаження набору для дообучення"),
         (re.compile(r"/api/receiver-pause"), "Пауза приймача"),
@@ -193,8 +191,8 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, s
     def styles(): return Response((ROOT/"local_admin/styles.css").read_text(),media_type="text/css")
 
     # HTTP-адаптери розділів незалежні; спільна доменна логіка — у shared/ і server/.
-    ctx = SimpleNamespace(db_path=db_path, recordings=recordings, actor=actor, samples_dir=samples_dir, diagnostics_path=diagnostics_path, diagnostic_history=diagnostic_history, experiments_dir=experiments_dir, suggestion_worker=suggestion_worker, backup_dir=backup_dir, bot_token=bot_token, launcher_root=launcher_root, port=port)
-    for section in (recordings_api, overview, recognition, signals, people, system, lab, jobs, mentions):
+    ctx = SimpleNamespace(db_path=db_path, recordings=recordings, actor=actor, diagnostics_path=diagnostics_path, diagnostic_history=diagnostic_history, experiments_dir=experiments_dir, suggestion_worker=suggestion_worker, backup_dir=backup_dir, bot_token=bot_token, launcher_root=launcher_root, port=port)
+    for section in (recordings_api, overview, recognition, people, system, lab, jobs, mentions):
         section.register(app, ctx)
 
     @app.get("/preview-bridge.js")

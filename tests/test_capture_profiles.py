@@ -33,12 +33,12 @@ def test_filter_stats_count_losses_and_verdicts(tmp_path):
     assert filter_verdict(12, 8)[0] == "off" and filter_verdict(5, 15)[0] == "relax" and filter_verdict(1, 19)[0] == "keep"
     store = RecordingStore(tmp_path / "rec")
     pcm = np.zeros(1600, "<i2").tobytes()
-    ids = [store.save(pcm, 16000, {"status": "notification", "capture_source": "legacy"}) for _ in range(3)]
-    store.save(pcm, 16000, {"status": "notification", "capture_source": "portaudio"})
+    ids = [store.save(pcm, 16000, {"status": "blacklist", "capture_source": "legacy"}) for _ in range(3)]
+    store.save(pcm, 16000, {"status": "blacklist", "capture_source": "portaudio"})
     store.save(pcm, 16000, {"status": "ready", "capture_source": "legacy"})
     store.review(ids[0], "Клен 48", "speech", 0)
     store.review(ids[1], "", "noise", 0)
     rows = {r["status"]: r for r in filter_stats(store, profile=PI_WEBCAM)}
-    assert list(rows) == ["notification"]
-    assert (rows["notification"]["dropped"], rows["notification"]["lost"], rows["notification"]["caught"],
-            rows["notification"]["unlabelled"]) == (3, 1, 1, 1)
+    assert list(rows) == ["blacklist"]
+    assert (rows["blacklist"]["dropped"], rows["blacklist"]["lost"], rows["blacklist"]["caught"],
+            rows["blacklist"]["unlabelled"]) == (3, 1, 1, 1)

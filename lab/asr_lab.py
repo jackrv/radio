@@ -388,7 +388,7 @@ class Lab:
         return {"variant": self.args.variant, "pipeline_scope": "text-after-whisper-v2",
                 "dictionary_number_rules": {"evidence_split": "tune", "count": len(self.dictionaries[0].number_rules)},
                 "runtime_settings": self.runtime_values, "runtime_settings_revision": self.runtime_revision,
-                "not_replayed": ["notification_spectral", "cooldown", "recipient_modes", "telegram_delivery"],
+                "not_replayed": ["cooldown", "recipient_modes", "telegram_delivery"],
                 "llm": getattr(self.args, "llm", "on") if self.args.variant in ("qwen", "pipeline") else None,
                 "llm_repo": config.LLM_REPO if self.llm else None, "temperature": list(self.temperature), "model": self.model, "language": self.language or "auto",
                 "prompt": self.args.prompt, "prompt_chars": len(self.prompt), "prompt_text": self.prompt,

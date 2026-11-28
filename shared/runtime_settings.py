@@ -40,10 +40,6 @@ FIELDS = {
     "TEXT_FIX_CLOSING_TURN": (bool, None, None),
     "TEXT_FIX_JOIN_NUMBERS": (bool, None, None),
     "TEXT_FIX_I_BEFORE_CALLSIGN": (bool, None, None),
-    "SPECTRAL_NOTIFICATION_MODE": (str, ("off", "shadow", "active"), None),
-    "SPECTRAL_NOTIFICATION_THRESHOLD": (float, 0.3, 0.99),
-    "SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S": (float, 0.0, 5.0),
-    "SPECTRAL_NOTIFICATION_MAX_EXTRA": (float, 0.0, 1.0),
 }
 
 

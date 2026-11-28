@@ -132,7 +132,7 @@ final class RadioModel {
         retryTask = nil
         streamPlayer?.stop()
         // Новий запит щоразу: сервер віддає свіжий запас і живий край ефіру.
-        guard let url = settings.url(settings.channel.path(filterSignals: settings.filterSignals), from: settings.streamReceiver,
+        guard let url = settings.url(settings.channel.path(), from: settings.streamReceiver,
                                      query: [URLQueryItem(name: "s", value: String(Int(Date().timeIntervalSince1970)))]) else {
             state = .failed("Некоректна адреса \(settings.streamReceiver.title)")
             return
@@ -242,7 +242,7 @@ final class RadioModel {
                      URLQueryItem(name: "until", value: String(until.timeIntervalSince1970)),
                      URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "api", value: "1")]
         guard let url = settings.url("/selection", from: .pi, query: query) else {
-            throw NSError(domain: "selection", code: 0, userInfo: [NSLocalizedDescriptionKey: "Укажіть адресу Pi в налаштуваннях"])
+            throw NSError(domain: "selection", code: 0, userInfo: [NSLocalizedDescriptionKey: "Адреса радіовузла недоступна"])
         }
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.cachePolicy = .reloadIgnoringLocalCacheData

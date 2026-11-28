@@ -14,12 +14,6 @@ from shared.user_notify_store import effective_mode
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def spectral_settings(db_path):
-    """Чинні режим і межі фільтра сигналів: змінене в панелі, інакше config.py."""
-    from shared.runtime_settings import read_runtime_settings
-    v = read_runtime_settings(db_path)["values"]
-    return {"mode": v["SPECTRAL_NOTIFICATION_MODE"], "threshold": v["SPECTRAL_NOTIFICATION_THRESHOLD"],
-            "max_outside_s": v["SPECTRAL_NOTIFICATION_MAX_OUTSIDE_S"], "max_extra": v["SPECTRAL_NOTIFICATION_MAX_EXTRA"]}
 
 
 def session_value(capability):
@@ -92,12 +86,12 @@ def diagnostics_view(data):
         if type(value) in (int,float): return value if math.isfinite(value) else None
         if isinstance(value,list): return [numbers(x) for x in value[:128]]
         if isinstance(value,dict): return {k:numbers(v) for k,v in value.items() if isinstance(k,str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,90}",k)}
-        if value in ("ready","ready_fallback","notification","low_rms","empty_text","garbage","blacklist","low_confidence","dictionary_echo","stale","error","whisper_error","discarded","adc","callback","s","ratio",
+        if value in ("ready","ready_fallback","low_rms","empty_text","garbage","blacklist","low_confidence","dictionary_echo","stale","error","whisper_error","discarded","adc","callback","s","ratio",
                      "ok","stuck","failing","loading","failed","disabled"): return value
         # Короткий hex-відбиток (ревізія словників) — не довільний текст.
         if isinstance(value,str) and re.fullmatch(r"[0-9a-f]{8,16}", value): return value
         return None
-    result = {"available":True, **{k:numbers(data[k]) for k in ("schema","started_at","updated_at","ended_at","counters","gauges","timings","asr_latency","notification_spectral") if k in data}}
+    result = {"available":True, **{k:numbers(data[k]) for k in ("schema","started_at","updated_at","ended_at","counters","gauges","timings","asr_latency") if k in data}}
     if isinstance(data.get("session"), str) and re.fullmatch(r"[0-9a-f]{32}", data["session"]):
         result["session"] = data["session"]
     if data.get("session_status") in ("running", "finished"):

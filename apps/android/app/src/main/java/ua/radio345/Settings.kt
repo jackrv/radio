@@ -18,16 +18,6 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
         get() = _receiver
         set(v) { _receiver = v; put("radio345.receiver", v.raw) }
 
-    private var _macHost by mutableStateOf(prefs.getString("radio345.host", "") ?: "")
-    var macHost: String
-        get() = _macHost
-        set(v) { _macHost = v; put("radio345.host", v) }
-
-    private var _piHost by mutableStateOf(prefs.getString("radio345.piHost", "") ?: "")
-    var piHost: String
-        get() = _piHost
-        set(v) { _piHost = v; put("radio345.piHost", v) }
-
     /** Тексти й «Відібрані» — з цього вузла; ефір і передача — завжди з `receiver`. */
     private var _textSource by mutableStateOf(TextSource.SAME)
     var textSource: TextSource
@@ -44,12 +34,6 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
         get() = _channel
         set(v) { _channel = v; put("radio345.channel", v.raw) }
 
-    /** Канал «наживо» без звуків сповіщень (+ затримка початку передачі ~2–3 с). */
-    private var _filterSignals by mutableStateOf(prefs.getBoolean("radio345.filterSignals", false))
-    var filterSignals: Boolean
-        get() = _filterSignals
-        set(v) { _filterSignals = v; put("radio345.filterSignals", v) }
-
     /** Вмикати «Вдома», коли телефон повертається в мережу приймача. */
     private var _autoHome by mutableStateOf(prefs.getBoolean("radio345.autoHome", true))
     var autoHome: Boolean
@@ -63,7 +47,7 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
     /** Звідки звук обраного каналу: «Наживо» — з ефіру, «Відібрані» — з вузла текстів. */
     val streamReceiver: Receiver get() = if (channel == StreamChannel.LIVE) receiver else textReceiver
 
-    fun host(source: Receiver): String = if (source == Receiver.MAC) macHost else piHost
+    fun host(source: Receiver): String = "${BuildConfig.RADIO345_HOST}:${BuildConfig.RADIO345_PORT}"
 
     val isConfigured: Boolean get() = baseUrl(host(receiver)) != null
 

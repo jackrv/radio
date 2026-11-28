@@ -90,7 +90,7 @@ def test_panel_codes_and_hint_by_record_day(tmp_path):
     init_db(db); init_dictionary_db(db); init_users_db(db); bootstrap_admin(db, 1001)
     with sqlite3.connect(db) as conn:
         conn.execute("INSERT INTO dictionary_entries (dictionary_type,line_number,raw_line) VALUES ('callsigns',1,'береза: 56 68')")
-    app = create_dashboard(db, KEY, samples_dir=tmp_path / "samples", recordings_dir=tmp_path / "recordings")
+    app = create_dashboard(db, KEY, recordings_dir=tmp_path / "recordings")
     h = {"Origin": ORIGIN}
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 1)) as client:
         client.post("/session", json={"token": KEY}, headers=h)

@@ -392,7 +392,9 @@ test('a quick label (key or mouse) can be undone: the record returns to its prev
   await ui.load();
   const {input} = editor(ui);
   input.value = 'клен сорок вісім';
-  ui.cards()[0].setCategory('noise', true);   // the same path as key 2 or a click on «Шум ефіру»
+  const button = descendants(ui.$('recordings')).find(n=>n.title==='Клавіша 2');
+  assert.equal(button.children[1].textContent, 'Без мовлення');
+  button.listeners.click();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(ui.cards()[0].done, true);
   assert.equal(input.value, '');

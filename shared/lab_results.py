@@ -10,7 +10,7 @@ from shared.text_metrics import metric_words as words
 plain_tokens = words
 
 
-# Шум приміщення (клавіатура тощо) — артефакт тестової установки: окремо від шуму ефіру.
+# У збережених прогонах «noise» — стара мітка шуму ефіру. Поточне «Без мовлення» записується як «room».
 SPEECH, UNCLEAR, NON_SPEECH = ("speech",), ("unclear",), ("noise",)
 ROOM = ("room",)
 

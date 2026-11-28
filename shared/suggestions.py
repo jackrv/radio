@@ -70,7 +70,7 @@ _FOUR_DIGITS = re.compile(r"(?<!\d)\d{4}(?!\d)")
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d\s+(?:році|рік|року|роком)", re.IGNORECASE)
 REFERENCE_CHECK_DAYS = 14       # перепровірка тексту еталонів — за останні два тижні розмітки
 NON_SPEECH = ("noise", "room")
-LABEL_NAMES = {"noise": "шум ефіру", "room": "кімната"}
+LABEL_NAMES = dict.fromkeys(NON_SPEECH, "без мовлення")
 
 
 def ensure_table(db):

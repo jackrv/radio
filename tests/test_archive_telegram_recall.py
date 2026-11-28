@@ -39,7 +39,7 @@ def bot(path):
     return service
 
 
-@pytest.mark.parametrize('label', ['noise', 'noise', 'room'])
+@pytest.mark.parametrize('label', ['noise', 'room'])
 @pytest.mark.parametrize('fix', ['db:1', 'mem:' + 'a' * 32])
 def test_marking_non_speech_recalls_voice_and_text_for_all_recipients(tmp_path, label, fix):
     path, store, rid = make_archive(tmp_path, fix)
@@ -56,7 +56,7 @@ def test_marking_non_speech_recalls_voice_and_text_for_all_recipients(tmp_path, 
     assert process_deletions(service, now=deadline + 2) == 3
     assert all(call.args[1] == 'deleteMessage' for call in service._request.call_args_list)
     assert state(path, [fix])[fix]['copies'] == 0
-    assert store.get(rid)['label'] == label and store.audio(rid)
+    assert store.get(rid)['label'] == 'room' and store.audio(rid)
     assert store.get(rid)['data']['raw_text'] == 'синтетичний шелест'
     assert recall.dispatch(path, store, now=deadline + 3) == 0
 

@@ -107,7 +107,8 @@
       pill.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
     }
   }
-  const ROW_KIND = { speech: "Мовлення", unclear: "Нерозбірливо", noise: "Шум", room: "Кімната" };
+  const ROW_KIND = { speech: "Мовлення", room: "Без мовлення", unclear: "Нерозбірливо" };
+  const CATEGORY_KEYS = { "1": "speech", "2": "room", "3": "unclear" };
   function recordingRow(item, controller) {
     const row = el("div", "recording-row");
     row.tabIndex = 0; row.setAttribute?.("role", "button");
@@ -517,7 +518,7 @@
       for (const group of $("recording-view").querySelectorAll?.("optgroup") || [])
         group.hidden = ![...group.children].some(option => !option.hidden); }
     const quality = summary.quality;
-    $("recording-summary-details").textContent = `Записів: ${Object.values(summary.statuses).reduce((a,b) => a+b, 0)} · перевірено: ${summary.reviewed} · аудіо: ${(summary.bytes / 1048576).toFixed(1)} МБ · WER Whisper: ${pct(quality.raw_text.wer)} · WER виходу: ${pct(quality.final_text.wer)} · мовлення без тексту: ${summary.missed_speech} · хибний текст на шумі ефіру: ${summary.false_text} · кімнатний шум: ${summary.room ?? 0} (з текстом: ${summary.room_false_text ?? 0}) · кілька передач у записі: ${summary.multiple_messages ?? 0} з ${summary.speech_reviewed ?? 0} · точність «кому»: ${pct(summary.roles?.recipient?.accuracy)} (${summary.roles?.recipient?.evaluated || 0}) · «від кого»: ${pct(summary.roles?.sender?.accuracy)} (${summary.roles?.sender?.evaluated || 0}). Неперевірені: ${summary.low_rms_retention_seconds != null ? `тихі — ${Math.round(summary.low_rms_retention_seconds / 60)} хв, решта — ` : ""}${summary.retention_days} днів / ${(summary.max_bytes / 1073741824).toFixed(1)} ГБ; перевірені зберігаються.`;
+    $("recording-summary-details").textContent = `Записів: ${Object.values(summary.statuses).reduce((a,b) => a+b, 0)} · перевірено: ${summary.reviewed} · аудіо: ${(summary.bytes / 1048576).toFixed(1)} МБ · WER Whisper: ${pct(quality.raw_text.wer)} · WER виходу: ${pct(quality.final_text.wer)} · мовлення без тексту: ${summary.missed_speech} · без мовлення: ${summary.room ?? 0} (з хибним текстом: ${summary.false_text ?? 0}) · кілька передач у записі: ${summary.multiple_messages ?? 0} з ${summary.speech_reviewed ?? 0} · точність «кому»: ${pct(summary.roles?.recipient?.accuracy)} (${summary.roles?.recipient?.evaluated || 0}) · «від кого»: ${pct(summary.roles?.sender?.accuracy)} (${summary.roles?.sender?.evaluated || 0}). Неперевірені: ${summary.low_rms_retention_seconds != null ? `тихі — ${Math.round(summary.low_rms_retention_seconds / 60)} хв, решта — ` : ""}${summary.retention_days} днів / ${(summary.max_bytes / 1073741824).toFixed(1)} ГБ; перевірені зберігаються.`;
     // Шапка: плитки — головна мета («Без правок», зі шкалою), сьогоднішня робота, WER до → після, записів у виді.
     // Плитки щоразу створюються наново, тож при оновленні значення «спливають» (анімація в CSS).
     {
@@ -633,15 +634,13 @@
       }
       showQuality(item); details.append(qualityLine);
       const form = el("form"), input = el("textarea");
-      // Тип запису — кнопками; «Шум ефіру» і «Кімната» зберігаються одразу (без тексту й ролей).
-      const CATEGORIES = [["speech", "1 Мовлення"], ["noise", "2 Шум ефіру"], ["unclear", "3 Нерозбірливо"], ["room", "4 Кімната / клавіатура"]];
+      // «Без мовлення» зберігається одразу, без тексту й ролей.
       const category = { value: item.label || "speech" };
       const segmented = el("div", "segmented");
       const categoryButtons = {};
-      for (const [value, title] of CATEGORIES) {
+      for (const [key, value] of Object.entries(CATEGORY_KEYS)) {
         const button = el("button", "ghost"); button.type = "button";
-        const [key, ...words] = title.split(" ");
-        button.append(el("kbd", "type-key", key), el("span", "type-label", words.join(" ")));
+        button.append(el("kbd", "type-key", key), el("span", "type-label", ROW_KIND[value]));
         button.title = `Клавіша ${key}`;
         button.addEventListener("click", () => setCategory(value, true));
         categoryButtons[value] = button; segmented.append(button);
@@ -989,7 +988,7 @@
       actions.append(saveActions, autoplayToggle());   // «Далі одразу» — під «Зберегти», у тій самій колонці
       const typeRow = el("div", "recording-type"); typeRow.append(segmented, chips);
       function setCategory(value, quick) {
-        // Швидка розмітка без мовлення зберігається одразу (клавіші 2/3/5 і клік мишкою однаково):
+        // Швидка розмітка без мовлення зберігається одразу (клавіша 2 або клік мишкою):
         // запам'ятовуємо, що було в картці, щоб «↶ Скасувати» повернуло все як було.
         const before = quick && !["speech", "unclear"].includes(value)
           ? { category: category.value, typed: input.value, roles: [recipient.state(), sender.state()], multi: multiBox.checked, saved: savedSnapshot }
@@ -1294,10 +1293,11 @@
     if (event.key === " ") {
       event.preventDefault();
       if (current.audio.paused) current.audio.play().catch(() => {}); else current.audio.pause();
-    } else if (["1", "2", "3", "4", "5"].includes(event.key)) {
+    } else if (Object.hasOwn(CATEGORY_KEYS, event.key)) {
       event.preventDefault();
-      current.setCategory(["speech", "noise", "unclear", "room"][Number(event.key) - 1], true);
-      if (["1", "4"].includes(event.key)) current.focusText();
+      const category = CATEGORY_KEYS[event.key];
+      current.setCategory(category, true);
+      if (category === "speech") current.focusText();
     } else if (event.key === "j" || event.key === "о" || event.key === "ArrowDown") { event.preventDefault(); stepReview(1); }
     else if (event.key === "k" || event.key === "л" || event.key === "ArrowUp") { event.preventDefault(); stepReview(-1); }
     else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {

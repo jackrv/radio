@@ -378,7 +378,7 @@
   // Колонки: [ключ, назва, більше — краще, кількість (не частка)]. «Без правок» — частка фраз слово в слово.
   const EXP_KEYS = [["no_edits", "Без правок", true], ["wer", "Помилка в словах", false], ["digits_exact", "Номери", true],
     ["recipient_accuracy_from_hypothesis", "Адресат", true], ["missed_speech", "Пропущено", false, true],
-    ["false_text_on_non_speech", "Текст на шумі", false, true], ["false_text_on_room_noise", "Текст на кімнаті", false, true],
+    ["false_text_on_non_speech", "Текст на старій мітці «Шум ефіру»", false, true], ["false_text_on_room_noise", "Хибний текст без мовлення", false, true],
     ["latency_p90_s", "Затримка p90, с", false, true]];
   const expValue = (key, value, count) => value == null ? "—" : count ? (key.includes("latency") ? fix(value, 1) : num(value)) : pct(value);
   const withNoEdits = s => s ? { ...s, no_edits: s.speech_records && s.exact_phrases != null ? s.exact_phrases / s.speech_records : null } : s;
@@ -469,7 +469,7 @@
     const box = $("experiments-result");
     box.replaceChildren(el("h3", "", info.title), el("p", "muted small", `${run.name} · ${info.details}`),
       el("p", "small", `${run.complete ? "Завершено" : "Незавершено — це частковий результат"}: ${run.done} / ${run.params.records || "?"} записів · помилок виконання ${s.errors ?? "невідомо"}. Модель: ${run.params.model || "не вказана"}.`),
-      el("p", "small", `Без правок: ${s.exact_phrases ?? "—"} / ${s.speech_records ?? "—"}; шум: ${s.false_text_on_non_speech ?? "—"} / ${s.non_speech_records ?? "—"}; кімната: ${s.false_text_on_room_noise ?? "—"} / ${s.room_records ?? "—"}. «—» означає відсутність даних, а не нуль помилок.`));
+      el("p", "small", `Без правок: ${s.exact_phrases ?? "—"} / ${s.speech_records ?? "—"}; старий шум ефіру: ${s.false_text_on_non_speech ?? "—"} / ${s.non_speech_records ?? "—"}; без мовлення: ${s.false_text_on_room_noise ?? "—"} / ${s.room_records ?? "—"}. «—» означає відсутність даних, а не нуль помилок.`));
     if (data.comparison) { box.append(el("p", "muted small", `База: ${data.baseline}`), comparisonDetails(data.comparison)); }
     else box.append(el("p", "muted small", "Для порівняння потрібні завершені базовий рецепт «Як зараз у приймачі» та цей тест. Результати автоматично не вмикають зміни розпізнавання."));
     if (s.literal_phrases !== undefined) box.append(el('p','muted small',

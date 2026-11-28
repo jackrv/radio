@@ -111,9 +111,9 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  if(marked.stored!=='Клен 12')throw Error('mention terms not persisted');
  fs.writeFileSync(path.join(root,'archive-highlights.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
  await evaluate(`{const original=window.fetch;window.__reviewedRecalls=[];window.fetch=async(url,options)=>{const response=await original(url,options);if(String(url).endsWith('/review')&&options?.method==='PUT'&&response.ok)window.__reviewedRecalls.push(await response.clone().json());return response;};}`);
- await evaluate(`[...document.querySelectorAll('#recordings .segmented button')].find(b=>b.textContent.includes('Шум ефіру')).click()`);
+ await evaluate(`[...document.querySelectorAll('#recordings .segmented button')].find(b=>b.textContent.includes('Без мовлення')).click()`);
  await until(()=>evaluate(`!document.querySelector('#recordings .save-primary')?.disabled`));
- await until(()=>evaluate(`window.__reviewedRecalls.some(r=>r.label==='noise'&&r.telegram_recall?.status==='scheduled'&&r.telegram_recall.after_seconds>15)`));
+ await until(()=>evaluate(`window.__reviewedRecalls.some(r=>r.label==='room'&&r.telegram_recall?.status==='scheduled'&&r.telegram_recall.after_seconds>15)`));
  if(!await evaluate(`[...document.querySelectorAll('#recordings .save-status')].some(n=>n.textContent.includes('відкликання копій Telegram'))`))throw Error('scheduled recall is invisible after noise label');
  console.log('flows: noise label durably schedules known Telegram copy with visible undo grace');
  if(!await evaluate(`fetch('/api/receiver-pause').then(r=>r.json()).then(s=>s.pause_requested)`))throw Error('archive annotation cleared global pause');

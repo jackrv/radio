@@ -10,15 +10,42 @@ import threading
 import time
 import uuid
 import wave
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 
 import numpy as np
 from shared.text_metrics import error_rates, metric_words
 from shared.paths import place, root_of
+from shared.private_files import private_open
+from shared.sqlite_connection import read_only
 
 UNSET = object()
-# Звук із кімнати (клавіатура, кроки) — не радіоефір: окремо від шуму ефіру в метриках.
-NON_SPEECH = ("noise", "room")
+NON_SPEECH = ("noise", "room")  # «noise» приймаємо від старих клієнтів.
+
+
+def _merge_noise_labels(db, path):
+    if db.execute("PRAGMA user_version").fetchone()[0] >= 1:
+        return
+    db.execute("BEGIN IMMEDIATE")
+    if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+        if db.execute("SELECT 1 FROM recordings WHERE label='noise' LIMIT 1").fetchone():
+            backups = place(root_of(path.parent), ".local-backups", allow_legacy=False)
+            backups.mkdir(mode=0o700, parents=True, exist_ok=True)
+            backup = backups / f"archive-before-noise-merge-{uuid.uuid4().hex}.sqlite3"
+            os.close(private_open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
+            try:
+                # Окремий SQLite reader: Backup API не читає з’єднання з активним write lock.
+                with closing(read_only(path)) as source, closing(sqlite3.connect(backup)) as target:
+                    source.backup(target)
+                    if target.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                        raise ValueError("Копія індексу архіву не пройшла перевірку")
+            except BaseException:
+                backup.unlink(missing_ok=True)
+                raise
+            db.execute("UPDATE recordings SET label='room' WHERE label='noise'")
+        db.execute("PRAGMA user_version=1")
+    db.commit()
+
+
 # Групи для розмітки тексту: Whisper щось розпізнав (або зациклився на довгому
 # мовленні) і запис довший за 2 с; «Ефір» — серед них ті, де є позивний чи подія.
 SPEECH_GROUP = ("(status IN ('ready','empty_text') "
@@ -64,7 +91,7 @@ VIEWS = {
     "telegram": ("all", "json_extract(data,'$.fix_id') IS NOT NULL"),   # усе, що надіслано в Telegram
     "all": ("all", "1"),
     # «Перевірити»: де помиляється програма або розмітка неповна.
-    "false_text": ("reviewed", "label IN ('noise') AND TRIM(COALESCE(json_extract(data,'$.final_text'),''))<>''"),
+    "false_text": ("reviewed", "label='room' AND TRIM(COALESCE(json_extract(data,'$.final_text'),''))<>''"),
     "missed": ("reviewed", "label='speech' AND TRIM(COALESCE(json_extract(data,'$.final_text'),''))=''"
                            " AND TRIM(COALESCE(json_extract(data,'$.raw_text'),''))=''"),
     "no_roles": ("reviewed", "label='speech' AND reference_recipient IS NULL AND COALESCE(multiple_messages,0)=0"),
@@ -176,6 +203,7 @@ class RecordingStore:
                 label TEXT, revision INTEGER NOT NULL DEFAULT 0, reviewed_at REAL,
                 reference_recipient TEXT, reference_sender TEXT, multiple_messages INTEGER,
                 reference_source TEXT)""")
+            _merge_noise_labels(db, path)
             added = {"reference_recipient": "TEXT", "reference_sender": "TEXT", "multiple_messages": "INTEGER",
                      "reference_source": "TEXT"}
             columns = {row[1] for row in db.execute("PRAGMA table_info(recordings)")}
@@ -530,7 +558,8 @@ class RecordingStore:
         """Повертає збережений раніше стан розмітки (для «Скасувати»); ревізія росте, як після правки."""
         self.get(record_id)
         multiple = state.get("multiple_messages")
-        values = (state.get("reference"), state.get("label"), state.get("reviewed_at"), state.get("reference_recipient"),
+        label = state.get("label")
+        values = (state.get("reference"), "room" if label == "noise" else label, state.get("reviewed_at"), state.get("reference_recipient"),
                   state.get("reference_sender"), None if multiple is None else int(bool(multiple)), state.get("reference_source"))
         with self.connect() as db:
             changed = db.execute("UPDATE recordings SET reference=?, label=?, reviewed_at=?, reference_recipient=?, reference_sender=?, "
@@ -544,6 +573,8 @@ class RecordingStore:
 
     def review(self, record_id, reference, label, revision, *,
                reference_recipient=UNSET, reference_sender=UNSET, multiple_messages=UNSET):
+        if label == "noise":
+            label = "room"
         self.get(record_id)
         with self.connect() as db:
             fields = ["reference=?", "label=?", "revision=revision+1", "reviewed_at=?", "reference_source=NULL"]
@@ -614,17 +645,18 @@ class RecordingStore:
                        if row["label"] in ("speech", "unclear") and row["role_quality"][role]["match"] is not None]
             roles[role] = {"evaluated": len(matches), "correct": sum(matches),
                            "accuracy": sum(matches) / len(matches) if matches else None}
+        non_speech = [r["data"] for r in decoded if r["label"] == "room"]
+        false_text = sum(bool((data.get("final_text") or "").strip()) for data in non_speech)
         return {"roles": roles, "statuses": statuses, "reviewed": len(rows), "bytes": size, "quality": quality,
                 "quality_today": quality_today,
                 "retention_days": self.retention_days, "max_bytes": self.max_bytes,
                 "low_rms_retention_seconds": self.low_rms_retention_seconds,
                 "reviewed_protected": True,
                 "missed_speech": sum(r["label"] == "speech" and not r["data"].get("raw_text") for r in decoded),
-                "raw_false_text": sum(r["label"] in ("noise") and bool(r["data"].get("raw_text")) for r in decoded),
-                "false_text": sum(r["label"] in ("noise") and bool(r["data"].get("final_text")) for r in decoded),
-                # Кімнатний шум рахується окремо: на робочому прототипі його не буде.
-                "room": sum(r["label"] == "room" for r in decoded),
-                "room_false_text": sum(r["label"] == "room" and bool(r["data"].get("final_text")) for r in decoded),
+                "raw_false_text": sum(bool((data.get("raw_text") or "").strip()) for data in non_speech),
+                "false_text": false_text,
+                "room": len(non_speech),
+                "room_false_text": false_text,
                 "multiple_messages": sum(r.get("multiple_messages") == 1 for r in decoded),
                 "speech_reviewed": sum(r["label"] in ("speech", "unclear") for r in decoded),
                 # Головна мета — текст без правок: підсумок збігся з еталоном слово в слово.

@@ -16,11 +16,11 @@ NAMES = {
 }
 
 
-def place(root, name):
+def place(root, name, *, allow_legacy=True):
     """Чинний шлях: старе місце — лише доки там щось є, а нового ще немає."""
     root = Path(root)
     new, old = root / DATA / NAMES[name], root / name
-    if old.exists() and not new.exists():
+    if allow_legacy and old.exists() and not new.exists():
         return old
     new.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     return new

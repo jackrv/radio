@@ -909,7 +909,7 @@
         const tone = r.worse ? "bad" : r.better ? "ok" : "";
         const summary = el("div", `summary ${tone}`);
         summary.append(el("b", "", r.changed ? `Змінилося фраз: ${r.changed} — краще ${r.better}, гірше ${r.worse}` : "Жодна фраза не змінилася"),
-          el("div", "small muted", `Мовлення: ${r.records} · шум/кімната: ${b.non_speech_records || 0} · без правок ${b.no_edits} → ${a.no_edits} · пропущено ${b.missed} → ${a.missed} · хибний текст ${b.false_text} → ${a.false_text} · помилка в словах ${pct(b.wer)} → ${pct(a.wer)} · позивні ${b.callsigns_hit} → ${a.callsigns_hit} з ${a.callsigns_ref} (хибних ${b.callsigns_false} → ${a.callsigns_false}) · команди ${b.commands_hit} → ${a.commands_hit} з ${a.commands_ref}`));
+          el("div", "small muted", `Мовлення: ${r.records} · без мовлення: ${b.non_speech_records || 0} · без правок ${b.no_edits} → ${a.no_edits} · пропущено ${b.missed} → ${a.missed} · хибний текст ${b.false_text} → ${a.false_text} · помилка в словах ${pct(b.wer)} → ${pct(a.wer)} · позивні ${b.callsigns_hit} → ${a.callsigns_hit} з ${a.callsigns_ref} (хибних ${b.callsigns_false} → ${a.callsigns_false}) · команди ${b.commands_hit} → ${a.commands_hit} з ${a.commands_ref}`));
         out.replaceChildren(summary);
         for (const c of r.examples) {
           const item = el("div", `eval-item ${c.delta > 0 ? "bad" : c.delta < 0 ? "ok" : ""}`);
@@ -994,7 +994,7 @@
     near_name: "схоже на назву зі словника — ризиковано",
     in_speech: "трапляється в справжньому мовленні",
   };
-  const LABEL_NAMES = { noise: "шум ефіру", room: "кімната", notification: "сигнал" };
+  const LABEL_NAMES = { noise: "без мовлення", room: "без мовлення", notification: "сигнал" };
   function noiseCandidates(type, entries) {
     const wrap = el("div", "alias-candidates");
     const load = el("button", "ghost", "Кандидати з архіву");
@@ -1005,7 +1005,7 @@
       const data = await request("/api/text-lists/noise-candidates");
       const items = data.items.filter(i => i.list === type);
       if (!items.length) { out.append(el("p", "muted small", `Розмічених записів: ${data.records}. Кандидатів немає.`)); return; }
-      out.append(el("p", "muted small", "Тексти Whisper, що повторюються на записах, які ви позначили як шум, кімнату чи сигнал. "
+      out.append(el("p", "muted small", "Тексти Whisper, що повторюються на записах, які ви позначили як «Без мовлення». "
         + "«Дійшло до тексту» — скільки разів такий запис пройшов усі фільтри. До трьох слів — сюди, у «Короткий шум»; довші — у «Фрази-галюцинації»."));
       const table = el("table"), head = el("tr");
       for (const h of ["Текст", "Разів", "Дійшло до тексту", "Де", "Примітки", ""]) head.append(el("th", "", h));

@@ -265,7 +265,7 @@ def test_filtered_view_is_live_and_has_no_sample_limit(tmp_path):
     assert store.listing(view='filtered')['total'] == 21
     new = store.save(pcm(), 16000, {'status':'notification'})
     assert store.listing(view='filtered', limit=2)['items'][0]['id'] == new
-    assert store.get(ids[0])['label'] == 'noise'
+    assert store.get(ids[0])['label'] == 'room'
 
 
 
@@ -288,9 +288,38 @@ def test_room_label_and_multiple_messages_flag(tmp_path):
     assert saved["reference_recipient"] == "" and saved["multiple_messages"] is None
     summary = store.summary()
     assert (summary["room"], summary["room_false_text"], summary["multiple_messages"], summary["speech_reviewed"]) == (1, 1, 1, 1)
-    assert summary["false_text"] == 0, "кімнатний шум не входить у хибний текст ефіру"
+    assert summary["false_text"] == 1
+    assert store.listing(view="false_text")["items"][0]["id"] == room
     store.review(speech, "вишня 210", "speech", 1)
     assert store.get(speech)["multiple_messages"] == 1, "без поля відмітка не стирається"
+
+
+def test_existing_noise_label_is_merged_after_backup(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    store = RecordingStore(tmp_path / ".local-data" / "recordings")
+    (tmp_path / ".local-backups").mkdir()
+    record_id = store.save(pcm(), 16000, {"status": "ready", "final_text": "синтетичний текст", "fix_id": "db:1"})
+    store.review(record_id, "", "room", 0)
+    with store.connect() as db:
+        db.execute("UPDATE recordings SET label='noise' WHERE id=?", (record_id,))
+        db.execute("PRAGMA user_version=0")
+        before = dict(db.execute("SELECT * FROM recordings").fetchone())
+        pending_recall = dict(db.execute("SELECT * FROM recording_recalls").fetchone())
+
+    assert store.get(record_id)["label"] == "room"
+    assert store.view_counts()["false_text"] == 1
+    assert store.summary()["room"] == 1
+    [backup] = (tmp_path / ".local-data" / "backups").glob("archive-before-noise-merge-*.sqlite3")
+    assert backup.stat().st_mode & 0o777 == 0o600
+    with closing(sqlite3.connect(backup)) as db:
+        db.row_factory = sqlite3.Row
+        assert dict(db.execute("SELECT * FROM recordings").fetchone()) == before
+        assert dict(db.execute("SELECT * FROM recording_recalls").fetchone()) == pending_recall
+    with store.connect() as db:
+        assert dict(db.execute("SELECT * FROM recordings").fetchone()) == {**before, "label": "room"}
+        assert dict(db.execute("SELECT * FROM recording_recalls").fetchone()) == pending_recall
 
 
 def test_when_space_runs_out_filtered_noise_goes_first_and_radio_last(tmp_path):

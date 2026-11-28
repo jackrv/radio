@@ -70,6 +70,16 @@ def test_changed_requirements_are_installed(pi):
     assert pi.step("finish").returncode == 0 and (pi.root / "pip-called").exists()
 
 
+def test_changed_included_requirements_are_installed(pi):
+    # scipy додали в pi.txt, а hub.txt лише підключає його через «-r»: зміну треба помітити.
+    (pi.root / "deploy/requirements/hub.txt").write_text("-r pi.txt\n")
+    (pi.root / "deploy/requirements/pi.txt").write_text("numpy\n")
+    pi.step("prepare")
+    pi.deliver()
+    (pi.root / "deploy/requirements/pi.txt").write_text("numpy\nscipy\n")
+    assert pi.step("finish").returncode == 0 and (pi.root / "pip-called").exists()
+
+
 def test_manifest_cannot_reach_private_or_outside_files(pi):
     outside = pi.root.parent / "outside.txt"
     outside.write_text("x")

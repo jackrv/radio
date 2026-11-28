@@ -149,7 +149,10 @@ def main():
     audio_choice.apply(config.BASE_DIR, config)
     config.RADIO_HIGHPASS = audio_choice.highpass(config.BASE_DIR)
     if config.RADIO_HIGHPASS:
-        log.info("Зріз гулу нижче 200 Гц увімкнено", extra={"console": True})
+        from shared.highpass import NOTCH_HZ, notch_sections
+        notches = "вирізи " + "/".join(map(str, NOTCH_HZ)) + " Гц" if notch_sections(config.SR) is not None \
+            else "без вирізів 250–550 Гц: немає scipy"
+        log.info("Зріз гулу нижче 200 Гц увімкнено; %s", notches, extra={"console": True})
     supervisor, stream = build_node(config, log, segment_sink=sink, control=control)
     if supervisor is None:
         log.error("Радіовузол не запущено: потік недоступний (Tailscale? порт зайнятий?)",

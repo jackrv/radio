@@ -40,6 +40,23 @@ def digest(path):
             return hashlib.sha256(f.read()).hexdigest()
     except OSError:
         return None
+def requirements_digest(path, seen=None):
+    # Разом із файлами з «-r»: зміна pi.txt (підключений із hub.txt) теж має ставити залежності.
+    seen = set() if seen is None else seen
+    if path in seen:
+        return ""
+    seen.add(path)
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    parts = [hashlib.sha256(data).hexdigest()]
+    for line in data.decode("utf-8", "replace").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line.startswith(("-r ", "--requirement ")):
+            parts.append(str(requirements_digest(os.path.join(os.path.dirname(path), line.split(None, 1)[1].strip()), seen)))
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
 def restore():
     with open(backup + ".json") as f:
         old = json.load(f)
@@ -58,7 +75,7 @@ if step == "prepare":
     os.chmod(backup + ".tmp", 0o600)
     os.replace(backup + ".tmp", backup)
     with open(backup + ".json", "w") as f:
-        json.dump({"names": have, "requirements": digest("deploy/requirements/hub.txt")}, f)
+        json.dump({"names": have, "requirements": requirements_digest("deploy/requirements/hub.txt")}, f)
     print(json.dumps({"ok": True}))
 elif step == "unpack":
     sent = os.path.join(".local-data", "code-update.tar.gz")
@@ -94,7 +111,7 @@ else:
     new = set(names("deploy/profiles/pi.files"))
     if not new:
         sys.exit("manifest")
-    if digest("deploy/requirements/hub.txt") != old["requirements"]:
+    if requirements_digest("deploy/requirements/hub.txt") != old["requirements"]:
         if subprocess.run([".venv/bin/pip", "install", "-q", "-r", "deploy/requirements/hub.txt"], stdin=subprocess.DEVNULL, capture_output=True).returncode:
             restore(); sys.exit("pip")
     modules = "server.radio_node,server.asr_service,server.api.local_dashboard,server.api.local_server,server.miniapp_tunnel"

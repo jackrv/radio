@@ -130,7 +130,7 @@ final class StreamPlayer: NSObject, URLSessionDataDelegate {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else {
             completionHandler(.cancel)
-            return fail(code == 403 ? "Доступ лише з вашого облікового запису Tailscale" : "Приймач відповів \(code)")
+            return fail(code == 403 ? "Обліковий запис Tailscale не має доступу" : "Приймач відповів \(code)")
         }
         completionHandler(.allow)
     }

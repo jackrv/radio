@@ -248,29 +248,32 @@ def runtime_count(name):
 
 
 class TailnetPeers:
-    """Знімок ``tailscale status --json`` (кеш 15 с):
+    """Спільний знімок ``tailscale status --json``.
 
     * ``is_owner(ip)`` — пристрій того самого облікового запису Tailscale, що й цей
-      вузол (замість токена). Loopback — свій. Невідома адреса оновлює знімок
+      вузол (замість токена). Loopback — свій. Кеш до 15 с. Невідома адреса оновлює знімок
       позачергово, але не частіше ніж раз на 2 с: щойно під'єднаний iPhone не чекає.
     * ``is_home(ip)`` — iPhone у тій самій домашній мережі: Tailscale з'єднаний
-      напряму через приватну адресу (не через ретранслятор DERP).
+      напряму через приватну адресу (не через ретранслятор DERP). Кеш до 3 с.
 
     Tailscale недоступний — нікого, крім loopback, не пускаємо."""
 
-    TTL_S = 15.0
+    OWNER_TTL_S = 15.0
+    HOME_TTL_S = 3.0
+    LISTENER_TTL_S = 3.0
     MISS_REFRESH_S = 2.0
 
-    def __init__(self, status_fn=None):
+    def __init__(self, status_fn=None, *, listener_logins=()):
         self.status_fn = status_fn or _tailscale_status
+        self.listener_logins = frozenset(listener_logins)
         self._at = float("-inf")
         self._peers = {}
         self._lock = threading.Lock()
 
-    def _get(self, ip, refresh_missing=False):
+    def _get(self, ip, max_age_s, *, refresh_missing=False):
         with self._lock:
             age = time.monotonic() - self._at
-            if age > self.TTL_S or (refresh_missing and ip not in self._peers and age > self.MISS_REFRESH_S):
+            if age >= max_age_s or (refresh_missing and ip not in self._peers and age > self.MISS_REFRESH_S):
                 try:
                     self._peers = _peer_table(self.status_fn())
                 except Exception:
@@ -284,13 +287,19 @@ class TailnetPeers:
             return False
         if ip.is_loopback:
             return True
-        peer = self._get(str(ip), refresh_missing=True)
+        peer = self._get(str(ip), self.OWNER_TTL_S, refresh_missing=True)
         return bool(peer and peer["owner"])
 
     def is_home(self, address):
         ip = _ip(address)
-        peer = self._get(str(ip)) if ip is not None else None
+        peer = self._get(str(ip), self.HOME_TTL_S) if ip is not None else None
         return bool(peer and peer["local"])
+
+    def is_listener(self, address):
+        if not self.listener_logins or not client_allowed(address):
+            return False
+        peer = self._get(str(_ip(address)), self.LISTENER_TTL_S, refresh_missing=True)
+        return bool(peer and peer.get("login") in self.listener_logins)
 
 
 def _tailscale_status():
@@ -302,6 +311,7 @@ def _peer_table(status):
     """{tailscale_ip: {"owner": той самий обліковий запис, "local": пряме з'єднання
     через приватну адресу}}. Власні адреси вузла теж «свої»."""
     me = (status.get("Self") or {}).get("UserID")
+    users = status.get("User") or {}
     result = {}
     for tip in (status.get("Self") or {}).get("TailscaleIPs") or ():
         result[tip] = {"owner": me is not None, "local": False}
@@ -310,8 +320,11 @@ def _peer_table(status):
         ip = _ip(addr) if addr else None
         local = bool(ip and ip.is_private and ip not in TAILNET and not ip.is_loopback)
         owner = me is not None and peer.get("UserID") == me
+        login = None
+        if peer.get("InNetworkMap") and not peer.get("Expired"):
+            login = (users.get(str(peer.get("UserID"))) or {}).get("LoginName")
         for tip in peer.get("TailscaleIPs") or ():
-            result[tip] = {"owner": owner, "local": local}
+            result[tip] = {"owner": owner, "local": local, "login": login}
     return result
 
 
@@ -591,6 +604,9 @@ class RadioStream:
     def authorized(self, address):
         return client_allowed(address) and self.peers.is_owner(address)
 
+    def listener_allowed(self, address):
+        return self.peers.is_listener(address)
+
     def start(self):
         self._server = _QuietServer((self.host, self.port), _handler_for(self))
         self._server.daemon_threads = True
@@ -647,9 +663,13 @@ def _handler_for(stream):
             self.do_GET()
 
         def do_GET(self):
-            if not stream.authorized(self.client_address[0]):
+            address = self.client_address[0]
+            owner = stream.authorized(address)
+            if not owner and not stream.listener_allowed(address):
                 return self._send(403, b"not your tailscale device")
             url = urlsplit(self.path)
+            if not owner and url.path not in ("/events", "/live.mp3"):
+                return self._send(403, b"live stream only")
             query = parse_qs(url.query)
             if url.path == "/version":
                 body = json.dumps({"api": API_VERSION, "supported": list(API_SUPPORTED),
@@ -663,10 +683,12 @@ def _handler_for(stream):
             if url.path == "/stream.mp3":
                 return self._stream(stream.channels["selected"])
             if url.path == "/live.mp3":
-                return self._stream(stream.channels["live"])
+                return self._stream(stream.channels["live"], listener=not owner)
             if url.path == "/transmit":
                 return self._transmit()
             if url.path == "/events":
+                if not owner:
+                    return self._send(200, b'{"clips":[],"transmit":false,"listener_only":true}', "application/json")
                 try:
                     after = int((query.get("after") or ["0"])[0])
                 except ValueError:
@@ -761,7 +783,7 @@ def _handler_for(stream):
                                 self.client_address[0], seconds, total / 2 / stream.sample_rate,
                                 state["reason"] or reason)
 
-        def _stream(self, channel):
+        def _stream(self, channel, *, listener=False):
             self.send_response(200)
             self.send_header("Content-Type", "audio/mpeg")
             self.send_header("Cache-Control", "no-store")
@@ -772,14 +794,20 @@ def _handler_for(stream):
                 return
             q = channel.add_client()
             started, sent, reason = time.monotonic(), 0, "stop"
+            check_access_at = started + TailnetPeers.LISTENER_TTL_S
             if stream.log:
                 stream.log.info("Потік для iPhone: підключено %s до %s (Range=%s, UA=%s)",
                                 self.client_address[0], channel.name, self.headers.get("Range", "-"),
                                 (self.headers.get("User-Agent") or "-")[:80])
             try:
                 while True:
+                    if listener and time.monotonic() >= check_access_at:
+                        if not stream.listener_allowed(self.client_address[0]):
+                            reason = "гостьовий доступ відкликано"
+                            return
+                        check_access_at = time.monotonic() + TailnetPeers.LISTENER_TTL_S
                     try:
-                        data = q.get(timeout=5)
+                        data = q.get(timeout=TailnetPeers.LISTENER_TTL_S if listener else 5)
                     except queue.Empty:
                         if channel.has_client(q):
                             continue
@@ -840,6 +868,9 @@ def start_radio_stream(config, log, force=False):
             ptt_key=key,
             ptt_lead_s=getattr(config, "RADIO_PTT_LEAD_MS", 0) / 1000,
             ptt_tail_s=getattr(config, "RADIO_PTT_TAIL_MS", 0) / 1000,
+            peers=TailnetPeers(listener_logins=(
+                login.strip() for login in os.environ.get("RADIO_STREAM_LISTENER_LOGINS", "").split(",") if login.strip()
+            )),
         ).start()
     except (OSError, ValueError, ImportError) as e:
         if key is not None:

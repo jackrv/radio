@@ -9,13 +9,22 @@ plugins {
 val mobileSettings = Properties().apply {
     rootProject.file("../mobile.properties").inputStream().use { load(it) }
 }
-val radioHost = mobileSettings.getProperty("RADIO345_HOST").trim()
+val localSettings = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+val radioHost = localSettings.getProperty("radio345.host", "radio345").trim()
 val radioPort = mobileSettings.getProperty("RADIO345_PORT").trim().toInt()
-require(radioHost.matches(Regex("[A-Za-z0-9.-]+")) && radioPort in 1..65535)
+require(radioHost.length <= 253 && radioHost.matches(Regex("[A-Za-z0-9.-]+")) && radioPort in 1..65535)
+val tailnetNdk = "28.2.13676358"
+val tailnetAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val tailnetSource = rootProject.file("../tailnet")
+val tailnetScript = rootProject.file("tools/build-tailnet.sh")
+val tailnetLibraries = layout.buildDirectory.dir("generated/tailnet/jniLibs")
 
 android {
     namespace = "ua.radio345"
     compileSdk = 35
+    ndkVersion = tailnetNdk
 
     defaultConfig {
         applicationId = "ua.radio345"
@@ -23,6 +32,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        ndk { abiFilters += tailnetAbis }
         buildConfigField("String", "RADIO345_HOST", "\"$radioHost\"")
         buildConfigField("int", "RADIO345_PORT", radioPort.toString())
     }
@@ -43,7 +53,25 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
+    sourceSets.getByName("main").jniLibs.srcDir(tailnetLibraries)
 }
+
+val buildTailnet by tasks.registering(Exec::class) {
+    inputs.dir(tailnetSource)
+    inputs.file(tailnetScript)
+    inputs.property("ndkVersion", tailnetNdk)
+    inputs.property("abis", tailnetAbis)
+    outputs.dir(tailnetLibraries)
+    workingDir(tailnetSource)
+    environment("GOCACHE", System.getenv("GOCACHE") ?: layout.buildDirectory.dir("go-cache").get().asFile.path)
+    environment("GOMODCACHE", System.getenv("GOMODCACHE") ?: layout.buildDirectory.dir("go-modules").get().asFile.path)
+    doFirst {
+        val ndk = androidComponents.sdkComponents.sdkDirectory.get().dir("ndk/$tailnetNdk").asFile
+        check(ndk.resolve("source.properties").isFile) { "Встановіть Android NDK $tailnetNdk через SDK Manager" }
+        commandLine(listOf("bash", tailnetScript.path, ndk.path, tailnetLibraries.get().asFile.path) + tailnetAbis)
+    }
+}
+tasks.named("preBuild") { dependsOn(buildTailnet) }
 
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2024.12.01")

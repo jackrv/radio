@@ -28,12 +28,14 @@ enum PlayerState: Equatable {
 @Observable
 final class RadioModel {
     let settings = ConnectionSettings()
+    let tailnet = EmbeddedTailscale()
     let transmitter = Transmitter()
 
     private(set) var isListening = false
     private(set) var state: PlayerState = .idle
     private var feed = ClipFeed()
-    var clips: [Clip] { feed.clips }
+    var clips: [Clip] { settings.isGuest ? [] : feed.clips }
+    private var homeMuted: Bool { !settings.isGuest && atHome }
     private(set) var airState: SourceState = .unknown
     private(set) var textState: SourceState = .unknown
     private(set) var replayingId: String?
@@ -48,7 +50,7 @@ final class RadioModel {
     var atHome = UserDefaults.standard.bool(forKey: "radio345.atHome") {
         didSet {
             UserDefaults.standard.set(atHome, forKey: "radio345.atHome")
-            streamPlayer?.muted = atHome || transmitter.isTransmitting
+            streamPlayer?.muted = homeMuted || transmitter.isTransmitting
             updateNowPlaying()
         }
     }
@@ -84,6 +86,7 @@ final class RadioModel {
             Task { @MainActor in self?.startPolling() }
         }
         setupRemoteCommands()
+        if settings.useEmbeddedTailscale { configureTailnet() }
         startPolling()
     }
 
@@ -121,7 +124,7 @@ final class RadioModel {
     }
 
     func switchChannel(_ channel: StreamChannel) {
-        guard channel != settings.channel else { return }
+        guard !settings.isGuest, channel != settings.channel else { return }
         settings.channel = channel
         if isListening { retries = 0; connect() }
         updateNowPlaying()
@@ -132,15 +135,19 @@ final class RadioModel {
         retryTask = nil
         streamPlayer?.stop()
         // Новий запит щоразу: сервер віддає свіжий запас і живий край ефіру.
-        guard let url = settings.url(settings.channel.path(), from: settings.streamReceiver,
+        guard let url = receiverURL(settings.activeChannel.path(), from: settings.streamReceiver,
                                      query: [URLQueryItem(name: "s", value: String(Int(Date().timeIntervalSince1970)))]) else {
-            state = .failed("Некоректна адреса \(settings.streamReceiver.title)")
+            if settings.useEmbeddedTailscale && settings.isConfigured {
+                state = .connecting
+            } else {
+                state = .failed("Некоректна адреса \(settings.streamReceiver.title)")
+            }
             return
         }
-        let player = StreamPlayer(url: url, maxQueuedSeconds: settings.channel == .live ? 2.5 : 6) { [weak self] event in
+        let player = StreamPlayer(url: url, maxQueuedSeconds: settings.activeChannel == .live ? 2.5 : 6) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }
-        player.muted = atHome
+        player.muted = homeMuted || transmitter.isTransmitting
         player.onLevel = { [weak self] level in
             guard let self else { return }
             self.levels.removeFirst()
@@ -188,7 +195,7 @@ final class RadioModel {
     // MARK: Повтор фрази
 
     func replay(_ clip: Clip) {
-        guard feed.canReplay(clip), let url = settings.url("/clip/\(clip.number).mp3", from: settings.textReceiver) else { return }
+        guard canReplay(clip), let url = receiverURL("/clip/\(clip.number).mp3", from: settings.textReceiver) else { return }
         if !isListening {
             try? AudioSessionSetup.activate()
         }
@@ -203,7 +210,7 @@ final class RadioModel {
 
     // MARK: Опитування джерел
 
-    func canReplay(_ clip: Clip) -> Bool { textState == .ok && feed.canReplay(clip) }
+    func canReplay(_ clip: Clip) -> Bool { !settings.isGuest && textState == .ok && feed.canReplay(clip) }
 
     /// Окремі цикли: тайм-аут вимкненого вузла не затримує інший.
     func startPolling() {
@@ -211,7 +218,7 @@ final class RadioModel {
             airTask = pollLoop { await $0.pollAir() } finished: { $0.airTask = nil }
         }
         if textTask == nil {
-            textTask = pollLoop { if $0.settings.hasSeparateTexts { await $0.pollTexts() } } finished: { $0.textTask = nil }
+            textTask = pollLoop { if $0.settings.hasSeparateTexts && !$0.settings.isGuest { await $0.pollTexts() } } finished: { $0.textTask = nil }
         }
     }
 
@@ -231,18 +238,21 @@ final class RadioModel {
     }
 
     func refreshNow() async {
+        let checkTexts = settings.hasSeparateTexts && !settings.isGuest
         async let air: Void = pollAir()
-        async let texts: Void = settings.hasSeparateTexts ? pollTexts() : ()
+        async let texts: Void = checkTexts ? pollTexts() : ()
         _ = await (air, texts)
     }
 
     func fetchSelection(terms: String, since: Date, until: Date, offset: Int) async throws -> SelectionResponse {
+        guard !settings.isGuest else { throw URLError(.noPermissionsToReadFile) }
         let query = [URLQueryItem(name: "terms", value: terms),
                      URLQueryItem(name: "since", value: String(since.timeIntervalSince1970)),
                      URLQueryItem(name: "until", value: String(until.timeIntervalSince1970)),
                      URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "api", value: "1")]
-        guard let url = settings.url("/selection", from: .pi, query: query) else {
-            throw NSError(domain: "selection", code: 0, userInfo: [NSLocalizedDescriptionKey: "Адреса радіовузла недоступна"])
+        guard let url = receiverURL("/selection", from: .pi, query: query) else {
+            let message = settings.useEmbeddedTailscale ? tailnet.status : "Адреса радіовузла недоступна"
+            throw NSError(domain: "selection", code: 0, userInfo: [NSLocalizedDescriptionKey: message])
         }
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -257,7 +267,7 @@ final class RadioModel {
     }
 
     private func fetchEvents(_ source: Receiver, after: Int) async -> (SourceState, EventsResponse?) {
-        guard let url = settings.url("/events", from: source, query: [URLQueryItem(name: "after", value: String(after)),
+        guard let url = receiverURL("/events", from: source, query: [URLQueryItem(name: "after", value: String(after)),
                                                                       URLQueryItem(name: "api", value: "1")]) else {
             return (.unknown, nil)
         }
@@ -271,16 +281,21 @@ final class RadioModel {
     }
 
     private func pollAir() async {
+        let generation = routeGeneration
         let source = settings.receiver
         let shared = !settings.hasSeparateTexts
         let (state, response) = await fetchEvents(source, after: shared ? feed.cursor : Int.max)
         // Поки чекали відповіді, користувач міг перемкнути вузол.
-        guard !Task.isCancelled, source == settings.receiver, shared == !settings.hasSeparateTexts else { return }
+        guard !Task.isCancelled, generation == routeGeneration, source == settings.receiver, shared == !settings.hasSeparateTexts else { return }
         airState = state
         if shared { textState = state }
         guard let response else {
             transmitter.serverEnabled = false
             if !isListening, state == .forbidden || state == .outdated { self.state = .failed(state.text(source.title)) }
+            return
+        }
+        if settings.isGuest {
+            reconnectNow()
             return
         }
         updateHome(response.at_home)
@@ -290,9 +305,10 @@ final class RadioModel {
     }
 
     private func pollTexts() async {
+        let generation = routeGeneration
         let source = settings.textReceiver
         let (state, response) = await fetchEvents(source, after: feed.cursor)
-        guard !Task.isCancelled, settings.hasSeparateTexts, source == settings.textReceiver else { return }
+        guard !Task.isCancelled, generation == routeGeneration, settings.hasSeparateTexts, source == settings.textReceiver else { return }
         textState = state
         guard let response else { return }
         if settings.streamReceiver == source { reconnectNow() }
@@ -333,7 +349,7 @@ final class RadioModel {
 
     /// Наскільки зараз «світиться» інтерфейс: рівень звуку, що реально грає.
     var glow: Double {
-        guard isListening, !atHome, state == .playing else { return 0 }
+        guard isListening, !homeMuted, state == .playing else { return 0 }
         let recent = levels.suffix(4)
         return recent.reduce(0, +) / Double(recent.count)
     }
@@ -341,14 +357,59 @@ final class RadioModel {
     // MARK: Передача
 
     func beginTransmit() async {
+        guard !settings.isGuest else { return }
         streamPlayer?.muted = true  // не чути себе й не заважати
-        await transmitter.begin(url: settings.url("/transmit", from: settings.receiver))
-        if !transmitter.isTransmitting { streamPlayer?.muted = atHome }
+        await transmitter.begin(url: receiverURL("/transmit", from: settings.receiver))
+        if !transmitter.isTransmitting { streamPlayer?.muted = homeMuted }
     }
 
     func endTransmit() async {
-        await transmitter.end()
-        streamPlayer?.muted = atHome
+        transmitter.end()
+        streamPlayer?.muted = homeMuted
+    }
+
+    func setGuestHost(_ input: String) -> Bool {
+        guard let host = ConnectionSettings.normalizeGuestHost(input) else { return false }
+        if host != settings.guestHost {
+            settings.guestHost = host
+            configureTailnet()
+            tailnetRouteChanged()
+            updateNowPlaying()
+        }
+        return true
+    }
+
+    func setEmbeddedTailscale(_ enabled: Bool) {
+        guard enabled != settings.useEmbeddedTailscale else { return }
+        settings.setEmbeddedTailscale(enabled)
+        configureTailnet()
+        tailnetRouteChanged()
+    }
+
+    private func configureTailnet() {
+        tailnet.configure(receiver: settings.useEmbeddedTailscale ? settings.baseURL(.pi) : nil) { [weak self] in
+            self?.tailnetRouteChanged()
+        }
+    }
+
+    private var routeGeneration = 0
+
+    private func tailnetRouteChanged() {
+        routeGeneration += 1
+        transmitter.end()
+        transmitter.serverEnabled = false
+        replayPlayer.replaceCurrentItem(with: nil)
+        replayingId = nil
+        receiverChanged()
+    }
+
+    private func receiverURL(_ path: String, from source: Receiver, query: [URLQueryItem] = []) -> URL? {
+        guard settings.useEmbeddedTailscale else { return settings.url(path, from: source, query: query) }
+        guard let gateway = tailnet.gateway,
+              var parts = URLComponents(url: gateway, resolvingAgainstBaseURL: false) else { return nil }
+        parts.path += path
+        parts.queryItems = query.isEmpty ? nil : query
+        return parts.url
     }
 
     /// Інший вузол ефіру або текстів: свій стан, курсор і кеш; нічого зі старого не змішується.
@@ -428,7 +489,7 @@ final class RadioModel {
             return
         }
         var info: [String: Any] = [
-            MPMediaItemPropertyArtist: "Рація 345 · \(settings.channel.title)\(atHome ? " · вдома, без звуку" : "")",
+            MPMediaItemPropertyArtist: "Рація 345 · \(settings.activeChannel.title)\(homeMuted ? " · вдома, без звуку" : "")",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: 1.0,
         ]

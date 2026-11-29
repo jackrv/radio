@@ -91,6 +91,7 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         (re.compile(r"/api/dictionaries/([a-z_]+)"), "Словник: {0}"),
         (re.compile(r"/api/learning/[^/]+(/approval)?"), "Навчання: правило"),
         (re.compile(r"/api/users/([0-9]+)"), "Користувач {0}"),
+        (re.compile(r"/api/users/tailscale/([0-9]+)"), "Зв’язок Tailscale {0}"),
         (re.compile(r"/api/(runtime-settings|settings)"), "Налаштування розпізнавання"),
         (re.compile(r"/api/daily-codes/(.+)"), "Коди доби: {0}"),
         (re.compile(r"/api/backups"), "Запит на створення копії бази"),

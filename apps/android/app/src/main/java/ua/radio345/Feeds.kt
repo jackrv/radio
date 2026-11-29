@@ -40,7 +40,7 @@ enum class StreamChannel(val raw: String, val title: String, val hint: String) {
     }
 
     companion object {
-        fun from(raw: String?) = entries.firstOrNull { it.raw == raw } ?: SELECTED
+        fun from(raw: String?) = entries.firstOrNull { it.raw == raw } ?: LIVE
     }
 }
 
@@ -66,6 +66,7 @@ data class EventsResponse(
     val atHome: Boolean?,
     val transmit: Boolean?,
     val session: String?,
+    val listenerOnly: Boolean,
 ) {
     data class Item(val id: Int, val at: Double, val caption: String, val durationS: Double)
 
@@ -84,6 +85,7 @@ data class EventsResponse(
                 if (json.has("at_home") && !json.isNull("at_home")) json.getBoolean("at_home") else null,
                 if (json.has("transmit") && !json.isNull("transmit")) json.getBoolean("transmit") else null,
                 json.optStringOrNull("session"),
+                json.optBoolean("listener_only"),
             )
         } catch (e: Exception) {
             null
@@ -182,7 +184,7 @@ enum class SourceState {
         UNKNOWN -> "$name: немає даних"
         OK -> "$name на зв'язку"
         OFFLINE -> "$name недоступний · перевірте Tailscale"
-        FORBIDDEN -> "$name: доступ лише з вашого облікового запису Tailscale"
+        FORBIDDEN -> "$name: обліковий запис Tailscale не має доступу"
         OUTDATED -> "$name: оновіть застосунок"
     }
 

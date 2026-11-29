@@ -22,6 +22,13 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  await send('Runtime.enable');await send('Page.enable');await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  await send('Page.navigate',{url:`http://127.0.0.1:${port}/#${'x'.repeat(43)}`});
  await until(()=>evaluate(`document.querySelector('#content')?.hidden===false`));
+ await evaluate(`document.querySelector('[data-group="people"]').click();document.querySelector('[data-view="users"]').click()`);
+ await until(()=>evaluate(`document.querySelector('#tailscale-users select')!==null`));
+ await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='1001';select.dispatchEvent(new Event('change'));document.querySelector('#tailscale-users button').click();}`);
+ await until(()=>evaluate(`document.querySelector('[data-tailscale-for="1001"]').textContent==='listener@example.invalid'`));
+ await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='';select.dispatchEvent(new Event('change'));document.querySelector('#tailscale-users button').click();}`);
+ await until(()=>evaluate(`document.querySelector('[data-tailscale-for="1001"]').textContent===''`));
+ console.log('flows: linking and unlinking a Tailscale identity updates the existing user row');
  await evaluate(`document.querySelector('[data-group="mentions"]').click()`);
  await until(()=>evaluate(`!document.querySelector('[data-panel="mentions"]').hidden`));
  const dialPoint=async(degrees,radius=.43)=>evaluate(`{const r=document.querySelector('.mention-time-popover:popover-open .mention-dial').getBoundingClientRect(),a=${degrees}*Math.PI/180;({x:r.left+r.width/2+Math.sin(a)*r.width*${radius},y:r.top+r.height/2-Math.cos(a)*r.width*${radius}});}`);

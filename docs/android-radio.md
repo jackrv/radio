@@ -4,10 +4,11 @@
 
 Порт застосунку для iPhone: «Відібрані» / «Наживо», історія з повтором фраз,
 звук у фоні й при заблокованому екрані, медіасповіщення з кнопкою «Стоп», сповіщення з текстом фрази,
-PTT і «Вдома». Адреса `radio345:8346` береться під час збірки з [apps/mobile.properties](../apps/mobile.properties);
-поля адреси на телефоні немає. Mac використовується системою лише для Whisper.
+PTT і «Вдома». Ім’я приймача вбудоване в APK. Типовий порт `8346` береться з [apps/mobile.properties](../apps/mobile.properties). Mac використовується системою лише для Whisper.
 
 Код: [apps/android/](../apps/android/) (Kotlin, Jetpack Compose, Android 8+).
+
+Типовий канал — «Наживо». Якщо ви вже вибрали канал, «Слухати» відтворює його.
 
 | Файл | Що робить |
 | --- | --- |
@@ -30,24 +31,28 @@ PTT і «Вдома». Адреса `radio345:8346` береться під ча
 
 ## Збирання
 
-Потрібні JDK 17 і Android SDK (без Android Studio):
+Потрібні JDK 17, Go 1.27.1 або новіший і Android SDK з NDK (без Android Studio):
 
 ```sh
-brew install openjdk@17 && brew install --cask android-commandlinetools
+brew install openjdk@17 go && brew install --cask android-commandlinetools
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
-sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;28.2.13676358"
 echo "sdk.dir=$ANDROID_HOME" > apps/android/local.properties
 cd apps/android && ./gradlew testReleaseUnitTest assembleRelease
 ```
 
-APK: `apps/android/app/build/outputs/apk/release/app-release.apk` (≈1,4 МБ, R8). Підпис — локальний
+Для APK зі спільним вузлом додайте `radio345.host` у незакомічений `apps/android/local.properties`, вказавши повне ім’я Pi в Tailscale. Типове значення для локальної збірки — `radio345`.
+
+APK: `apps/android/app/build/outputs/apk/release/app-release.apk`. Для Go поза `PATH` задайте `RADIO345_GO` під час запуску Gradle. Підпис — локальний
 debug-ключ `~/.android/debug.keystore`: оновлення ставиться поверх лише з тим самим ключем, тож збирайте на одному Mac.
 
 ## Встановлення
 
 Перенесіть APK на телефон і відкрийте його (дозвольте встановлення з цього джерела) або через кабель:
 `adb install -r app-release.apk` (на телефоні — «Для розробників» → «Налагодження USB»).
-Далі Tailscale на телефоні, адреса вузла в «Підключенні» — як для iPhone. Строку підпису немає: переустановлювати не треба.
+Вбудований Tailscale увімкнений типово. Натисніть «Увійти в Tailscale» й увійдіть під своїм обліковим записом. Якщо в мережі потрібне підтвердження пристроїв, підтвердьте вузол `radio345-android` у консолі Tailscale. Для підключення через офіційний клієнт вимкніть перемикач «Вбудований Tailscale» в налаштуваннях. Строку підпису немає, тому переустановлювати застосунок для продовження підпису не потрібно.
+
+Слухач входить під тим самим обліковим записом, яким прийняв запрошення. Android отримує роль від Pi й автоматично показує «Наживо». [Порядок надання доступу](iphone-radio.md#гостьовий-доступ)
 
 ## Відмінності від iPhone
 

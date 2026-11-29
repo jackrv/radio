@@ -1,5 +1,6 @@
 """Контракт застосунків: старий клієнт працює, невідома версія дістає зрозумілу відмову."""
 import json
+import queue
 import threading
 import urllib.error
 import urllib.request
@@ -16,6 +17,7 @@ def base():
     channel = SimpleNamespace(listeners=0)
     stream = SimpleNamespace(
         authorized=lambda ip: stream.allow, allow=True, transmit_enabled=False, session="s1", _tx_active=False, ptt_key=None, mode="watch",
+        listener_allowed=lambda ip: stream.allow_listener, allow_listener=False,
         listeners=0, channels={"live": channel, "selected": channel}, history=lambda after: [],
         peers=SimpleNamespace(is_home=lambda ip: True), gate=SimpleNamespace(dropped=0), log=None,
         mixer=SimpleNamespace(pending_s=0.0), clip_pcm=lambda i: None, on_air=lambda: False)
@@ -69,3 +71,32 @@ def test_events_fields_used_by_released_app_are_stable(base):
     fields = {"clips", "listeners", "live_listeners", "at_home", "transmit", "transmitting", "ptt_key",
               "pending_s", "mode", "session"}
     assert fields <= set(get(base.url + "/events")[2]), "прибирання поля — несумісна зміна: потрібна нова версія"
+
+
+def test_listener_can_only_read_live_and_minimal_events(base):
+    base.stream.allow = False
+    base.stream.allow_listener = True
+    base.stream.transmit_enabled = True
+    base.stream.history = lambda after: [{"caption": "синтетична фраза"}]
+    assert get(base.url + "/events?api=1")[2] == {"clips": [], "transmit": False, "listener_only": True}
+    request = urllib.request.Request(base.url + "/live.mp3", method="HEAD")
+    with urllib.request.urlopen(request, timeout=5) as response:
+        assert response.status == 200 and response.headers["Content-Type"] == "audio/mpeg"
+    for path in ("/version", "/selection", "/clip/1.mp3", "/stream.mp3", "/transmit", "/unknown"):
+        assert get(base.url + path)[0] == 403
+
+
+def test_listener_revocation_closes_an_open_stream(base, monkeypatch):
+    monkeypatch.setattr(r.TailnetPeers, "LISTENER_TTL_S", 0.05)
+    base.stream.allow = False
+    base.stream.allow_listener = True
+    frames = queue.Queue()
+    base.stream.channels["live"] = SimpleNamespace(
+        add_client=lambda: frames, has_client=lambda q: True, drop_client=lambda q: None,
+    )
+    with urllib.request.urlopen(base.url + "/live.mp3", timeout=2) as response:
+        frames.put(b"a")
+        assert response.read(1) == b"a"
+        base.stream.allow_listener = False
+        assert response.read(1) == b""
+    assert get(base.url + "/events")[0] == 403

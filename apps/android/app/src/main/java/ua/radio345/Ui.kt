@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -160,7 +161,9 @@ fun RadioRoot(model: RadioModel) {
                         center = center, radius = 520.dp.toPx()))
                 }
         ) {
-            if (model.settings.isConfigured) {
+            if (model.settings.isGuest) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) { RadioPage(model) { showSettings = true } }
+            } else if (model.settings.isConfigured) {
                 RadioPager(model) { showSettings = true }
             } else {
                 SettingsScreen(model, isSheet = false, onClose = {})
@@ -200,50 +203,67 @@ private fun RadioPager(model: RadioModel, openSettings: () -> Unit) {
 
 @Composable
 private fun RadioPage(model: RadioModel, openSettings: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         TopBar(model, openSettings)
         Spacer(Modifier.weight(1f))
         ListenVisualizer(model)
+        model.tailnet.signInUrl?.let { url ->
+            TextButton(onClick = { uriHandler.openUri(url) }) { Text("Увійти в Tailscale") }
+        }
         Spacer(Modifier.weight(1f))
-        PttButton(model)
-        Spacer(Modifier.height(44.dp))  // над крапками сторінок
+        if (!model.settings.isGuest) {
+            PttButton(model)
+            Spacer(Modifier.height(44.dp))  // над крапками сторінок
+        }
     }
 }
 
 @Composable
 private fun TopBar(model: RadioModel, openSettings: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            Row(
-                Modifier.height(40.dp).clip(CircleShape).background(RadioColors.surface)
-                    .clickable { menu = true }.padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(channelIcon(model.settings.channel), null, tint = RadioColors.lime, modifier = Modifier.size(18.dp))
-                Text(model.settings.channel.title, color = RadioColors.lime, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Icon(Icons.Filled.KeyboardArrowDown, null, tint = RadioColors.muted, modifier = Modifier.size(16.dp))
-            }
-            DropdownMenu(menu, { menu = false }, containerColor = RadioColors.surface2) {
-                StreamChannel.entries.forEach { channel ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(channel.title, fontWeight = FontWeight.SemiBold)
-                                Text(channel.hint, fontSize = 12.sp, color = RadioColors.muted)
-                            }
-                        },
-                        leadingIcon = { Icon(channelIcon(channel), null, tint = RadioColors.lime) },
-                        onClick = { menu = false; model.switchChannel(channel) },
-                    )
-                }
-            }
+        if (model.settings.isGuest) {
+            Text("Наживо", color = RadioColors.lime, fontWeight = FontWeight.SemiBold)
+        } else {
+            ChannelMenu(model)
         }
         Spacer(Modifier.weight(1f))
-        RoundIcon(if (model.atHome) Icons.Filled.Home else Icons.Outlined.Home, model.atHome,
-            if (model.atHome) "Вдома, звук вимкнено" else "Вдома") { model.atHome = !model.atHome }
-        Spacer(Modifier.width(10.dp))
+        if (!model.settings.isGuest) {
+            RoundIcon(if (model.atHome) Icons.Filled.Home else Icons.Outlined.Home, model.atHome,
+                if (model.atHome) "Вдома, звук вимкнено" else "Вдома") { model.atHome = !model.atHome }
+            Spacer(Modifier.width(10.dp))
+        }
         RoundIcon(Icons.Outlined.Settings, false, "Налаштування", openSettings)
+    }
+}
+
+@Composable
+private fun ChannelMenu(model: RadioModel) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.height(40.dp).clip(CircleShape).background(RadioColors.surface)
+                .clickable { menu = true }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(channelIcon(model.settings.channel), null, tint = RadioColors.lime, modifier = Modifier.size(18.dp))
+            Text(model.settings.channel.title, color = RadioColors.lime, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Icon(Icons.Filled.KeyboardArrowDown, null, tint = RadioColors.muted, modifier = Modifier.size(16.dp))
+        }
+        DropdownMenu(menu, { menu = false }, containerColor = RadioColors.surface2) {
+            StreamChannel.entries.forEach { channel ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(channel.title, fontWeight = FontWeight.SemiBold)
+                            Text(channel.hint, fontSize = 12.sp, color = RadioColors.muted)
+                        }
+                    },
+                    leadingIcon = { Icon(channelIcon(channel), null, tint = RadioColors.lime) },
+                    onClick = { menu = false; model.switchChannel(channel) },
+                )
+            }
+        }
     }
 }
 
@@ -530,6 +550,7 @@ private fun HistoryRow(model: RadioModel, clip: Clip) {
 private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> Unit) {
     val settings = model.settings
     val focus = LocalFocusManager.current
+    val uriHandler = LocalUriHandler.current
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.notifyInBackground = granted
     }
@@ -545,7 +566,16 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (isSheet) {
+            Section(header = "Tailscale") {
+                ToggleRow("Вбудований Tailscale", settings.useEmbeddedTailscale, model::setEmbeddedTailscale)
+                if (settings.useEmbeddedTailscale) {
+                    Label(model.tailnet.status)
+                    model.tailnet.signInUrl?.let { url ->
+                        TextButton(onClick = { uriHandler.openUri(url) }) { Text("Увійти в Tailscale") }
+                    }
+                }
+            }
+            if (isSheet && !settings.isGuest) {
                 Section(footer = "Коли телефон повертається в мережу приймача, звук вимикається, щоб його мікрофон не чув телефон. Режим знімається сам, щойно телефон виходить із цієї мережі.") {
                     ToggleRow("Вмикати «Вдома» автоматично", settings.autoHome) { settings.autoHome = it }
                 }
@@ -557,10 +587,12 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                     }
                 }
             }
-            Section(header = "Фрази для вибірки", footer = "До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази. Сторінка — свайп праворуч від рації.") {
-                androidx.compose.material3.OutlinedTextField(value = settings.selectionTerms,
-                    onValueChange = { settings.selectionTerms = it }, label = { Text("Фрази") },
-                    minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+            if (!settings.isGuest) {
+                Section(header = "Фрази для вибірки", footer = "До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази. Сторінка — свайп праворуч від рації.") {
+                    androidx.compose.material3.OutlinedTextField(value = settings.selectionTerms,
+                        onValueChange = { settings.selectionTerms = it }, label = { Text("Фрази") },
+                        minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }

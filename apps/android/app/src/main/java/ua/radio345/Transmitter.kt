@@ -47,7 +47,7 @@ class Transmitter(private val client: OkHttpClient) {
 
     @SuppressLint("MissingPermission")  // дозвіл перевіряє інтерфейс перед викликом
     fun begin(url: String?) {
-        if (isTransmitting) return
+        if (!serverEnabled || isTransmitting) return
         lastError = null
         if (url == null) { lastError = "Некоректна адреса приймача"; return }
         val wsUrl = url.replaceFirst(Regex("^http"), "ws")

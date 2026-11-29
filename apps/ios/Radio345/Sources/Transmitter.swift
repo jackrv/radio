@@ -44,7 +44,7 @@ final class Transmitter {
             guard let socket = outlet.socket,
                   let data = Self.convert(buffer, with: converter, to: outFormat) else { return }
             socket.send(.data(data.pcm)) { error in
-                if error != nil { Task { @MainActor in self?.failed("Зв'язок із приймачем перервано") } }
+                if error != nil { Task { @MainActor in self?.failed("Зв'язок із приймачем перервано", socket: socket) } }
             }
             Task { @MainActor in self?.push(level: data.level) }
         }
@@ -53,7 +53,7 @@ final class Transmitter {
     }
 
     func begin(url: URL?) async {
-        guard !isTransmitting else { return }
+        guard serverEnabled, !isTransmitting else { return }
         lastError = nil
         switch AVAudioApplication.shared.recordPermission {
         case .granted: break
@@ -84,11 +84,11 @@ final class Transmitter {
             try engine.start()
         } catch {
             lastError = "Передача не почалася: \(error.localizedDescription)"
-            await end()
+            end()
         }
     }
 
-    func end() async {
+    func end() {
         let socket = outlet.socket
         outlet.socket = nil
         engine?.stop()
@@ -106,10 +106,10 @@ final class Transmitter {
         levels.append(level)
     }
 
-    private func failed(_ message: String) {
-        guard isTransmitting else { return }
+    private func failed(_ message: String, socket: URLSessionWebSocketTask) {
+        guard outlet.socket === socket else { return }
         lastError = message
-        Task { await end() }
+        end()
     }
 
     private nonisolated static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter,

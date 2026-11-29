@@ -32,9 +32,10 @@ log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
 sync_snapshot() {
   [[ "$ROOT" == "$SNAPSHOT" ]] && return 0
-  (umask 077; mkdir -p "$SNAPSHOT/tools" "$SNAPSHOT/apps/ios" "$SNAPSHOT/.local-ios")
+  (umask 077; mkdir -p "$SNAPSHOT/tools" "$SNAPSHOT/apps/ios" "$SNAPSHOT/apps/tailnet" "$SNAPSHOT/.local-ios")
   chmod 700 "$SNAPSHOT"
   rsync -a --delete --exclude xcuserdata "$ROOT/apps/ios/" "$SNAPSHOT/apps/ios/"
+  rsync -a --delete "$ROOT/apps/tailnet/" "$SNAPSHOT/apps/tailnet/"
   cp "$ROOT/apps/mobile.properties" "$SNAPSHOT/apps/mobile.properties"
   cp "$ROOT/tools/ios_reinstall.sh" "$SNAPSHOT/tools/ios_reinstall.sh"
   printf '%s\n' "$DEVICE" > "$SNAPSHOT/.local-ios/device-id"

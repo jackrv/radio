@@ -30,7 +30,9 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 .animation(.easeOut(duration: 0.25), value: model.glow)
                 .animation(.easeOut(duration: 0.15), value: model.transmitter.level)
-            if model.settings.isConfigured {
+            if model.settings.isGuest {
+                RadioPage(showSettings: $showSettings)
+            } else if model.settings.isConfigured {
                 TabView(selection: $page) {
                     SelectionPage().tag(0)
                     RadioPage(showSettings: $showSettings).tag(1)
@@ -60,8 +62,10 @@ struct RadioPage: View {
             Spacer(minLength: 24)
             ListenVisualizer()
             Spacer(minLength: 24)
-            PTTButton()
-                .padding(.bottom, 44)  // над крапками сторінок
+            if !model.settings.isGuest {
+                PTTButton()
+                    .padding(.bottom, 44)  // над крапками сторінок
+            }
         }
         .padding(.horizontal, 20)
     }
@@ -73,31 +77,43 @@ struct TopBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Menu {
-                Picker("Канал", selection: Binding(get: { model.settings.channel }, set: model.switchChannel)) {
-                    ForEach(StreamChannel.allCases) { channel in
-                        Label(channel.title, systemImage: channel == .live ? "dot.radiowaves.left.and.right" : "text.badge.checkmark")
-                            .tag(channel)
-                    }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: model.settings.channel == .live ? "dot.radiowaves.left.and.right" : "text.badge.checkmark")
-                    Text(model.settings.channel.title).fontWeight(.semibold)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.radioMuted)
-                }
-                .font(.subheadline)
-                .foregroundStyle(Color.radioLime)
-                .padding(.horizontal, 14)
-                .frame(height: 40)
-                .background(Color.radioSurface, in: Capsule())
+            if model.settings.isGuest {
+                Label("Наживо", systemImage: "dot.radiowaves.left.and.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.radioLime)
+            } else {
+                channelMenu
             }
             Spacer()
-            RoundIcon(systemName: model.atHome ? "house.fill" : "house",
-                      active: model.atHome, label: model.atHome ? "Вдома, звук вимкнено" : "Вдома") {
-                withAnimation(.snappy) { model.atHome.toggle() }
+            if !model.settings.isGuest {
+                RoundIcon(systemName: model.atHome ? "house.fill" : "house",
+                          active: model.atHome, label: model.atHome ? "Вдома, звук вимкнено" : "Вдома") {
+                    withAnimation(.snappy) { model.atHome.toggle() }
+                }
             }
             RoundIcon(systemName: "gearshape", active: false, label: "Налаштування") { showSettings = true }
+        }
+    }
+
+    private var channelMenu: some View {
+        Menu {
+            Picker("Канал", selection: Binding(get: { model.settings.channel }, set: model.switchChannel)) {
+                ForEach(StreamChannel.allCases) { channel in
+                    Label(channel.title, systemImage: channel == .live ? "dot.radiowaves.left.and.right" : "text.badge.checkmark")
+                        .tag(channel)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: model.settings.channel == .live ? "dot.radiowaves.left.and.right" : "text.badge.checkmark")
+                Text(model.settings.channel.title).fontWeight(.semibold)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.radioMuted)
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.radioLime)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .background(Color.radioSurface, in: Capsule())
         }
     }
 }
@@ -485,12 +501,41 @@ struct SettingsView: View {
     @Environment(RadioModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var isSheet = false
+    @State private var guestHost = ""
+    @State private var guestHostInvalid = false
 
     var body: some View {
         @Bindable var settings = model.settings
         @Bindable var bindable = model
         Form {
-            if isSheet {
+            Section("Tailscale") {
+                Toggle("Вбудований Tailscale", isOn: Binding(
+                    get: { settings.useEmbeddedTailscale }, set: { model.setEmbeddedTailscale($0) }
+                ))
+                if settings.useEmbeddedTailscale {
+                    Text(model.tailnet.status)
+                        .foregroundStyle(Color.radioMuted)
+                    if let url = model.tailnet.signInURL {
+                        Link("Увійти в Tailscale", destination: url)
+                    }
+                }
+            }
+            Section("Гостьовий доступ") {
+                TextField("Повне ім’я вузла (.ts.net)", text: $guestHost)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                if guestHostInvalid {
+                    Text("Введіть повне ім’я вузла з консолі Tailscale.")
+                        .foregroundStyle(Color.radioBad)
+                }
+                Button("Зберегти адресу") {
+                    guestHostInvalid = !model.setGuestHost(guestHost)
+                    if !guestHostInvalid { guestHost = settings.guestHost }
+                }
+                .disabled(guestHost == settings.guestHost)
+            }
+            if isSheet && !settings.isGuest {
                 Section {
                     Toggle("Вмикати «Вдома» автоматично", isOn: $settings.autoHome)
                 } footer: {
@@ -503,20 +548,23 @@ struct SettingsView: View {
                 }
             }
 
-            Section {
-                TextEditor(text: $settings.selectionTerms)
-                    .frame(minHeight: 80)
-                    .autocorrectionDisabled()
-            } header: {
-                Text("Фрази для вибірки")
-            } footer: {
-                Text("До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази; регістр і розділові знаки не важливі. Сторінка — свайп праворуч від рації.")
+            if !settings.isGuest {
+                Section {
+                    TextEditor(text: $settings.selectionTerms)
+                        .frame(minHeight: 80)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("Фрази для вибірки")
+                } footer: {
+                    Text("До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази; регістр і розділові знаки не важливі. Сторінка — свайп праворуч від рації.")
+                }
             }
 
         }
         .scrollContentBackground(.hidden)
         .background(Color.radioBg.ignoresSafeArea())
         .navigationTitle(isSheet ? "Налаштування" : "Підключення")
+        .onAppear { guestHost = settings.guestHost }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button(isSheet ? "Готово" : "Зберегти") {

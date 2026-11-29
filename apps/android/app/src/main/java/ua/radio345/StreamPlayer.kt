@@ -92,7 +92,7 @@ class StreamPlayer(
             if (stopped) return
             val code = conn.responseCode
             if (code != 200) {
-                return fail(if (code == 403) "Доступ лише з вашого облікового запису Tailscale" else "Приймач відповів $code")
+                return fail(if (code == 403) "Обліковий запис Tailscale не має доступу" else "Приймач відповів $code")
             }
             val input = conn.inputStream
             val frames = Mp3Frames()

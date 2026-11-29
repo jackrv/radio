@@ -142,7 +142,7 @@
     const result = await request("/api/users");
     const table = $("users"), head = el("tr");
     table.replaceChildren();
-    for (const h of ["Користувач", "Назва", "Роль", "Сповіщення", "Доступ", ""]) head.append(el("th", "", h));
+    for (const h of ["Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Доступ", ""]) head.append(el("th", "", h));
     table.append(head);
     for (const u of result.items) {
       const row = el("tr"), who = el("td");
@@ -170,9 +170,57 @@
           display_name: name.value, notify_mode: mode.value, expected_version: u.version });
         await users(); note("Користувача збережено.");
       }));
-      const cells = [who, el("td"), el("td"), el("td"), el("td"), el("td")];
-      cells[1].append(name); cells[2].append(role); cells[3].append(mode); cells[4].append(access); cells[5].append(save);
+      const identities = el("td", "small"); identities.dataset.tailscaleFor = u.user_id;
+      const cells = [who, el("td"), identities, el("td"), el("td"), el("td"), el("td")];
+      cells[1].append(name); cells[3].append(role); cells[4].append(mode); cells[5].append(access); cells[6].append(save);
       row.append(...cells); table.append(row);
+    }
+    await loadTailscaleUsers(result.items);
+  }
+
+  async function loadTailscaleUsers(accounts) {
+    const table = $("tailscale-users"), status = $("tailscale-users-status");
+    let result;
+    try { result = await request("/api/users/tailscale"); }
+    catch (error) { status.textContent = error.message; return; }
+    status.textContent = !result.available ? "Tailscale недоступний. Показано збережені зв’язки."
+      : result.items.length ? "" : "Tailscale поки не повідомив про користувачів.";
+    table.replaceChildren();
+    const linked = new Map();
+    const options = new Map(accounts.map(u => [u.user_id, `${u.name} · ${u.user_id}`]));
+    if (result.items.length) {
+      const head = el("tr");
+      for (const label of ["Tailscale", "Користувач Radio 345", ""]) head.append(el("th", "", label));
+      table.append(head);
+    }
+    for (const identity of result.items) {
+      const row = el("tr"), who = el("td"), target = el("td"), controls = el("td");
+      who.append(el("div", "", identity.name || identity.login));
+      if (identity.name && identity.name !== identity.login) who.append(el("div", "muted small", identity.login));
+      if (!identity.visible) who.append(el("div", "muted small", "Поза поточним списком Tailscale"));
+      const select = el("select"); select.setAttribute("aria-label", `Користувач Radio 345 для ${identity.login}`);
+      const empty = el("option", "", "Без зв’язку"); empty.value = ""; select.append(empty);
+      for (const [id, label] of options) {
+        const option = el("option", "", label); option.value = id; select.append(option);
+      }
+      if (identity.user_id && !options.has(identity.user_id)) {
+        const option = el("option", "", `Telegram ${identity.user_id}`); option.value = identity.user_id; select.append(option);
+      }
+      const current = identity.user_id || "";
+      select.value = current;
+      const save = el("button", "", "Зберегти зв’язок"); save.disabled = true;
+      select.addEventListener("change", () => { save.disabled = select.value === current; });
+      save.addEventListener("click", () => action(async () => {
+        await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}`, "PUT",
+          { user_id: select.value || null, expected_version: identity.version });
+        await loadTailscaleUsers(accounts);
+        note("Зв’язок Tailscale збережено.");
+      }));
+      target.append(select); controls.append(save); row.append(who, target, controls); table.append(row);
+      if (identity.user_id) linked.set(identity.user_id, [...(linked.get(identity.user_id) || []), identity.login]);
+    }
+    for (const cell of $("users").querySelectorAll("[data-tailscale-for]")) {
+      cell.replaceChildren(...(linked.get(cell.dataset.tailscaleFor) || []).map(login => el("div", "", login)));
     }
   }
   $("users-refresh").addEventListener("click", () => action(users));

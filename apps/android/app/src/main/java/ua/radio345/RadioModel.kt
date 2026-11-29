@@ -63,6 +63,8 @@ class RadioModel(private val context: Context) {
     val settings = ConnectionSettings(prefs)
     val transmitter = Transmitter(http)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val tailnet = EmbeddedTailscale(context, scope)
+    private var routeGeneration = 0
 
     var isListening by mutableStateOf(false)
         private set
@@ -91,12 +93,13 @@ class RadioModel(private val context: Context) {
      * Сам знімається, коли телефон виходить із мережі Mac; вмикається сам при поверненні, якщо так налаштовано.
      */
     private var _atHome by mutableStateOf(prefs.getBoolean("radio345.atHome", false))
+    private val homeMuted: Boolean get() = !settings.isGuest && atHome
     var atHome: Boolean
         get() = _atHome
         set(v) {
             _atHome = v
             prefs.edit().putBoolean("radio345.atHome", v).apply()
-            streamPlayer?.muted = v || transmitter.isTransmitting
+            streamPlayer?.muted = homeMuted || transmitter.isTransmitting
             updateNowPlaying()
         }
     /** Що бачить Mac: телефон у тій самій мережі (Tailscale напряму, приватна адреса). */
@@ -130,6 +133,7 @@ class RadioModel(private val context: Context) {
 
     init {
         createChannels()
+        if (settings.useEmbeddedTailscale) configureTailnet()
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) startPolling()
         })
@@ -167,7 +171,7 @@ class RadioModel(private val context: Context) {
     }
 
     fun switchChannel(channel: StreamChannel) {
-        if (channel == settings.channel) return
+        if (settings.isGuest || channel == settings.channel) return
         settings.channel = channel
         if (isListening) { retries = 0; connect() }
         updateNowPlaying()
@@ -179,16 +183,17 @@ class RadioModel(private val context: Context) {
         streamPlayer?.stop()
         streamPlayer = null
         // Новий запит щоразу: сервер віддає свіжий запас і живий край ефіру.
-        val url = settings.url(settings.channel.path(), settings.streamReceiver,
+        val url = receiverUrl(settings.activeChannel.path(), settings.streamReceiver,
             listOf("s" to (System.currentTimeMillis() / 1000).toString()))
         if (url == null) {
-            state = PlayerState.Failed("Некоректна адреса ${settings.streamReceiver.title}")
+            state = if (settings.useEmbeddedTailscale && settings.isConfigured) PlayerState.Connecting
+                else PlayerState.Failed("Некоректна адреса ${settings.streamReceiver.title}")
             return
         }
-        val maxQueued = if (settings.channel == StreamChannel.LIVE) 2.5 else 6.0
+        val maxQueued = if (settings.activeChannel == StreamChannel.LIVE) 2.5 else 6.0
         lateinit var player: StreamPlayer
         player = StreamPlayer(url, maxQueued) { event -> if (streamPlayer === player) handle(event) }
-        player.muted = atHome || transmitter.isTransmitting
+        player.muted = homeMuted || transmitter.isTransmitting
         player.onLevel = { level -> if (streamPlayer === player) levels = levels.drop(1) + level }
         streamPlayer = player
         state = PlayerState.Connecting
@@ -222,11 +227,11 @@ class RadioModel(private val context: Context) {
 
     // Повтор фрази
 
-    fun canReplay(clip: Clip): Boolean = textState == SourceState.OK && feed.canReplay(clip)
+    fun canReplay(clip: Clip): Boolean = !settings.isGuest && textState == SourceState.OK && feed.canReplay(clip)
 
     fun replay(clip: Clip) {
-        if (!feed.canReplay(clip)) return
-        val url = settings.url("/clip/${clip.number}.mp3", settings.textReceiver) ?: return
+        if (!canReplay(clip)) return
+        val url = receiverUrl("/clip/${clip.number}.mp3", settings.textReceiver) ?: return
         replayPlayer?.release()
         replayingId = clip.id
         replayPlayer = MediaPlayer().apply {
@@ -249,7 +254,7 @@ class RadioModel(private val context: Context) {
     /** Окремі цикли: тайм-аут вимкненого вузла не затримує інший. */
     fun startPolling() {
         if (airJob?.isActive != true) airJob = pollLoop { pollAir() }
-        if (textJob?.isActive != true) textJob = pollLoop { if (settings.hasSeparateTexts) pollTexts() }
+        if (textJob?.isActive != true) textJob = pollLoop { if (settings.hasSeparateTexts && !settings.isGuest) pollTexts() }
     }
 
     private fun pollLoop(step: suspend () -> Unit): Job = scope.launch {
@@ -263,16 +268,22 @@ class RadioModel(private val context: Context) {
 
     suspend fun refreshNow() {
         val air = scope.async { pollAir() }
-        val texts = scope.async { if (settings.hasSeparateTexts) pollTexts() }
+        val texts = scope.async { if (settings.hasSeparateTexts && !settings.isGuest) pollTexts() }
         air.await(); texts.await()
     }
 
-    suspend fun fetchSelection(terms: String, since: Long, until: Long, offset: Int): SelectionResponse = withContext(Dispatchers.IO) {
-        val url = settings.url("/selection", Receiver.PI, listOf("terms" to terms,
+    suspend fun fetchSelection(terms: String, since: Long, until: Long, offset: Int): SelectionResponse {
+        check(!settings.isGuest) { "Гостям доступний лише прямий ефір" }
+        val url = receiverUrl("/selection", Receiver.PI, listOf("terms" to terms,
             "since" to (since / 1000.0).toString(), "until" to (until / 1000.0).toString(),
-            "offset" to offset.toString(), "api" to "1")) ?: error("Адреса радіовузла недоступна")
+            "offset" to offset.toString(), "api" to "1"))
+            ?: error(if (settings.useEmbeddedTailscale) tailnet.status else "Адреса радіовузла недоступна")
+        return withContext(Dispatchers.IO) { loadSelection(url) }
+    }
+
+    private fun loadSelection(url: String): SelectionResponse {
         val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
-        http.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
+        return http.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
             check(response.code == 200) {
                 when (response.code) {
                     404 -> "Оновіть Radio 345 на Pi: вибірка ще недоступна"
@@ -285,7 +296,7 @@ class RadioModel(private val context: Context) {
     }
 
     private suspend fun fetchEvents(source: Receiver, after: Long): Pair<SourceState, EventsResponse?> {
-        val url = settings.url("/events", source, listOf("after" to after.toString(), "api" to "1"))
+        val url = receiverUrl("/events", source, listOf("after" to after.toString(), "api" to "1"))
             ?: return SourceState.UNKNOWN to null
         return withContext(Dispatchers.IO) {
             try {
@@ -304,11 +315,12 @@ class RadioModel(private val context: Context) {
     }
 
     private suspend fun pollAir() {
+        val generation = routeGeneration
         val source = settings.receiver
         val shared = !settings.hasSeparateTexts
         val (state, response) = fetchEvents(source, if (shared) feed.cursor.toLong() else Int.MAX_VALUE.toLong())
         // Поки чекали відповіді, користувач міг перемкнути вузол.
-        if (source != settings.receiver || shared == settings.hasSeparateTexts) return
+        if (generation != routeGeneration || source != settings.receiver || shared == settings.hasSeparateTexts) return
         airState = state
         if (shared) textState = state
         if (response == null) {
@@ -318,6 +330,20 @@ class RadioModel(private val context: Context) {
             }
             return
         }
+        if (settings.isGuest != response.listenerOnly) {
+            val previousChannel = settings.activeChannel
+            settings.isGuest = response.listenerOnly
+            resetFeed()
+            if (settings.isGuest) stopRestrictedPlayback()
+            if (previousChannel != settings.activeChannel) settingsChanged()
+            streamPlayer?.muted = homeMuted || transmitter.isTransmitting
+            updateNowPlaying()
+        }
+        if (settings.isGuest) {
+            transmitter.serverEnabled = false
+            reconnectNow()
+            return
+        }
         updateHome(response.atHome)
         transmitter.serverEnabled = response.transmit ?: false
         if (settings.streamReceiver == source) reconnectNow()
@@ -325,9 +351,10 @@ class RadioModel(private val context: Context) {
     }
 
     private suspend fun pollTexts() {
+        val generation = routeGeneration
         val source = settings.textReceiver
         val (state, response) = fetchEvents(source, feed.cursor.toLong())
-        if (!settings.hasSeparateTexts || source != settings.textReceiver) return
+        if (generation != routeGeneration || settings.isGuest || !settings.hasSeparateTexts || source != settings.textReceiver) return
         textState = state
         if (response == null) return
         if (settings.streamReceiver == source) reconnectNow()
@@ -369,22 +396,53 @@ class RadioModel(private val context: Context) {
     /** Наскільки зараз «світиться» інтерфейс: рівень звуку, що реально грає. */
     val glow: Double
         get() {
-            if (!isListening || atHome || state != PlayerState.Playing) return 0.0
+            if (!isListening || homeMuted || state != PlayerState.Playing) return 0.0
             return levels.takeLast(4).average()
         }
 
     // Передача
 
     fun beginTransmit() {
+        if (settings.isGuest) return
         streamPlayer?.muted = true  // не чути себе й не заважати
-        transmitter.begin(settings.url("/transmit", settings.receiver))
-        if (!transmitter.isTransmitting) streamPlayer?.muted = atHome
+        transmitter.begin(receiverUrl("/transmit", settings.receiver))
+        if (!transmitter.isTransmitting) streamPlayer?.muted = homeMuted
     }
 
     fun endTransmit() {
         transmitter.end()
-        streamPlayer?.muted = atHome
+        streamPlayer?.muted = homeMuted
     }
+
+    fun setEmbeddedTailscale(enabled: Boolean) {
+        if (enabled == settings.useEmbeddedTailscale) return
+        settings.setEmbeddedTailscale(enabled)
+        configureTailnet()
+        tailnetRouteChanged()
+    }
+
+    private fun configureTailnet() {
+        val receiver = if (settings.useEmbeddedTailscale) settings.receiverUrl(Receiver.PI) else null
+        tailnet.configure(receiver, ::tailnetRouteChanged)
+    }
+
+    private fun tailnetRouteChanged() {
+        routeGeneration++
+        stopRestrictedPlayback()
+        receiverChanged()
+    }
+
+    private fun stopRestrictedPlayback() {
+        if (transmitter.isTransmitting) endTransmit()
+        replayJob?.cancel()
+        replayPlayer?.release()
+        replayPlayer = null
+        replayingId = null
+    }
+
+    private fun receiverUrl(path: String, source: Receiver, query: List<Pair<String, String>> = emptyList()): String? =
+        if (settings.useEmbeddedTailscale) tailnet.gateway?.let { buildUrl(it, path, query) }
+        else settings.url(path, source, query)
 
     /** Інший вузол ефіру або текстів: свій стан, курсор і кеш; нічого зі старого не змішується. */
     fun receiverChanged() {
@@ -411,7 +469,7 @@ class RadioModel(private val context: Context) {
     }
 
     private fun resetFeed() {
-        feed = ClipFeed(cache.load(settings.textReceiver.raw))
+        feed = if (settings.isGuest) ClipFeed() else ClipFeed(cache.load(settings.textReceiver.raw))
         clips = feed.clips
         savedIds = clips.map { it.id }
     }
@@ -445,9 +503,9 @@ class RadioModel(private val context: Context) {
 
     private val artwork by lazy { BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher) }
 
-    val nowPlayingTitle: String get() = clips.firstOrNull()?.text ?: "Ефір"
+    val nowPlayingTitle: String get() = if (settings.isGuest) "Ефір" else clips.firstOrNull()?.text ?: "Ефір"
     val nowPlayingSubtitle: String
-        get() = "Рація 345 · ${settings.channel.title}${if (atHome) " · вдома, без звуку" else ""}"
+        get() = "Рація 345 · ${settings.activeChannel.title}${if (homeMuted) " · вдома, без звуку" else ""}"
 
     private fun updateNowPlaying() {
         val playing = isListening

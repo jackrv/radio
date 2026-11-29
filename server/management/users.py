@@ -1,4 +1,7 @@
 """Користувачі: перелік і зміна ролі, доступу, імені й режиму сповіщень."""
+import re
+import subprocess
+
 from shared.sqlite_connection import get_db
 from shared.user_store import _require_permission, _valid_id
 from server.user_profiles import ensure_table as ensure_profiles, clean_name
@@ -58,4 +61,81 @@ def write_user(db_path, actor_id, user_id, role, enabled, expected_version, disp
         if display_name is not None:
             db.execute("""INSERT INTO telegram_user_profiles (user_id,display_name) VALUES (?,?)
                 ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name""", (user_id, display_name))
+    return {"saved": True}
+
+
+_TAILSCALE_ID = re.compile(r"[1-9][0-9]{0,19}")
+
+
+def _tailnet_profiles():
+    from shared.radio_stream import _tailscale_status
+
+    try:
+        status = _tailscale_status()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    if status.get("BackendState") != "Running":
+        return None
+    return {
+        uid: (profile["LoginName"], profile.get("DisplayName") or "")
+        for uid, profile in (status.get("User") or {}).items()
+        if _TAILSCALE_ID.fullmatch(uid) and profile.get("LoginName")
+    }
+
+
+def list_tailscale_users(db_path, actor_id):
+    with get_db(db_path) as db:
+        _require_permission(db, actor_id, "users.manage")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tailscale_user_links'").fetchone():
+            links = {uid: (login, name, target) for uid, login, name, target in db.execute(
+                "SELECT tailscale_id, login, name, user_id FROM tailscale_user_links"
+            )}
+        else:
+            links = {}
+    profiles = _tailnet_profiles()
+    visible = profiles or {}
+    identities = {**{uid: row[:2] for uid, row in links.items()}, **visible}
+    items = []
+    for uid, (login, name) in sorted(identities.items(), key=lambda item: item[1][0].casefold()):
+        linked = links.get(uid)
+        target = linked[2] if linked else None
+        items.append({"tailscale_id": uid, "login": login, "name": name, "visible": uid in visible,
+                      "user_id": str(target) if target is not None else None,
+                      "version": version((uid, *linked)) if linked else None})
+    return {"available": profiles is not None, "items": items}
+
+
+def write_tailscale_link(db_path, actor_id, tailscale_id, user_id, expected_version):
+    if not _TAILSCALE_ID.fullmatch(tailscale_id):
+        raise ValueError("Некоректний ID Tailscale")
+    if user_id is not None:
+        _valid_id(user_id)
+    profile = None
+    if user_id is not None and expected_version is None:
+        with get_db(db_path) as db:
+            _require_permission(db, actor_id, "users.manage")
+        profile = (_tailnet_profiles() or {}).get(tailscale_id)
+        if profile is None:
+            raise ManagementConflict("Користувача зараз не видно в Tailscale. Онови список.")
+
+    with get_db(db_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        _require_permission(db, actor_id, "users.manage")
+        db.execute("""CREATE TABLE IF NOT EXISTS tailscale_user_links (
+            tailscale_id TEXT PRIMARY KEY, login TEXT NOT NULL, name TEXT NOT NULL,
+            user_id INTEGER NOT NULL REFERENCES telegram_users(user_id)
+        )""")
+        current = db.execute("SELECT login, name, user_id FROM tailscale_user_links WHERE tailscale_id=?",
+                             (tailscale_id,)).fetchone()
+        if (version((tailscale_id, *current)) if current else None) != expected_version:
+            raise ManagementConflict("Зв’язок змінився. Онови список.")
+        if user_id is None:
+            db.execute("DELETE FROM tailscale_user_links WHERE tailscale_id=?", (tailscale_id,))
+        else:
+            if not db.execute("SELECT 1 FROM telegram_users WHERE user_id=?", (user_id,)).fetchone():
+                raise ValueError("Користувача Radio 345 не знайдено")
+            login, name = profile if profile is not None else current[:2]
+            db.execute("""INSERT INTO tailscale_user_links (tailscale_id, login, name, user_id) VALUES (?, ?, ?, ?)
+                ON CONFLICT(tailscale_id) DO UPDATE SET user_id=excluded.user_id""",
+                       (tailscale_id, login, name, user_id))
     return {"saved": True}

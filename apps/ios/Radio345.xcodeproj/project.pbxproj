@@ -68,6 +68,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10000000000000000000060 /* Build configuration list for PBXNativeTarget "Radio345" */;
 			buildPhases = (
+				A10000000000000000000043 /* Build Tailscale */,
 				A10000000000000000000041 /* Sources */,
 				A10000000000000000000020 /* Frameworks */,
 				A10000000000000000000042 /* Resources */,
@@ -129,6 +130,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A10000000000000000000043 /* Build Tailscale */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/Tailnet/build.sh",
+				"$(SRCROOT)/../tailnet/main.go",
+				"$(SRCROOT)/../tailnet/go.mod",
+				"$(SRCROOT)/../tailnet/go.sum",
+			);
+			name = "Build Tailscale";
+			outputPaths = ("$(TARGET_TEMP_DIR)/libRadio345Tailnet.a",);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "exec /bin/bash \"$SRCROOT/Tailnet/build.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A10000000000000000000041 /* Sources */ = {

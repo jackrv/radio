@@ -4,4 +4,7 @@
 RADIO345_BUNDLE_ID = local.radio345.listener
 #include "../../mobile.properties"
 PRODUCT_BUNDLE_IDENTIFIER = $(RADIO345_BUNDLE_ID)
+SWIFT_OBJC_BRIDGING_HEADER = ../tailnet/bridge.h
+OTHER_LDFLAGS = $(inherited) "$(TARGET_TEMP_DIR)/libRadio345Tailnet.a" -lresolv
+ENABLE_USER_SCRIPT_SANDBOXING = NO
 #include? "Signing.local.xcconfig"

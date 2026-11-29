@@ -19,6 +19,8 @@ def env(tmp_path):
     shutil.copy(SOURCE, root / "tools" / "ios_reinstall.sh")
     config = root / "apps" / "ios" / "Config"
     config.mkdir(parents=True)
+    (root / "apps/tailnet").mkdir()
+    (root / "apps/tailnet/go.mod").write_text("module test\n")
     (root / "apps/mobile.properties").write_text("RADIO345_HOST = test-node\nRADIO345_PORT = 8346\n")
     (config / "Signing.local.xcconfig").write_text("X = 1")
     (root / ".local-ios").mkdir()
@@ -45,6 +47,7 @@ def env(tmp_path):
 def test_agent_uses_private_snapshot(env):
     assert env("--install-agent").returncode == 0
     assert (env.snapshot / "apps/mobile.properties").read_text() == (env.root / "apps/mobile.properties").read_text()
+    assert (env.snapshot / "apps/tailnet/go.mod").read_text() == "module test\n"
     data = plistlib.loads(env.agent.read_bytes())
     assert data["ProgramArguments"][1:] == [str(env.snapshot / "tools/ios_reinstall.sh"), "--scheduled"]
     assert str(env.root) not in env.agent.read_text()

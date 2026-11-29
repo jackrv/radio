@@ -51,6 +51,40 @@ def local(setup,tmp_path):
         yield client,path,tmp_path
 
 
+def test_tailscale_accounts_link_to_existing_user_without_changing_access(local, monkeypatch):
+    from shared import radio_stream
+
+    client, path, _ = local
+    source = {"BackendState": "Running", "User": {"9007199254740999": {
+        "LoginName": "listener@example.invalid", "DisplayName": "Синтетичний слухач",
+    }}}
+    monkeypatch.setattr(radio_stream, "_tailscale_status", lambda: source)
+    route = "/api/users/tailscale"
+    link = route + "/9007199254740999"
+    origin = {"Origin": ORIGIN}
+    payload = {"user_id": "1001", "expected_version": None}
+    original = list_users(path, 1001)
+
+    assert client.get(route).json() == {"available": True, "items": [{
+        "tailscale_id": "9007199254740999", "login": "listener@example.invalid", "name": "Синтетичний слухач",
+        "visible": True, "user_id": None, "version": None,
+    }]}
+    assert client.put(link, json=payload).status_code == 403
+    assert client.put(link, headers=origin, json={**payload, "user_id": "999999"}).status_code == 422
+    assert client.put(route + "/899", headers=origin, json=payload).status_code == 409
+    assert client.put(link, headers=origin, json=payload).status_code == 200
+    assert client.put(link, headers=origin, json=payload).status_code == 409
+    assert list_users(path, 1001) == original
+
+    source.clear()
+    current = client.get(route).json()
+    assert current["available"] is False
+    identity = current["items"][0]
+    assert identity["visible"] is False and identity["user_id"] == "1001"
+    assert client.put(link, headers=origin, json={"user_id": None, "expected_version": identity["version"]}).status_code == 200
+    assert client.get(route).json() == {"available": False, "items": []}
+
+
 def test_local_auth_host_origin_and_remote_are_enforced(setup,tmp_path):
     _,path=setup
     app=create_dashboard(path,KEY,)

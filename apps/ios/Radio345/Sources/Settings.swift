@@ -19,6 +19,14 @@ final class ConnectionSettings {
     /// Тексти й «Відібрані» — з цього вузла; ефір і передача — завжди з `receiver`.
     var textSource: TextSource { didSet { UserDefaults.standard.set(textSource.rawValue, forKey: "radio345.textSource") } }
     var selectionTerms: String { didSet { UserDefaults.standard.set(selectionTerms, forKey: "radio345.selectionTerms") } }
+    private(set) var useEmbeddedTailscale: Bool {
+        didSet { UserDefaults.standard.set(useEmbeddedTailscale, forKey: "radio345.useEmbeddedTailscale") }
+    }
+    var guestHost: String {
+        didSet { UserDefaults.standard.set(guestHost, forKey: "radio345.guestHost") }
+    }
+    var isGuest: Bool { !guestHost.isEmpty }
+    var activeChannel: StreamChannel { isGuest ? .live : channel }
     var channel: StreamChannel {
         didSet { UserDefaults.standard.set(channel.rawValue, forKey: Self.channelKey) }
     }
@@ -28,6 +36,8 @@ final class ConnectionSettings {
 
     init() {
         let defaults = UserDefaults.standard
+        useEmbeddedTailscale = defaults.bool(forKey: "radio345.useEmbeddedTailscale")
+        guestHost = Self.normalizeGuestHost(defaults.string(forKey: "radio345.guestHost") ?? "") ?? ""
         selectionTerms = defaults.string(forKey: "radio345.selectionTerms") ?? ""
         autoHome = defaults.object(forKey: "radio345.autoHome") as? Bool ?? true
         receiver = .pi
@@ -43,15 +53,24 @@ final class ConnectionSettings {
     /// Чи це два різні вузли (інакше досить одного опитування).
     var hasSeparateTexts: Bool { textReceiver != receiver }
     /// Звідки звук обраного каналу: «Наживо» — з ефіру, «Відібрані» — з вузла текстів.
-    var streamReceiver: Receiver { channel == .live ? receiver : textReceiver }
+    var streamReceiver: Receiver { activeChannel == .live ? receiver : textReceiver }
 
     func host(_ source: Receiver) -> String {
-        let host = Bundle.main.object(forInfoDictionaryKey: "Radio345Host") as? String ?? ""
+        let host = isGuest ? guestHost : (Bundle.main.object(forInfoDictionaryKey: "Radio345Host") as? String ?? "")
         let port = Bundle.main.object(forInfoDictionaryKey: "Radio345Port") as? String ?? ""
         return host.isEmpty || Int(port) == nil ? "" : "\(host):\(port)"
     }
 
     var isConfigured: Bool { baseURL(receiver) != nil }
+
+    func setEmbeddedTailscale(_ enabled: Bool) { useEmbeddedTailscale = enabled }
+
+    static func normalizeGuestHost(_ input: String) -> String? {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if name.isEmpty { return "" }
+        let pattern = #"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}ts\.net$"#
+        return name.count <= 253 && name.range(of: pattern, options: .regularExpression) != nil ? name : nil
+    }
 
     /// `http://radio345:8346` — без шляху; порт типово 8346.
     func baseURL(_ source: Receiver) -> URL? {

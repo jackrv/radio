@@ -128,7 +128,7 @@ enum SourceState: Equatable {
         case .unknown: "\(name): немає даних"
         case .ok: "\(name) на зв'язку"
         case .offline: "\(name) недоступний · перевірте Tailscale"
-        case .forbidden: "\(name): доступ лише з вашого облікового запису Tailscale"
+        case .forbidden: "\(name): обліковий запис Tailscale не має доступу"
         case .outdated: "\(name): оновіть застосунок"
         }
     }

@@ -40,17 +40,30 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
         get() = _autoHome
         set(v) { _autoHome = v; put("radio345.autoHome", v) }
 
+    var useEmbeddedTailscale by mutableStateOf(prefs.getBoolean("radio345.useEmbeddedTailscale", true))
+        private set
+
+    fun setEmbeddedTailscale(enabled: Boolean) {
+        useEmbeddedTailscale = enabled
+        put("radio345.useEmbeddedTailscale", enabled)
+    }
+
+    var isGuest by mutableStateOf(false)
+    val activeChannel: StreamChannel get() = if (isGuest) StreamChannel.LIVE else channel
+
     /** Вузол текстів. */
     val textReceiver: Receiver get() = textSource.resolve(receiver)
     /** Чи це два різні вузли (інакше досить одного опитування). */
     val hasSeparateTexts: Boolean get() = textReceiver != receiver
     /** Звідки звук обраного каналу: «Наживо» — з ефіру, «Відібрані» — з вузла текстів. */
-    val streamReceiver: Receiver get() = if (channel == StreamChannel.LIVE) receiver else textReceiver
+    val streamReceiver: Receiver get() = if (activeChannel == StreamChannel.LIVE) receiver else textReceiver
 
     fun host(source: Receiver): String = "${BuildConfig.RADIO345_HOST}:${BuildConfig.RADIO345_PORT}"
 
-    val isConfigured: Boolean get() = baseUrl(host(receiver)) != null
+    val isConfigured: Boolean get() = receiverUrl(receiver) != null
+
+    fun receiverUrl(from: Receiver): String? = baseUrl(host(from))
 
     fun url(path: String, from: Receiver, query: List<Pair<String, String>> = emptyList()): String? =
-        baseUrl(host(from))?.let { buildUrl(it, path, query) }
+        receiverUrl(from)?.let { buildUrl(it, path, query) }
 }

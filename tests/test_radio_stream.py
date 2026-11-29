@@ -205,6 +205,29 @@ def test_tailnet_peers_home_uses_direct_private_path():
     assert broken.is_home("100.64.0.2") is False
 
 
+def test_tailnet_peers_home_refreshes_before_owner_cache_expires(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(rs.time, "monotonic", lambda: clock[0])
+    status = _status()
+    calls = []
+    peers = rs.TailnetPeers(lambda: calls.append(clock[0]) or status)
+    address = "100.64.0.2"
+
+    assert peers.is_home(address) is True
+    status["Peer"]["a"]["CurAddr"] = ""
+    clock[0] += 2
+    assert peers.is_home(address) is True
+    clock[0] += 1
+    assert peers.is_owner(address) is True
+    assert len(calls) == 1
+    assert peers.is_home(address) is False
+
+    status["Peer"]["a"]["CurAddr"] = "192.168.1.20:41641"
+    clock[0] += 3
+    assert peers.is_home(address) is True
+    assert calls == [1000.0, 1003.0, 1006.0]
+
+
 def test_tailnet_peers_owner_only_same_account():
     peers = rs.TailnetPeers(_status)
     assert peers.is_owner("100.64.0.2") is True
@@ -218,6 +241,20 @@ def test_tailnet_peers_owner_only_same_account():
     assert rs.TailnetPeers(lambda: {}).is_owner("100.64.0.2") is False
     broken = rs.TailnetPeers(lambda: (_ for _ in ()).throw(OSError("synthetic")))
     assert broken.is_owner("100.64.0.2") is False
+
+
+def test_tailnet_listeners_require_explicit_login_and_current_peer():
+    status = _status()
+    status["User"] = {"9": {"LoginName": "listener@example.invalid"}}
+    status["Peer"]["c"]["InNetworkMap"] = True
+    peers = rs.TailnetPeers(lambda: status, listener_logins=("listener@example.invalid",))
+    assert peers.is_listener("100.64.0.4")
+    assert not peers.is_owner("100.64.0.4")
+    assert not peers.is_listener("100.64.0.2")
+    assert not rs.TailnetPeers(lambda: status).is_listener("100.64.0.4")
+    status["Peer"]["c"]["InNetworkMap"] = False
+    peers = rs.TailnetPeers(lambda: status, listener_logins=("listener@example.invalid",))
+    assert not peers.is_listener("100.64.0.4")
 
 
 def test_tailnet_peers_refreshes_unknown_address_rate_limited(monkeypatch):

@@ -122,6 +122,53 @@ def test_tailscale_listener_grant_changes_running_peer_permissions(local, monkey
     assert not client.get("/api/users/tailscale").json()["items"][0]["listen"]
 
 
+def test_archive_revokes_linked_access_and_preserves_user(local, monkeypatch):
+    from server.access_requests import register_request
+    from server.management import users
+    from shared import android_enrollment
+    from shared.user_store import create_user, read_tailscale_listener_overrides
+
+    client, db, _ = local
+    admin, user = 1001, 90210
+    create_user(db, admin, user)
+    monkeypatch.setattr(users, "_tailnet_profiles", lambda: {
+        "9": ("listener@example.invalid", "Слухач", False),
+    })
+    origin = {"Origin": ORIGIN}
+    linked_url = "/api/users/tailscale/9"
+    assert client.put(linked_url, headers=origin, json={"user_id": str(user), "expected_version": None}).status_code == 200
+    grant = client.put(linked_url + "/listen", headers=origin, json={"enabled": True, "expected_version": None})
+    assert grant.status_code == 200
+    code = android_enrollment.issue(db, user)
+    assert android_enrollment.claim(db, code) and android_enrollment.bind(db, code, "android-test")
+    row = next(r for r in list_users(db, admin)["items"] if r["user_id"] == str(user))
+    url = f"/api/users/{user}/archive"
+    payload = {"archived": True, "expected_version": row["version"]}
+    assert client.put(url, json=payload).status_code == 403
+    assert client.put(url, headers=origin, json=payload).status_code == 200
+    assert client.put(url, headers=origin, json=payload).status_code == 409
+    assert not any(r["user_id"] == str(user) for r in client.get("/api/users").json()["items"])
+    archived, = client.get("/api/users?archived=true").json()["items"]
+    assert (archived["user_id"], archived["enabled"], archived["android_connected"]) == (str(user), False, True)
+    assert register_request(db, {"id": user}) == ("rejected", None)
+    assert android_enrollment.active_nodes(db) == set()
+    assert read_tailscale_listener_overrides(db)["9"] is False
+    profile, = client.get("/api/users/tailscale").json()["items"]
+    assert profile["user_id"] == str(user) and not profile["listen"]
+    assert client.put(linked_url + "/listen", headers=origin, json={
+        "enabled": True, "expected_version": profile["listen_version"],
+    }).status_code == 409
+    admin_row = next(r for r in list_users(db, admin)["items"] if r["user_id"] == str(admin))
+    assert client.put(f"/api/users/{admin}/archive", headers=origin, json={
+        "archived": True, "expected_version": admin_row["version"],
+    }).status_code == 422
+    assert client.put(url, headers=origin, json={
+        "archived": False, "expected_version": archived["version"],
+    }).status_code == 200
+    restored = next(r for r in client.get("/api/users").json()["items"] if r["user_id"] == str(user))
+    assert not restored["enabled"]
+
+
 def test_local_auth_host_origin_and_remote_are_enforced(setup,tmp_path):
     _,path=setup
     app=create_dashboard(path,KEY,)

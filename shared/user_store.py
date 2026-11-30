@@ -39,6 +39,17 @@ def init_users_db(db_path):
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        ensure_archived_users(db)
+
+
+def ensure_archived_users(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS archived_users (
+        user_id INTEGER PRIMARY KEY REFERENCES telegram_users(user_id)
+    )""")
+
+
+def user_archived(db, user_id):
+    return db.execute("SELECT 1 FROM archived_users WHERE user_id=?", (user_id,)).fetchone() is not None
 
 
 def ensure_tailscale_listener_table(db):

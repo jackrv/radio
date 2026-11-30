@@ -6,7 +6,7 @@ import uvicorn
 import sqlite3
 from shared.dictionary_store import init_db
 from shared.event_store import init_db as init_events
-from shared.user_store import init_users_db,bootstrap_admin
+from shared.user_store import init_users_db,bootstrap_admin,create_user
 from shared import android_enrollment
 from shared.recordings import RecordingStore
 from server.api.local_dashboard import create_dashboard
@@ -14,6 +14,7 @@ from server.management import users as user_management
 user_management._tailnet_profiles = lambda: {"9007199254740999": ("listener@example.invalid", "Синтетичний слухач", False)}
 root=Path(sys.argv[1]);db=root/'events.db'
 init_db(db);init_events(db);init_users_db(db);bootstrap_admin(db,1001)
+create_user(db,1001,2002)
 code=android_enrollment.issue(db,1001)
 assert android_enrollment.claim(db,code) and android_enrollment.bind(db,code,'synthetic-node')
 with sqlite3.connect(db) as connection:

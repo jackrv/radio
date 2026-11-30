@@ -2,17 +2,19 @@
 from fastapi import Depends, HTTPException
 
 from shared.management.common import ManagementConflict
-from server.management.users import list_tailscale_users, list_users, write_tailscale_link, write_tailscale_listener, write_user
-from server.api.panel.models import TailscaleListenerUpdate, TailscaleUserLink, UserUpdate
+from server.management.users import (
+    archive_user, list_tailscale_users, list_users, write_tailscale_link, write_tailscale_listener, write_user,
+)
+from server.api.panel.models import TailscaleListenerUpdate, TailscaleUserLink, UserArchive, UserUpdate
 
 def register(app, ctx):
     db_path = ctx.db_path
     actor = ctx.actor
 
     @app.get("/api/users")
-    def users_list(admin=Depends(actor)):
+    def users_list(archived: bool = False, admin=Depends(actor)):
         """Користувачі з версіями для правки (ролі, доступ, назва, режим сповіщень)."""
-        return list_users(db_path, admin)
+        return list_users(db_path, admin, archived=archived)
 
     @app.get("/api/users/tailscale")
     def tailscale_users(admin=Depends(actor)):
@@ -50,6 +52,17 @@ def register(app, ctx):
         try:
             return write_user(db_path, admin, user_id, payload.role, payload.enabled,
                                     payload.expected_version, payload.display_name, payload.notify_mode)
+        except ManagementConflict as exc:
+            raise HTTPException(409, str(exc)) from None
+        except PermissionError:
+            raise HTTPException(403, "Недостатньо прав") from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.put("/api/users/{user_id}/archive")
+    def user_archive(user_id: int, payload: UserArchive, admin=Depends(actor)):
+        try:
+            return archive_user(db_path, admin, user_id, payload.archived, payload.expected_version)
         except ManagementConflict as exc:
             raise HTTPException(409, str(exc)) from None
         except PermissionError:

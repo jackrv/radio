@@ -9,7 +9,7 @@ import time
 
 from shared.sqlite_connection import get_db
 from server.user_profiles import ensure_table as ensure_profiles
-from shared.user_store import _require_permission, _valid_id, init_users_db
+from shared.user_store import _require_permission, _valid_id, init_users_db, user_archived
 
 # Повторне сповіщення про той самий запит або новий запит після відмови.
 REQUEST_RETRY_SECONDS = 24 * 3600
@@ -60,6 +60,8 @@ def register_request(db_path, sender, now=None):
     with get_db(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
         ensure_table(db)
+        if user_archived(db, user_id):
+            return "rejected", None
         member = db.execute(
             "SELECT role FROM telegram_users WHERE user_id=? AND enabled=1", (user_id,),
         ).fetchone()
@@ -128,6 +130,8 @@ def resolve_request(db_path, actor_id, user_id, role, now=None, token=None):
         ).fetchone()
         name, username, request_status, request_token_value = request or ("", "", None, "")
         result = {"user_id": user_id, "telegram_name": name, "username": username, "role": role}
+        if user_archived(db, user_id):
+            return {**result, "status": "stale"}
         user = db.execute(
             "SELECT role, enabled FROM telegram_users WHERE user_id=?", (user_id,),
         ).fetchone()

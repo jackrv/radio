@@ -6,29 +6,33 @@ from shared.android_enrollment import linked_users
 from shared.radio_access import configured_listener_logins
 from shared.sqlite_connection import get_db
 from shared.user_store import (_require_permission, _valid_id,
-                               ensure_tailscale_listener_table, tailscale_listener_rows)
+                               ensure_archived_users, ensure_tailscale_listener_table,
+                               tailscale_listener_rows, user_archived)
 from server.user_profiles import ensure_table as ensure_profiles, clean_name
 from shared.user_notify_store import ensure_table as ensure_notify, effective_mode, allowed_modes
 from shared.management.common import ManagementConflict
 from shared.management.common import version
 
 
-def list_users(db_path, actor_id):
+def list_users(db_path, actor_id, *, archived=False):
     with get_db(db_path) as db:
         _require_permission(db, actor_id, "users.manage")
         ensure_profiles(db)
         ensure_notify(db)
+        ensure_archived_users(db)
         rows = db.execute("""SELECT u.user_id, u.role, u.enabled, COALESCE(p.display_name,''),
             COALESCE(p.telegram_name,''), COALESCE(p.username,''), s.notify_mode FROM telegram_users u
             LEFT JOIN telegram_user_profiles p ON p.user_id=u.user_id
-            LEFT JOIN telegram_user_settings s ON s.user_id=u.user_id ORDER BY u.user_id""").fetchall()
+            LEFT JOIN telegram_user_settings s ON s.user_id=u.user_id
+            WHERE EXISTS (SELECT 1 FROM archived_users a WHERE a.user_id=u.user_id) = ?
+            ORDER BY u.user_id""", (archived,)).fetchall()
         android = linked_users(db)
     return {"items": [{"user_id": str(uid), "role": role, "enabled": bool(enabled),
                        "android_connected": uid in android,
                        "display_name": custom, "telegram_name": name, "username": username,
                        "name": custom or name or ("@" + username if username else f"Telegram {uid}"),
                        "notify_mode": effective_mode(role, mode),
-                       "version": version((uid, role, enabled, custom, mode))}
+                       "version": version((uid, role, enabled, custom, mode, archived))}
                       for uid, role, enabled, custom, name, username, mode in rows]}
 
 
@@ -43,19 +47,11 @@ def write_user(db_path, actor_id, user_id, role, enabled, expected_version, disp
     with get_db(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
         _require_permission(db, actor_id, "users.manage")
-        ensure_profiles(db)
-        ensure_notify(db)
-        row = db.execute("SELECT user_id, role, enabled FROM telegram_users WHERE user_id = ?",
-                         (user_id,)).fetchone()
-        profile = db.execute("SELECT display_name FROM telegram_user_profiles WHERE user_id=?", (user_id,)).fetchone()
-        mode_row = db.execute("SELECT notify_mode FROM telegram_user_settings WHERE user_id=?", (user_id,)).fetchone()
-        stored_mode = mode_row[0] if mode_row else None
-        if (version((*row, profile[0] if profile else "", stored_mode)) if row else None) != expected_version:
-            raise ManagementConflict("Користувач змінився. Онови список.")
-        if row and row[1:] == ("admin", 1) and (role != "admin" or not enabled):
-            admins = db.execute("SELECT COUNT(*) FROM telegram_users WHERE role='admin' AND enabled=1").fetchone()[0]
-            if admins <= 1:
-                raise ValueError("Не можна вимкнути або понизити останнього адміністратора")
+        row = _checked_user(db, user_id, expected_version)
+        if row and row[-1]:
+            raise ManagementConflict("Спочатку відновіть користувача з архіву.")
+        if role != "admin" or not enabled:
+            _keep_last_admin(db, row)
         db.execute("""
             INSERT INTO telegram_users (user_id, role, enabled) VALUES (?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET role=excluded.role, enabled=excluded.enabled
@@ -67,6 +63,58 @@ def write_user(db_path, actor_id, user_id, role, enabled, expected_version, disp
             db.execute("""INSERT INTO telegram_user_profiles (user_id,display_name) VALUES (?,?)
                 ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name""", (user_id, display_name))
     return {"saved": True}
+
+
+def _checked_user(db, user_id, expected_version):
+    ensure_profiles(db)
+    ensure_notify(db)
+    ensure_archived_users(db)
+    row = db.execute("""SELECT u.user_id, u.role, u.enabled, COALESCE(p.display_name,''),
+        s.notify_mode, EXISTS (SELECT 1 FROM archived_users a WHERE a.user_id=u.user_id)
+        FROM telegram_users u
+        LEFT JOIN telegram_user_profiles p ON p.user_id=u.user_id
+        LEFT JOIN telegram_user_settings s ON s.user_id=u.user_id
+        WHERE u.user_id=?""", (user_id,)).fetchone()
+    if row:
+        row = (*row[:-1], bool(row[-1]))
+    if (version(row) if row else None) != expected_version:
+        raise ManagementConflict("Користувач змінився. Онови список.")
+    return row
+
+
+def _keep_last_admin(db, row):
+    if row and row[1:3] == ("admin", 1):
+        admins = db.execute("SELECT COUNT(*) FROM telegram_users WHERE role='admin' AND enabled=1").fetchone()[0]
+        if admins <= 1:
+            raise ValueError("Не можна вимкнути або понизити останнього адміністратора")
+
+
+def archive_user(db_path, actor_id, user_id, archived, expected_version):
+    _valid_id(user_id)
+    with get_db(db_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        _require_permission(db, actor_id, "users.manage")
+        row = _checked_user(db, user_id, expected_version)
+        if row is None:
+            raise ManagementConflict("Користувача не знайдено.")
+        if archived:
+            _keep_last_admin(db, row)
+            db.execute("INSERT OR IGNORE INTO archived_users (user_id) VALUES (?)", (user_id,))
+            db.execute("UPDATE telegram_users SET enabled=0 WHERE user_id=?", (user_id,))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='telegram_access_requests'").fetchone():
+                db.execute("DELETE FROM telegram_access_requests WHERE user_id=?", (user_id,))
+            if _has_links(db):
+                ensure_tailscale_listener_table(db)
+                db.execute("""INSERT INTO tailscale_listener_access (tailscale_id, login, name, enabled)
+                    SELECT tailscale_id, login, name, 0 FROM tailscale_user_links WHERE user_id=?
+                    ON CONFLICT(tailscale_id) DO UPDATE SET enabled=0""", (user_id,))
+        else:
+            db.execute("DELETE FROM archived_users WHERE user_id=?", (user_id,))
+    return {"saved": True}
+
+
+def _has_links(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tailscale_user_links'").fetchone() is not None
 
 
 _TAILSCALE_ID = re.compile(r"[1-9][0-9]{0,19}")
@@ -92,7 +140,7 @@ def _tailnet_profiles():
 def list_tailscale_users(db_path, actor_id):
     with get_db(db_path) as db:
         _require_permission(db, actor_id, "users.manage")
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tailscale_user_links'").fetchone():
+        if _has_links(db):
             links = {uid: (login, name, target) for uid, login, name, target in db.execute(
                 "SELECT tailscale_id, login, name, user_id FROM tailscale_user_links"
             )}
@@ -148,6 +196,9 @@ def write_tailscale_link(db_path, actor_id, tailscale_id, user_id, expected_vers
         else:
             if not db.execute("SELECT 1 FROM telegram_users WHERE user_id=?", (user_id,)).fetchone():
                 raise ValueError("Користувача Radio 345 не знайдено")
+            ensure_archived_users(db)
+            if user_archived(db, user_id):
+                raise ManagementConflict("Спочатку відновіть користувача з архіву.")
             login, name = profile[:2] if profile is not None else current[:2]
             db.execute("""INSERT INTO tailscale_user_links (tailscale_id, login, name, user_id) VALUES (?, ?, ?, ?)
                 ON CONFLICT(tailscale_id) DO UPDATE SET user_id=excluded.user_id""",
@@ -169,6 +220,11 @@ def write_tailscale_listener(db_path, actor_id, tailscale_id, enabled, expected_
     with get_db(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
         _require_permission(db, actor_id, "users.manage")
+        if enabled and _has_links(db):
+            ensure_archived_users(db)
+            if db.execute("""SELECT 1 FROM tailscale_user_links l JOIN archived_users a ON a.user_id=l.user_id
+                WHERE l.tailscale_id=?""", (tailscale_id,)).fetchone():
+                raise ManagementConflict("Спочатку відновіть користувача з архіву.")
         ensure_tailscale_listener_table(db)
         current = tailscale_listener_rows(db).get(tailscale_id)
         if (version((tailscale_id, *current)) if current else None) != expected_version:

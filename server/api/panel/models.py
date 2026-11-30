@@ -101,6 +101,11 @@ class UserUpdate(BaseModel):
     notify_mode: Literal["all", "watch", "commands", "off"] | None = None
 
 
+class UserArchive(BaseModel):
+    archived: bool = Field(strict=True)
+    expected_version: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class TailscaleUserLink(BaseModel):
     user_id: str | None = Field(pattern=r"^[1-9][0-9]{0,18}$")
     expected_version: str | None = Field(pattern=r"^[0-9a-f]{64}$")

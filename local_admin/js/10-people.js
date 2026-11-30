@@ -139,16 +139,39 @@
 
 
   async function users() {
-    const result = await request("/api/users");
+    const archived = $("users-archived").checked;
+    const result = await request(archived ? "/api/users?archived=true" : "/api/users");
+    if (archived !== $("users-archived").checked) return;
     const table = $("users"), head = el("tr");
     table.replaceChildren();
-    for (const h of ["Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Доступ", ""]) head.append(el("th", "", h));
+    const headers = archived ? ["Користувач", "Tailscale", ""] : ["Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Доступ", ""];
+    for (const h of headers) head.append(el("th", "", h));
     table.append(head);
+    if (archived && !result.items.length) {
+      const row = el("tr"), cell = el("td", "muted", "Архів порожній");
+      cell.colSpan = headers.length; row.append(cell); table.append(row);
+    }
     for (const u of result.items) {
       const row = el("tr"), who = el("td");
       who.append(el("div", "", u.telegram_name || (u.username ? "@" + u.username : "—")),
         el("div", "muted small", `${u.username && u.telegram_name ? "@" + u.username + " · " : ""}${u.user_id}`));
       if (u.android_connected) who.append(el("div", "muted small", u.enabled ? "Android · прямий ефір" : "Android · доступ відкликано"));
+      const identities = el("td", "small"); identities.dataset.tailscaleFor = u.user_id;
+      const archive = el("button", "ghost", archived ? "Відновити" : "Прибрати");
+      archive.dataset.userArchive = u.user_id;
+      archive.addEventListener("click", () => {
+        if (!archived && !twice(archive, "Прибрати й відкликати доступ? Ще раз")) return;
+        action(async () => {
+          await request(`/api/users/${u.user_id}/archive`, "PUT", { archived: !archived, expected_version: u.version });
+          await users();
+          note(archived ? "Користувача відновлено. Доступ можна ввімкнути у списку." : "Користувача переміщено до архіву. Доступ відкликано.");
+        });
+      });
+      if (archived) {
+        const controls = el("td"); controls.append(archive);
+        row.append(who, identities, controls); table.append(row);
+        continue;
+      }
       const name = el("input"); name.maxLength = 80; name.value = u.display_name || ""; name.placeholder = "ім’я з Telegram";
       const role = el("select");
       for (const [k, v] of Object.entries(ROLES)) { const o = el("option", "", v); o.value = k; role.append(o); }
@@ -171,82 +194,101 @@
           display_name: name.value, notify_mode: mode.value, expected_version: u.version });
         await users(); note("Користувача збережено.");
       }));
-      const identities = el("td", "small"); identities.dataset.tailscaleFor = u.user_id;
       const cells = [who, el("td"), identities, el("td"), el("td"), el("td"), el("td")];
-      cells[1].append(name); cells[3].append(role); cells[4].append(mode); cells[5].append(access); cells[6].append(save);
+      cells[1].append(name); cells[3].append(role); cells[4].append(mode); cells[5].append(access); cells[6].append(save, archive);
       row.append(...cells); table.append(row);
     }
-    await loadTailscaleUsers(result.items);
+    await loadTailscaleUsers(result.items, archived);
   }
 
-  async function loadTailscaleUsers(accounts) {
+  function tailscaleListen(identity) {
+    if (identity.owner) return el("span", "muted", "Власник");
+    const button = el("button");
+    button.type = "button";
+    button.dataset.tailscaleListen = identity.tailscale_id;
+    const update = () => {
+      button.textContent = identity.listen ? "Відкликати доступ" : "Дозволити ефір";
+      button.disabled = !identity.visible && !identity.listen;
+    };
+    update();
+    button.addEventListener("click", () => action(async () => {
+      const saved = await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}/listen`, "PUT",
+        { enabled: !identity.listen, expected_version: identity.listen_version });
+      identity.listen = saved.listen;
+      identity.listen_version = saved.listen_version;
+      update();
+      note(saved.listen ? "Доступ до ефіру дозволено." : "Доступ до ефіру відкликано.");
+    }));
+    return button;
+  }
+
+  async function loadTailscaleUsers(accounts, archived) {
     const table = $("tailscale-users"), status = $("tailscale-users-status");
+    const panel = $("tailscale-unlinked");
+    panel.hidden = true;
     let result;
     try { result = await request("/api/users/tailscale"); }
-    catch (error) { status.textContent = error.message; return; }
-    status.textContent = !result.available ? "Tailscale недоступний. Показано збережені зв’язки."
-      : result.items.length ? "" : "Tailscale поки не повідомив про користувачів.";
-    table.replaceChildren();
-    const linked = new Map();
-    const options = new Map(accounts.map(u => [u.user_id, `${u.name} · ${u.user_id}`]));
-    if (result.items.length) {
-      const head = el("tr");
-      for (const label of ["Tailscale", "Ефір", "Користувач Radio 345", ""]) head.append(el("th", "", label));
-      table.append(head);
+    catch (error) {
+      if (archived === $("users-archived").checked) { status.textContent = error.message; panel.hidden = archived; }
+      return;
     }
+    if (archived !== $("users-archived").checked) return;
+    const unlinked = result.items.filter(identity => !identity.user_id);
+    panel.hidden = archived || !unlinked.length;
+    status.textContent = result.available ? "" : "Tailscale недоступний. Показано збережені профілі.";
+    table.replaceChildren();
+    const linked = new Map(Array.from($("users").querySelectorAll("[data-tailscale-for]"),
+      cell => [cell.dataset.tailscaleFor, cell]));
+    for (const cell of linked.values()) cell.replaceChildren();
     for (const identity of result.items) {
+      const cell = linked.get(identity.user_id);
+      if (!cell) continue;
+      const entry = el("div", "small");
+      const login = el("div", "", identity.login); login.dataset.tailscaleLogin = "";
+      entry.append(login);
+      if (!archived) {
+        const unlink = el("button", "ghost", "Від’єднати");
+        unlink.dataset.tailscaleUnlink = identity.tailscale_id;
+        unlink.addEventListener("click", () => action(async () => {
+          await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}`, "PUT",
+            { user_id: null, expected_version: identity.version });
+          await loadTailscaleUsers(accounts, archived);
+          note("Профіль Tailscale від’єднано.");
+        }));
+        entry.append(tailscaleListen(identity), unlink);
+      }
+      cell.append(entry);
+    }
+    if (archived || !unlinked.length) return;
+    const options = new Map(accounts.map(u => [u.user_id, `${u.name} · ${u.user_id}`]));
+    const head = el("tr");
+    for (const label of ["Tailscale", "Ефір", "Користувач Radio 345", ""]) head.append(el("th", "", label));
+    table.append(head);
+    for (const identity of unlinked) {
       const row = el("tr"), who = el("td"), target = el("td"), controls = el("td");
       const listen = el("td");
       who.append(el("div", "", identity.name || identity.login));
       if (identity.name && identity.name !== identity.login) who.append(el("div", "muted small", identity.login));
       if (!identity.visible) who.append(el("div", "muted small", "Поза поточним списком Tailscale"));
-      if (identity.owner) {
-        listen.append(el("span", "muted", "Власник"));
-      } else {
-        const button = el("button");
-        button.type = "button";
-        button.dataset.tailscaleListen = identity.tailscale_id;
-        const updateButton = () => {
-          button.textContent = identity.listen ? "Відкликати доступ" : "Дозволити ефір";
-          button.disabled = !identity.visible && !identity.listen;
-        };
-        updateButton();
-        button.addEventListener("click", () => action(async () => {
-          const saved = await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}/listen`, "PUT",
-            { enabled: !identity.listen, expected_version: identity.listen_version });
-          identity.listen = saved.listen;
-          identity.listen_version = saved.listen_version;
-          updateButton();
-          note(saved.listen ? "Доступ до ефіру дозволено." : "Доступ до ефіру відкликано.");
-        }));
-        listen.append(button);
-      }
+      listen.append(tailscaleListen(identity));
       const select = el("select"); select.setAttribute("aria-label", `Користувач Radio 345 для ${identity.login}`);
       const empty = el("option", "", "Без зв’язку"); empty.value = ""; select.append(empty);
       for (const [id, label] of options) {
         const option = el("option", "", label); option.value = id; select.append(option);
       }
-      if (identity.user_id && !options.has(identity.user_id)) {
-        const option = el("option", "", `Telegram ${identity.user_id}`); option.value = identity.user_id; select.append(option);
-      }
-      const current = identity.user_id || "";
-      select.value = current;
       const save = el("button", "", "Зберегти зв’язок"); save.disabled = true;
-      select.addEventListener("change", () => { save.disabled = select.value === current; });
+      select.addEventListener("change", () => { save.disabled = !select.value; });
       save.addEventListener("click", () => action(async () => {
         await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}`, "PUT",
           { user_id: select.value || null, expected_version: identity.version });
-        await loadTailscaleUsers(accounts);
+        await loadTailscaleUsers(accounts, archived);
         note("Зв’язок Tailscale збережено.");
       }));
       target.append(select); controls.append(save); row.append(who, listen, target, controls); table.append(row);
-      if (identity.user_id) linked.set(identity.user_id, [...(linked.get(identity.user_id) || []), identity.login]);
-    }
-    for (const cell of $("users").querySelectorAll("[data-tailscale-for]")) {
-      cell.replaceChildren(...(linked.get(cell.dataset.tailscaleFor) || []).map(login => el("div", "", login)));
     }
   }
   $("users-refresh").addEventListener("click", () => action(users));
+  $("users-archived").addEventListener("change", () => users().catch(error => note(error.message)));
   $("new-user-role").addEventListener("change", () => {
     const mode = $("new-user-mode"), admin = $("new-user-role").value === "admin";
     for (const o of mode.options) o.disabled = o.value === "all" && !admin;

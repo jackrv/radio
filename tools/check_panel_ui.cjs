@@ -24,10 +24,15 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  await until(()=>evaluate(`document.querySelector('#content')?.hidden===false`));
  await evaluate(`document.querySelector('[data-group="people"]').click();document.querySelector('[data-view="users"]').click()`);
  await until(()=>evaluate(`document.querySelector('#tailscale-users select')!==null`));
- await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='1001';select.dispatchEvent(new Event('change'));document.querySelector('#tailscale-users button').click();}`);
+ await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='1001';select.dispatchEvent(new Event('change'));document.querySelector('[data-tailscale-listen]').click();}`);
+ await until(()=>evaluate(`document.querySelector('[data-tailscale-listen]').textContent==='Відкликати доступ'`));
+ await evaluate(`{const select=document.querySelector('#tailscale-users select');if(select.value!=='1001')throw Error('link draft was lost');select.closest('tr').lastElementChild.querySelector('button').click();}`);
  await until(()=>evaluate(`document.querySelector('[data-tailscale-for="1001"]').textContent==='listener@example.invalid'`));
- await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='';select.dispatchEvent(new Event('change'));document.querySelector('#tailscale-users button').click();}`);
+ await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='';select.dispatchEvent(new Event('change'));select.closest('tr').lastElementChild.querySelector('button').click();}`);
  await until(()=>evaluate(`document.querySelector('[data-tailscale-for="1001"]').textContent===''`));
+ await evaluate(`document.querySelector('[data-tailscale-listen]').click()`);
+ await until(()=>evaluate(`document.querySelector('[data-tailscale-listen]').textContent==='Дозволити ефір'`));
+ console.log('flows: Tailscale listener grant and revoke through panel, with link draft preserved');
  console.log('flows: linking and unlinking a Tailscale identity updates the existing user row');
  await evaluate(`document.querySelector('[data-group="mentions"]').click()`);
  await until(()=>evaluate(`!document.querySelector('[data-panel="mentions"]').hidden`));

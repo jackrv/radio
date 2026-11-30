@@ -190,14 +190,36 @@
     const options = new Map(accounts.map(u => [u.user_id, `${u.name} · ${u.user_id}`]));
     if (result.items.length) {
       const head = el("tr");
-      for (const label of ["Tailscale", "Користувач Radio 345", ""]) head.append(el("th", "", label));
+      for (const label of ["Tailscale", "Ефір", "Користувач Radio 345", ""]) head.append(el("th", "", label));
       table.append(head);
     }
     for (const identity of result.items) {
       const row = el("tr"), who = el("td"), target = el("td"), controls = el("td");
+      const listen = el("td");
       who.append(el("div", "", identity.name || identity.login));
       if (identity.name && identity.name !== identity.login) who.append(el("div", "muted small", identity.login));
       if (!identity.visible) who.append(el("div", "muted small", "Поза поточним списком Tailscale"));
+      if (identity.owner) {
+        listen.append(el("span", "muted", "Власник"));
+      } else {
+        const button = el("button");
+        button.type = "button";
+        button.dataset.tailscaleListen = identity.tailscale_id;
+        const updateButton = () => {
+          button.textContent = identity.listen ? "Відкликати доступ" : "Дозволити ефір";
+          button.disabled = !identity.visible && !identity.listen;
+        };
+        updateButton();
+        button.addEventListener("click", () => action(async () => {
+          const saved = await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}/listen`, "PUT",
+            { enabled: !identity.listen, expected_version: identity.listen_version });
+          identity.listen = saved.listen;
+          identity.listen_version = saved.listen_version;
+          updateButton();
+          note(saved.listen ? "Доступ до ефіру дозволено." : "Доступ до ефіру відкликано.");
+        }));
+        listen.append(button);
+      }
       const select = el("select"); select.setAttribute("aria-label", `Користувач Radio 345 для ${identity.login}`);
       const empty = el("option", "", "Без зв’язку"); empty.value = ""; select.append(empty);
       for (const [id, label] of options) {
@@ -216,7 +238,7 @@
         await loadTailscaleUsers(accounts);
         note("Зв’язок Tailscale збережено.");
       }));
-      target.append(select); controls.append(save); row.append(who, target, controls); table.append(row);
+      target.append(select); controls.append(save); row.append(who, listen, target, controls); table.append(row);
       if (identity.user_id) linked.set(identity.user_id, [...(linked.get(identity.user_id) || []), identity.login]);
     }
     for (const cell of $("users").querySelectorAll("[data-tailscale-for]")) {

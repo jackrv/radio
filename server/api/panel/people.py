@@ -2,8 +2,8 @@
 from fastapi import Depends, HTTPException
 
 from shared.management.common import ManagementConflict
-from server.management.users import list_tailscale_users, list_users, write_tailscale_link, write_user
-from server.api.panel.models import TailscaleUserLink, UserUpdate
+from server.management.users import list_tailscale_users, list_users, write_tailscale_link, write_tailscale_listener, write_user
+from server.api.panel.models import TailscaleListenerUpdate, TailscaleUserLink, UserUpdate
 
 def register(app, ctx):
     db_path = ctx.db_path
@@ -26,6 +26,17 @@ def register(app, ctx):
         user_id = int(payload.user_id) if payload.user_id is not None else None
         try:
             return write_tailscale_link(db_path, admin, tailscale_id, user_id, payload.expected_version)
+        except ManagementConflict as exc:
+            raise HTTPException(409, str(exc)) from None
+        except PermissionError:
+            raise HTTPException(403, "Недостатньо прав") from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.put("/api/users/tailscale/{tailscale_id}/listen")
+    def tailscale_listener(tailscale_id: str, payload: TailscaleListenerUpdate, admin=Depends(actor)):
+        try:
+            return write_tailscale_listener(db_path, admin, tailscale_id, payload.enabled, payload.expected_version)
         except ManagementConflict as exc:
             raise HTTPException(409, str(exc)) from None
         except PermissionError:

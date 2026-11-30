@@ -68,6 +68,7 @@ def test_tailscale_accounts_link_to_existing_user_without_changing_access(local,
     assert client.get(route).json() == {"available": True, "items": [{
         "tailscale_id": "9007199254740999", "login": "listener@example.invalid", "name": "Синтетичний слухач",
         "visible": True, "user_id": None, "version": None,
+        "owner": False, "listen": False, "listen_version": None,
     }]}
     assert client.put(link, json=payload).status_code == 403
     assert client.put(link, headers=origin, json={**payload, "user_id": "999999"}).status_code == 422
@@ -83,6 +84,41 @@ def test_tailscale_accounts_link_to_existing_user_without_changing_access(local,
     assert identity["visible"] is False and identity["user_id"] == "1001"
     assert client.put(link, headers=origin, json={"user_id": None, "expected_version": identity["version"]}).status_code == 200
     assert client.get(route).json() == {"available": False, "items": []}
+
+
+def test_tailscale_listener_grant_changes_running_peer_permissions(local, monkeypatch):
+    from shared import radio_stream
+    from shared.user_store import read_tailscale_listener_overrides
+
+    client, path, _ = local
+    login = "listener@example.invalid"
+    status = {"BackendState": "Running", "Self": {"UserID": 1},
+              "User": {"1": {"LoginName": "owner@example.invalid"}, "9": {"LoginName": login}},
+              "Peer": {"synthetic": {"UserID": 9, "TailscaleIPs": ["100.64.0.4"], "InNetworkMap": True}}}
+    monkeypatch.setattr(radio_stream, "_tailscale_status", lambda: status)
+    peers = radio_stream.TailnetPeers(lambda: status, listener_overrides_fn=lambda: read_tailscale_listener_overrides(path))
+    peers.LISTENER_TTL_S = 0
+    route = "/api/users/tailscale/9/listen"
+    origin = {"Origin": ORIGIN}
+    payload = {"enabled": True, "expected_version": None}
+    assert not peers.is_listener("100.64.0.4")
+    assert client.put(route, json=payload).status_code == 403
+    assert client.put("/api/users/tailscale/1/listen", headers=origin, json=payload).status_code == 422
+    grant = client.put(route, headers=origin, json=payload)
+    assert grant.status_code == 200
+    assert peers.is_listener("100.64.0.4") and not peers.is_owner("100.64.0.4")
+    assert client.put(route, headers=origin, json=payload).status_code == 409
+
+    peers.listener_logins = {login}
+    monkeypatch.setenv("RADIO_STREAM_LISTENER_LOGINS", login)
+    status["BackendState"] = "Stopped"
+    items = client.get("/api/users/tailscale").json()["items"]
+    assert items[0]["listen"] and items[0]["user_id"] is None
+    assert client.put(route, headers=origin, json={
+        "enabled": False, "expected_version": grant.json()["listen_version"],
+    }).status_code == 200
+    assert not peers.is_listener("100.64.0.4")
+    assert not client.get("/api/users/tailscale").json()["items"][0]["listen"]
 
 
 def test_local_auth_host_origin_and_remote_are_enforced(setup,tmp_path):

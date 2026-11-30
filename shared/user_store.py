@@ -1,6 +1,9 @@
 """Пользователи Telegram Mini App и серверные права доступа."""
 
-from shared.sqlite_connection import get_db
+import os
+from contextlib import closing
+
+from shared.sqlite_connection import get_db, read_only
 
 PERMISSIONS = {
     "viewer": frozenset({
@@ -37,6 +40,31 @@ def init_users_db(db_path):
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
+
+
+def configured_listener_logins():
+    return frozenset(login for part in os.getenv("RADIO_STREAM_LISTENER_LOGINS", "").split(",")
+                     if (login := part.strip()))
+
+
+def ensure_tailscale_listener_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS tailscale_listener_access (
+        tailscale_id TEXT PRIMARY KEY, login TEXT NOT NULL, name TEXT NOT NULL,
+        enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))
+    )""")
+
+
+def tailscale_listener_rows(db):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tailscale_listener_access'").fetchone():
+        return {}
+    return {uid: (login, name, bool(enabled)) for uid, login, name, enabled in db.execute(
+        "SELECT tailscale_id, login, name, enabled FROM tailscale_listener_access"
+    )}
+
+
+def read_tailscale_listener_overrides(db_path):
+    with closing(read_only(db_path)) as db:
+        return {uid: row[2] for uid, row in tailscale_listener_rows(db).items()}
 
 
 def bootstrap_admin(db_path, user_id):

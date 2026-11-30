@@ -106,6 +106,11 @@ class TailscaleUserLink(BaseModel):
     expected_version: str | None = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class TailscaleListenerUpdate(BaseModel):
+    enabled: bool = Field(strict=True)
+    expected_version: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class RecognitionValues(BaseModel):
     USE_LLM: bool = Field(strict=True)
     VAD_LEVEL: int = Field(ge=0, le=3, strict=True)

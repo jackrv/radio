@@ -3,7 +3,8 @@ import re
 import subprocess
 
 from shared.sqlite_connection import get_db
-from shared.user_store import _require_permission, _valid_id
+from shared.user_store import (_require_permission, _valid_id, configured_listener_logins,
+                               ensure_tailscale_listener_table, tailscale_listener_rows)
 from server.user_profiles import ensure_table as ensure_profiles, clean_name
 from shared.user_notify_store import ensure_table as ensure_notify, effective_mode, allowed_modes
 from shared.management.common import ManagementConflict
@@ -76,8 +77,9 @@ def _tailnet_profiles():
         return None
     if status.get("BackendState") != "Running":
         return None
+    owner = str((status.get("Self") or {}).get("UserID"))
     return {
-        uid: (profile["LoginName"], profile.get("DisplayName") or "")
+        uid: (profile["LoginName"], profile.get("DisplayName") or "", uid == owner)
         for uid, profile in (status.get("User") or {}).items()
         if _TAILSCALE_ID.fullmatch(uid) and profile.get("LoginName")
     }
@@ -92,16 +94,24 @@ def list_tailscale_users(db_path, actor_id):
             )}
         else:
             links = {}
+        listeners = tailscale_listener_rows(db)
     profiles = _tailnet_profiles()
     visible = profiles or {}
-    identities = {**{uid: row[:2] for uid, row in links.items()}, **visible}
+    identities = {**{uid: row[:2] for uid, row in links.items()},
+                  **{uid: row[:2] for uid, row in listeners.items()},
+                  **{uid: row[:2] for uid, row in visible.items()}}
+    legacy = configured_listener_logins()
     items = []
     for uid, (login, name) in sorted(identities.items(), key=lambda item: item[1][0].casefold()):
         linked = links.get(uid)
         target = linked[2] if linked else None
+        listener = listeners.get(uid)
+        owner = uid in visible and visible[uid][2]
         items.append({"tailscale_id": uid, "login": login, "name": name, "visible": uid in visible,
                       "user_id": str(target) if target is not None else None,
-                      "version": version((uid, *linked)) if linked else None})
+                      "version": version((uid, *linked)) if linked else None,
+                      "owner": owner, "listen": owner or (listener[2] if listener else login in legacy),
+                      "listen_version": version((uid, *listener)) if listener else None})
     return {"available": profiles is not None, "items": items}
 
 
@@ -134,8 +144,35 @@ def write_tailscale_link(db_path, actor_id, tailscale_id, user_id, expected_vers
         else:
             if not db.execute("SELECT 1 FROM telegram_users WHERE user_id=?", (user_id,)).fetchone():
                 raise ValueError("Користувача Radio 345 не знайдено")
-            login, name = profile if profile is not None else current[:2]
+            login, name = profile[:2] if profile is not None else current[:2]
             db.execute("""INSERT INTO tailscale_user_links (tailscale_id, login, name, user_id) VALUES (?, ?, ?, ?)
                 ON CONFLICT(tailscale_id) DO UPDATE SET user_id=excluded.user_id""",
                        (tailscale_id, login, name, user_id))
     return {"saved": True}
+
+
+def write_tailscale_listener(db_path, actor_id, tailscale_id, enabled, expected_version):
+    if not _TAILSCALE_ID.fullmatch(tailscale_id):
+        raise ValueError("Некоректний ID Tailscale")
+    with get_db(db_path) as db:
+        _require_permission(db, actor_id, "users.manage")
+    profile = (_tailnet_profiles() or {}).get(tailscale_id)
+    if profile and profile[2]:
+        raise ValueError("Власник уже має доступ до ефіру")
+    if enabled and not profile:
+        raise ManagementConflict("Користувача зараз не видно в Tailscale. Онови список.")
+
+    with get_db(db_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        _require_permission(db, actor_id, "users.manage")
+        ensure_tailscale_listener_table(db)
+        current = tailscale_listener_rows(db).get(tailscale_id)
+        if (version((tailscale_id, *current)) if current else None) != expected_version:
+            raise ManagementConflict("Доступ до ефіру змінився. Онови список.")
+        if not (profile or current):
+            raise ManagementConflict("Користувача зараз не видно в Tailscale. Онови список.")
+        login, name = (profile or current)[:2]
+        db.execute("""INSERT INTO tailscale_listener_access VALUES (?, ?, ?, ?)
+            ON CONFLICT(tailscale_id) DO UPDATE SET login=excluded.login, name=excluded.name, enabled=excluded.enabled
+        """, (tailscale_id, login, name, int(enabled)))
+    return {"listen": enabled, "listen_version": version((tailscale_id, login, name, enabled))}

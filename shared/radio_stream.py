@@ -4,8 +4,7 @@
 відбір, що й голосові Telegram) — його аудіо; безперервність тримає застосунок у фоні.
 
 Слухає лише конкретну адресу (типово Tailscale IPv4), не 0.0.0.0. Доступ без
-токена: лише пристрої того самого облікового запису Tailscale, що й цей вузол
-(`tailscale status --json`; пристрої, якими з вами поділилися, — ні). Див. TailnetPeers.
+токена: пристрої власника мають повний доступ, дозволені гості — лише прямий ефір.
 """
 
 import base64
@@ -17,6 +16,7 @@ import json
 import os
 import queue
 import shutil
+import sqlite3
 import struct
 import subprocess
 import threading
@@ -263,9 +263,12 @@ class TailnetPeers:
     LISTENER_TTL_S = 3.0
     MISS_REFRESH_S = 2.0
 
-    def __init__(self, status_fn=None, *, listener_logins=()):
+    def __init__(self, status_fn=None, *, listener_logins=(), listener_overrides_fn=None):
         self.status_fn = status_fn or _tailscale_status
         self.listener_logins = frozenset(listener_logins)
+        self.listener_overrides_fn = listener_overrides_fn
+        self._listener_overrides = {}
+        self._listener_at = float("-inf")
         self._at = float("-inf")
         self._peers = {}
         self._lock = threading.Lock()
@@ -296,10 +299,21 @@ class TailnetPeers:
         return bool(peer and peer["local"])
 
     def is_listener(self, address):
-        if not self.listener_logins or not client_allowed(address):
+        if not client_allowed(address) or (not self.listener_logins and self.listener_overrides_fn is None):
             return False
         peer = self._get(str(_ip(address)), self.LISTENER_TTL_S, refresh_missing=True)
-        return bool(peer and peer.get("login") in self.listener_logins)
+        if not peer or not peer.get("login"):
+            return False
+        with self._lock:
+            if self.listener_overrides_fn is not None and time.monotonic() - self._listener_at >= self.LISTENER_TTL_S:
+                try:
+                    self._listener_overrides = self.listener_overrides_fn()
+                except (OSError, sqlite3.Error):
+                    self._listener_overrides = None
+                self._listener_at = time.monotonic()
+            if self._listener_overrides is None:
+                return False
+            return self._listener_overrides.get(peer["user_id"], peer["login"] in self.listener_logins)
 
 
 def _tailscale_status():
@@ -320,11 +334,12 @@ def _peer_table(status):
         ip = _ip(addr) if addr else None
         local = bool(ip and ip.is_private and ip not in TAILNET and not ip.is_loopback)
         owner = me is not None and peer.get("UserID") == me
+        user_id = str(peer.get("UserID"))
         login = None
         if peer.get("InNetworkMap") and not peer.get("Expired"):
-            login = (users.get(str(peer.get("UserID"))) or {}).get("LoginName")
+            login = (users.get(user_id) or {}).get("LoginName")
         for tip in peer.get("TailscaleIPs") or ():
-            result[tip] = {"owner": owner, "local": local, "login": login}
+            result[tip] = {"owner": owner, "local": local, "login": login, "user_id": user_id}
     return result
 
 
@@ -852,6 +867,7 @@ def start_radio_stream(config, log, force=False):
         return None
     from shared.audio_devices import NULL_OUTPUT, configured
     from shared.ptt_key import GuardedKey, make_key
+    from shared.user_store import configured_listener_logins, read_tailscale_listener_overrides
     transmit = getattr(config, "RADIO_STREAM_TRANSMIT", False)
     output = configured("RADIO_OUTPUT_DEVICE", config)
     muted = output.casefold() == NULL_OUTPUT
@@ -868,9 +884,8 @@ def start_radio_stream(config, log, force=False):
             ptt_key=key,
             ptt_lead_s=getattr(config, "RADIO_PTT_LEAD_MS", 0) / 1000,
             ptt_tail_s=getattr(config, "RADIO_PTT_TAIL_MS", 0) / 1000,
-            peers=TailnetPeers(listener_logins=(
-                login.strip() for login in os.environ.get("RADIO_STREAM_LISTENER_LOGINS", "").split(",") if login.strip()
-            )),
+            peers=TailnetPeers(listener_logins=configured_listener_logins(),
+                               listener_overrides_fn=lambda: read_tailscale_listener_overrides(config.DB_PATH)),
         ).start()
     except (OSError, ValueError, ImportError) as e:
         if key is not None:

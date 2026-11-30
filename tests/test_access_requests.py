@@ -364,6 +364,9 @@ def test_start_adds_android_link_for_enabled_user(db_path, monkeypatch):
     service = make_service(db_path)
     service.handle_update(start_from({"id": ADMIN}))
     markup = next(markup for _, chat, markup in sent(service) if chat == ADMIN and markup)
-    url = urlsplit(json.loads(markup)["inline_keyboard"][-1][0]["url"])
-    assert (url.netloc, url.path, url.query) == ("radio.example", "/android/connect", "")
-    assert android_enrollment.claim(db_path, url.fragment)
+    buttons = json.loads(markup)["inline_keyboard"]
+    activate, download = (urlsplit(row[0]["url"]) for row in buttons[-2:])
+    assert (activate.netloc, activate.path, activate.query) == ("radio.example", "/android/connect", "")
+    assert (download.netloc, download.path, download.query) == ("radio.example", "/android/download", "")
+    assert activate.fragment == download.fragment
+    assert android_enrollment.claim(db_path, activate.fragment)

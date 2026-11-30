@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 from shared.paths import place
 
 TAG = "tag:radio-listener"
+ANDROID_CONNECT_PATH = "/android/connect"
+ANDROID_DOWNLOAD_PATH = "/android/download"
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 FINGERPRINT = re.compile(r"(?:[A-F0-9]{2}:){31}[A-F0-9]{2}")

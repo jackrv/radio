@@ -10,9 +10,9 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from shared import android_enrollment as enrollment
 from shared.paths import place, root_of
+from shared.radio_access import ANDROID_CONNECT_PATH, ANDROID_DOWNLOAD_PATH
 
 API = "https://api.tailscale.com/api/v2"
-CONNECT_PATH = "/android/connect"
 ASSETS = Path(__file__).parent
 
 
@@ -63,7 +63,8 @@ def register(app, db_path):
             "Referrer-Policy": "no-referrer",
         })
 
-    @app.get(CONNECT_PATH, response_class=HTMLResponse)
+    @app.get(ANDROID_CONNECT_PATH, response_class=HTMLResponse)
+    @app.get(ANDROID_DOWNLOAD_PATH, response_class=HTMLResponse)
     def connect():
         return connect_page()
 

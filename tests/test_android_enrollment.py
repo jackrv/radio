@@ -50,7 +50,9 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     assert 'href="/android/connect.css"' in page.text
     assert client.get("/android/connect.css").headers["Content-Type"].startswith("text/css")
     assert "Завантажити APK" in page.text
-    assert "S.browser_fallback_url=" in client.get("/android/connect.js").text
+    assert client.get("/android/download").text == page.text
+    script = client.get("/android/connect.js").text
+    assert "S.browser_fallback_url=" in script and "'/android/download#'" in script
     assert enrollment.issue(db_path, 3003) is None
     token = enrollment.issue(db_path, 2002)
     assert not enrollment.bind(db_path, token, "node-one")

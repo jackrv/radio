@@ -1,0 +1,140 @@
+:root {
+  color-scheme: dark;
+  --page: #0b111a;
+  --surface: #121c29;
+  --border: #304050;
+  --text: #f4f7fb;
+  --muted: #a9b7c7;
+  --lime: #b8ef86;
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 48px);
+  color: var(--text);
+  background: radial-gradient(ellipse at 20% 0%, #172733 0, transparent 60%), var(--page);
+}
+.connect {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  width: min(100%, 810px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 28px 64px #03070e88;
+}
+.station {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding: clamp(24px, 4vw, 44px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 30% 95%, #314d31 0, transparent 75%),
+    linear-gradient(155deg, #132420, #101c26 68%);
+}
+.station::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background:
+    repeating-linear-gradient(90deg, #a8df9010 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, #a8df9010 0 1px, transparent 1px 28px);
+  mask-image: linear-gradient(transparent, #000 48%);
+}
+.station-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  color: #172514;
+  background: var(--lime);
+}
+.station-mark i { width: 3px; height: 10px; border-radius: 4px; background: currentColor; }
+.station-mark i:nth-child(even) { height: 18px; }
+.station-mark i:nth-child(3) { height: 26px; }
+.station-name {
+  font-size: clamp(29px, 5vw, 51px);
+  font-weight: 650;
+  letter-spacing: -.065em;
+  line-height: 1;
+}
+.station-name strong { color: var(--lime); font-weight: 800; }
+.signal {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2px, 1vw, 6px);
+  height: 116px;
+  border-block: 1px solid #b8ef8626;
+  background: linear-gradient(transparent calc(50% - .5px), #b8ef8626 calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px));
+}
+.signal i {
+  width: min(100%, 5px);
+  height: 9%;
+  justify-self: center;
+  border-radius: 8px;
+  background: var(--lime);
+  opacity: .56;
+}
+.signal i:nth-child(3n) { height: 27%; }
+.signal i:nth-child(4n) { height: 43%; }
+.signal i:is(:nth-child(6), :nth-child(13), :nth-child(17)) { height: 63%; opacity: .83; }
+.signal i:is(:nth-child(8), :nth-child(14)) { height: 82%; opacity: 1; }
+.content { min-width: 0; padding: clamp(24px, 5vw, 48px); }
+h1 { margin: 0 0 20px; font-size: clamp(28px, 4.5vw, 39px); letter-spacing: -.05em; line-height: 1.12; }
+.actions { display: grid; gap: 12px; }
+.button {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-weight: 720;
+  text-align: center;
+  text-decoration: none;
+}
+.button-primary { color: #142010; background: var(--lime); }
+.button-primary:hover { background: #cdf9a8; }
+.button-secondary { color: var(--text); border-color: #466070; background: #192737; }
+.button-secondary:hover { background: #233549; }
+.install-help, details p, .notice { margin: 0; color: var(--muted); font-size: .92rem; }
+.install-help { margin: 0 0 4px; }
+.notice { padding: 13px 15px; border: 1px solid var(--border); border-radius: 12px; }
+.notice:empty { display: none; }
+details { margin-top: 23px; border-top: 1px solid var(--border); padding-top: 14px; }
+summary { padding: 4px 0; color: var(--lime); cursor: pointer; font-size: .94rem; font-weight: 640; }
+details p { margin: 8px 0 12px; }
+input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #466070;
+  border-radius: 8px;
+  padding: 9px 11px;
+  color: var(--text);
+  background: var(--page);
+  font: .87rem ui-monospace, monospace;
+}
+:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+@media (max-width: 620px) {
+  body { align-items: start; }
+  .connect { grid-template-columns: minmax(0, 1fr); border-radius: 20px; }
+  .station { grid-template-columns: auto 1fr; align-items: center; gap: 15px; padding: 22px; }
+  .station-mark { width: 44px; height: 44px; border-radius: 12px; }
+  .signal { grid-column: 1 / -1; height: 48px; }
+  .content { padding: 25px 22px; }
+}

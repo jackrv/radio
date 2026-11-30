@@ -46,6 +46,9 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     assert client.get("/.well-known/assetlinks.json").json()[0]["target"]["package_name"] == "ua.radio345"
     page = client.get("/android/connect")
     assert 'frame-ancestors' in page.headers["Content-Security-Policy"]
+    assert "style-src 'self'" in page.headers["Content-Security-Policy"]
+    assert 'href="/android/connect.css"' in page.text
+    assert client.get("/android/connect.css").headers["Content-Type"].startswith("text/css")
     assert "Завантажити APK" in page.text
     assert "S.browser_fallback_url=" in client.get("/android/connect.js").text
     assert enrollment.issue(db_path, 3003) is None
@@ -53,7 +56,10 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     assert not enrollment.bind(db_path, token, "node-one")
 
     download = "/android/apk?code=" + sha256(token.encode()).hexdigest()
-    assert client.get("/android/apk").status_code == 410
+    expired = client.get("/android/apk")
+    assert expired.status_code == 410
+    assert 'href="/android/connect.css"' in expired.text
+    assert "Надішліть /start у Telegram" in expired.text
     assert client.get(download).status_code == 503
     apk = place(tmp_path, ".local-android-apk")
     apk.write_bytes(b"synthetic APK")

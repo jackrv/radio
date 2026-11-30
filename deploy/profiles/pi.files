@@ -52,6 +52,9 @@
 /server/access_requests.py
 /server/admin_setup.py
 /server/api/__init__.py
+/server/api/android_connect.css
+/server/api/android_connect.html
+/server/api/android_connect.js
 /server/api/android_enrollment.py
 /server/api/app.py
 /server/api/bootstrap_admin.py

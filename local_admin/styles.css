@@ -452,6 +452,25 @@ nav button.active { box-shadow: none; }
 .text-check-item button { font-size: 12px; padding: 3px 7px; }
 .system-controls button { display: inline-flex; align-items: center; gap: 8px; }
 .system-controls .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.user-access { width: 54px; }
+.user-access-toggle { position: relative; display: inline-flex; align-items: center; width: 38px; height: 32px; }
+.user-access-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.user-access-track { width: 38px; height: 22px; border: 1px solid #587087; border-radius: 99px; background: #192737; }
+.user-access-track::before {
+  display: block; width: 14px; height: 14px; margin: 3px; border-radius: 50%;
+  background: #c9d6e2; content: "";
+}
+.user-access-toggle input:checked + .user-access-track { border-color: var(--lime); background: var(--lime); }
+.user-access-toggle input:checked + .user-access-track::before { transform: translateX(16px); background: #172414; }
+.user-access-toggle input:focus-visible + .user-access-track { outline: 2px solid var(--lime); outline-offset: 3px; }
+.tailscale-profile-line { display: flex; align-items: center; gap: 5px; }
+.tailscale-profile-line span { overflow-wrap: anywhere; }
+#users button.tailscale-unlink {
+  flex: 0 0 28px; width: 28px; height: 28px; min-height: 28px;
+  padding: 0; border: 0; background: transparent; color: var(--muted);
+  font-size: 19px; font-weight: 400; line-height: 1;
+}
+#users button.tailscale-unlink:hover { color: var(--text); background: var(--surface2); }
 @media (max-width: 700px) {
       .save-actions { margin-left: 0; }
 }
@@ -1843,6 +1862,8 @@ button.armed { background: #4b2427; color: var(--bad); border: 1px solid #6b3b3b
   #users tr { padding: 10px 0; border-bottom: 1px solid var(--border); }
   #users td { padding: 4px 0; border: 0; }
   #users :is(input:not([type="checkbox"]), select, button) { width: 100%; }
+  #users td.user-access { display: inline-block; width: 50px; vertical-align: middle; }
+  #users tr:has(.user-access) td.user-identity { display: inline-block; width: calc(100% - 50px); vertical-align: middle; }
 
   .service-row { min-height: 42px; }
   .icon-button { width: 40px; height: 40px; }

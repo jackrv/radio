@@ -144,15 +144,20 @@
     if (archived !== $("users-archived").checked) return;
     const table = $("users"), head = el("tr");
     table.replaceChildren();
-    const headers = archived ? ["Користувач", "Tailscale", ""] : ["Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Доступ", "Ефір", ""];
-    for (const h of headers) head.append(el("th", "", h));
+    const headers = archived ? ["Користувач", "Tailscale", ""] : ["", "Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Ефір", ""];
+    headers.forEach((text, index) => {
+      const access = !archived && index === 0;
+      const cell = el("th", access ? "user-access" : "", text);
+      if (access) cell.setAttribute("aria-label", "Доступ");
+      head.append(cell);
+    });
     table.append(head);
     if (archived && !result.items.length) {
       const row = el("tr"), cell = el("td", "muted", "Архів користувачів порожній");
       cell.colSpan = headers.length; row.append(cell); table.append(row);
     }
     for (const u of result.items) {
-      const row = el("tr"), who = el("td");
+      const row = el("tr"), who = el("td", "user-identity");
       who.append(el("div", "", u.telegram_name || (u.username ? "@" + u.username : "—")),
         el("div", "muted small", `${u.username && u.telegram_name ? "@" + u.username + " · " : ""}${u.user_id}`));
       if (u.android_connected) who.append(el("div", "muted small",
@@ -186,10 +191,17 @@
       };
       role.addEventListener("change", restrict); restrict();
       const enabled = el("input"); enabled.type = "checkbox"; enabled.checked = u.enabled;
-      const access = el("label", "inline"); access.append(enabled, document.createTextNode(" увімкнено"));
+      enabled.setAttribute("role", "switch");
+      enabled.setAttribute("aria-label", `Доступ до Radio 345 для ${u.name}`);
+      const access = el("label", "user-access-toggle");
+      access.title = "Доступ до Radio 345";
+      const track = el("span", "user-access-track"); track.setAttribute("aria-hidden", "true");
+      access.append(enabled, track);
       const android = el("input"); android.type = "checkbox"; android.checked = u.android_listen;
       android.dataset.androidListen = u.user_id;
-      const air = el("label", "inline"); air.append(android, document.createTextNode(" Android через Telegram"));
+      const air = el("label", "inline");
+      air.title = "Прямий ефір в Android після підключення через Telegram";
+      air.append(android, document.createTextNode(" Слухати наживо"));
       const save = el("button", "", "Зберегти");
       save.addEventListener("click", () => action(async () => {
         if (u.role === "admin" && (role.value !== "admin" || !enabled.checked)
@@ -199,8 +211,8 @@
           expected_version: u.version });
         await users(); note("Користувача збережено.");
       }));
-      const cells = [who, el("td"), identities, el("td"), el("td"), el("td"), el("td"), el("td")];
-      cells[1].append(name); cells[3].append(role); cells[4].append(mode); cells[5].append(access);
+      const cells = [el("td", "user-access"), who, el("td"), identities, el("td"), el("td"), el("td"), el("td")];
+      cells[0].append(access); cells[2].append(name); cells[4].append(role); cells[5].append(mode);
       cells[6].append(air); cells[7].append(save, archive);
       row.append(...cells); table.append(row);
     }
@@ -251,10 +263,15 @@
       const cell = linked.get(identity.user_id);
       if (!cell) continue;
       const entry = el("div", "small");
-      const login = el("div", "", identity.login); login.dataset.tailscaleLogin = "";
-      entry.append(login);
+      const profile = el("div", "tailscale-profile-line");
+      const login = el("span", "", identity.login); login.dataset.tailscaleLogin = "";
+      profile.append(login);
+      entry.append(profile);
       if (!archived) {
-        const unlink = el("button", "ghost", "Від’єднати");
+        const unlink = el("button", "tailscale-unlink", "×");
+        unlink.type = "button";
+        unlink.title = "Від’єднати профіль Tailscale";
+        unlink.setAttribute("aria-label", `Від’єднати профіль Tailscale ${identity.login}`);
         unlink.dataset.tailscaleUnlink = identity.tailscale_id;
         unlink.addEventListener("click", () => action(async () => {
           await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}`, "PUT",
@@ -262,7 +279,8 @@
           await loadTailscaleUsers(accounts, archived);
           note("Профіль Tailscale від’єднано.");
         }));
-        entry.append(tailscaleListen(identity), unlink);
+        profile.append(unlink);
+        entry.append(tailscaleListen(identity));
       }
       cell.append(entry);
     }

@@ -37,6 +37,20 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  await evaluate(`{const select=document.querySelector('#tailscale-users select');if(select.value!=='1001')throw Error('link draft was lost');select.closest('tr').lastElementChild.querySelector('button').click();}`);
  await until(()=>evaluate(`document.querySelector('[data-tailscale-for="1001"] [data-tailscale-login]')?.textContent==='listener@example.invalid'
    && document.querySelector('#tailscale-unlinked').hidden`));
+ for (const width of [1440, 390]) {
+   await send('Emulation.setDeviceMetricsOverride', {width,height:1000,deviceScaleFactor:1,mobile:width===390});
+   const controls=await evaluate(`{const user=document.querySelector('[data-tailscale-for="1001"]').closest('tr'),
+      access=user.cells[0], unlink=user.querySelector('[data-tailscale-unlink]'),
+      toggle=access.querySelector('[role="switch"]'), label=user.querySelector('[data-android-listen]').parentElement;
+      ({blank:!access.textContent.trim(), checked:toggle?.checked, position:access.getBoundingClientRect().left
+        <user.querySelector('.user-identity').getBoundingClientRect().left, unlinkWidth:unlink.offsetWidth,
+        unlinkLabel:unlink.getAttribute('aria-label'), air:label.textContent.trim()});}`);
+   if(!controls.blank || !controls.checked || !controls.position || controls.unlinkWidth > 30 ||
+      !controls.unlinkLabel?.startsWith('Від’єднати') || controls.air !== 'Слухати наживо') {
+      throw Error('unexpected user controls at ' + width + ': ' + JSON.stringify(controls));
+   }
+ }
+ await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  await evaluate(`document.querySelector('[data-tailscale-for="1001"] [data-tailscale-unlink]').click()`);
  await until(()=>evaluate(`document.querySelector('[data-tailscale-for="1001"]').textContent===''`));
  await evaluate(`document.querySelector('[data-tailscale-listen]').click()`);

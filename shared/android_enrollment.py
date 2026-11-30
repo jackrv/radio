@@ -1,36 +1,14 @@
 """Одноразове підключення Android до ефіру для схвалених користувачів Telegram."""
 
 import hashlib
-import os
-import re
 import secrets
 import time
 from contextlib import closing
-from urllib.parse import urlsplit
 
+from shared.radio_access import TAG, TOKEN, configuration
 from shared.sqlite_connection import get_db, read_only
 
-TAG = "tag:radio-listener"
 LIFETIME = 900
-TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
-HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
-FINGERPRINT = re.compile(r"(?:[A-F0-9]{2}:){31}[A-F0-9]{2}")
-
-
-def configuration():
-    public_url = os.getenv("RADIO345_ANDROID_URL", "").strip().rstrip("/")
-    try:
-        url = urlsplit(public_url)
-    except ValueError:
-        return None
-    fingerprint = os.getenv("RADIO345_ANDROID_CERT_SHA256", "").strip().upper()
-    client_id = os.getenv("RADIO345_ANDROID_OAUTH_ID", "").strip()
-    secret = os.getenv("RADIO345_ANDROID_OAUTH_SECRET", "").strip()
-    if (url.scheme == "https" and HOST.fullmatch(url.netloc) and not any((url.path, url.query, url.fragment))
-            and public_url == f"https://{url.netloc}" and FINGERPRINT.fullmatch(fingerprint)
-            and client_id and secret):
-        return public_url, fingerprint, client_id, secret
-    return None
 
 
 def _digest(token):

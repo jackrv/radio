@@ -16,13 +16,14 @@ import json
 import os
 import queue
 import shutil
-import sqlite3
 import struct
 import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+
+from shared.radio_access import RadioAccessClient, TAG, TOKEN, configuration, configured_listener_logins, socket_path
 
 CHUNK_S = 0.1
 MAX_PENDING_S = 120.0       # непрогране понад це відкидається з найстаріших
@@ -263,14 +264,11 @@ class TailnetPeers:
     LISTENER_TTL_S = 3.0
     MISS_REFRESH_S = 2.0
 
-    def __init__(self, status_fn=None, *, listener_logins=(), listener_overrides_fn=None, android_nodes_fn=None):
+    def __init__(self, status_fn=None, *, listener_logins=(), listener_snapshot_fn=None):
         self.status_fn = status_fn or _tailscale_status
         self.listener_logins = frozenset(listener_logins)
-        self.listener_overrides_fn = listener_overrides_fn
-        self.android_nodes_fn = android_nodes_fn
-        self._android_nodes = frozenset()
-        self._android_at = float("-inf")
-        self._listener_overrides = {}
+        self.listener_snapshot_fn = listener_snapshot_fn
+        self._listener_snapshot = ({}, frozenset())
         self._listener_at = float("-inf")
         self._at = float("-inf")
         self._peers = {}
@@ -302,31 +300,25 @@ class TailnetPeers:
         return bool(peer and peer["local"])
 
     def is_listener(self, address):
-        if not client_allowed(address) or not (
-                self.listener_logins or self.listener_overrides_fn is not None or self.android_nodes_fn is not None):
+        if not client_allowed(address) or not (self.listener_logins or self.listener_snapshot_fn is not None):
             return False
         peer = self._get(str(_ip(address)), self.LISTENER_TTL_S, refresh_missing=True)
-        if peer and peer.get("android"):
-            with self._lock:
-                if self.android_nodes_fn is not None and time.monotonic() - self._android_at >= self.LISTENER_TTL_S:
-                    try:
-                        self._android_nodes = self.android_nodes_fn()
-                    except (OSError, sqlite3.Error):
-                        self._android_nodes = frozenset()
-                    self._android_at = time.monotonic()
-                return peer["android"] in self._android_nodes
-        if not peer or not peer.get("login"):
+        if not peer or not (peer.get("android") or peer.get("login")):
             return False
         with self._lock:
-            if self.listener_overrides_fn is not None and time.monotonic() - self._listener_at >= self.LISTENER_TTL_S:
+            if self.listener_snapshot_fn is not None and time.monotonic() - self._listener_at >= self.LISTENER_TTL_S:
                 try:
-                    self._listener_overrides = self.listener_overrides_fn()
-                except (OSError, sqlite3.Error):
-                    self._listener_overrides = None
+                    self._listener_snapshot = self.listener_snapshot_fn()
+                except OSError:
+                    self._listener_snapshot = None
                 self._listener_at = time.monotonic()
-            if self._listener_overrides is None:
-                return False
-            return self._listener_overrides.get(peer["user_id"], peer["login"] in self.listener_logins)
+            snapshot = self._listener_snapshot
+        if snapshot is None:
+            return False
+        overrides, android_nodes = snapshot
+        if node := peer.get("android"):
+            return node in android_nodes
+        return overrides.get(peer["user_id"], peer["login"] in self.listener_logins)
 
     def android_node(self, address):
         if not client_allowed(address):
@@ -334,9 +326,9 @@ class TailnetPeers:
         peer = self._get(str(_ip(address)), self.LISTENER_TTL_S, refresh_missing=True)
         return peer.get("android") if peer else None
 
-    def refresh_android_access(self):
+    def refresh_listener_access(self):
         with self._lock:
-            self._android_at = float("-inf")
+            self._listener_at = float("-inf")
 
 
 def _tailscale_status():
@@ -347,8 +339,6 @@ def _tailscale_status():
 def _peer_table(status):
     """{tailscale_ip: {"owner": той самий обліковий запис, "local": пряме з'єднання
     через приватну адресу}}. Власні адреси вузла теж «свої»."""
-    from shared.android_enrollment import TAG
-
     me = (status.get("Self") or {}).get("UserID")
     users = status.get("User") or {}
     result = {}
@@ -709,8 +699,6 @@ def _handler_for(stream):
             self.do_GET()
 
         def do_POST(self):
-            from shared.android_enrollment import TOKEN
-
             # Тіло запиту не потрібне. Закриваємо з'єднання навіть для некоректного запиту.
             self.close_connection = True
             if self.path != "/android/activate" or stream.android_bind is None:
@@ -724,9 +712,9 @@ def _handler_for(stream):
             try:
                 if not stream.android_bind(token, node):
                     return self._send(410, b"")
-            except sqlite3.Error:
+            except OSError:
                 return self._send(503, b"")
-            stream.peers.refresh_android_access()
+            stream.peers.refresh_listener_access()
             return self._send(204, b"")
 
         def do_GET(self):
@@ -918,14 +906,13 @@ def start_radio_stream(config, log, force=False):
         log.error("Потік для iPhone: некоректна адреса %s", host)
         return None
     from shared.audio_devices import NULL_OUTPUT, configured
-    from shared.android_enrollment import active_nodes, bind, configuration
     from shared.ptt_key import GuardedKey, make_key
-    from shared.user_store import configured_listener_logins, read_tailscale_listener_overrides
     transmit = getattr(config, "RADIO_STREAM_TRANSMIT", False)
     output = configured("RADIO_OUTPUT_DEVICE", config)
     muted = output.casefold() == NULL_OUTPUT
     key = None
-    android_enabled = configuration() is not None
+    root = getattr(config, "BASE_DIR", None)
+    access = RadioAccessClient(socket_path(root)) if root is not None else None
     try:
         if transmit:
             # Без звуку ключ не натискаємо: рація передавала б порожню несну.
@@ -939,9 +926,8 @@ def start_radio_stream(config, log, force=False):
             ptt_lead_s=getattr(config, "RADIO_PTT_LEAD_MS", 0) / 1000,
             ptt_tail_s=getattr(config, "RADIO_PTT_TAIL_MS", 0) / 1000,
             peers=TailnetPeers(listener_logins=configured_listener_logins(),
-                               listener_overrides_fn=lambda: read_tailscale_listener_overrides(config.DB_PATH),
-                               android_nodes_fn=lambda: active_nodes(config.DB_PATH)),
-            android_bind=(lambda token, node: bind(config.DB_PATH, token, node)) if android_enabled else None,
+                               listener_snapshot_fn=access.snapshot if access else None),
+            android_bind=access.bind if access and configuration() is not None else None,
         ).start()
     except (OSError, ValueError, ImportError) as e:
         if key is not None:

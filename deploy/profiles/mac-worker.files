@@ -14,7 +14,6 @@
 /server/pi_update.py
 /shared/__init__.py
 /shared/analyzer.py
-/shared/android_enrollment.py
 /shared/asr_protocol.py
 /shared/audio_choice.py
 /shared/audio_devices.py
@@ -42,12 +41,12 @@
 /shared/ptt_key.py
 /shared/pull_backup.py
 /shared/r345_control.py
+/shared/radio_access.py
 /shared/radio_stream.py
 /shared/recognition.py
 /shared/sqlite_connection.py
 /shared/template_text.py
 /shared/text_lists.py
-/shared/user_store.py
 /shared/whisper_result.py
 /shared/word_learning.py
 /shared/word_rule_validation.py

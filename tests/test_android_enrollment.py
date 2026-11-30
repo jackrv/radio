@@ -1,15 +1,20 @@
 import io
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from email.message import Message
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
 
 from server.api import android_enrollment as api
 from server.api.app import create_app
 from server.management.users import list_users, write_user
+from server.radio_access import serve
 from shared import android_enrollment as enrollment
 from shared import radio_stream
+from shared.radio_access import RadioAccessClient, socket_path
 from shared.user_store import bootstrap_admin, create_user, init_users_db
 
 
@@ -19,7 +24,7 @@ def setup_users(path):
     create_user(path, 1001, 2002)
 
 
-def test_claim_then_bind_then_revoke(tmp_path, monkeypatch):
+def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     db_path = tmp_path / "events.db"
     setup_users(db_path)
     monkeypatch.setenv("RADIO345_ANDROID_URL", "https://radio.example")
@@ -55,9 +60,15 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch):
         "untagged": {"TailscaleIPs": ["100.64.0.6"], "ID": "node-two", "UserID": 2,
                      "InNetworkMap": True},
     }}
-    peers = radio_stream.TailnetPeers(lambda: status, android_nodes_fn=lambda: enrollment.active_nodes(db_path))
+    resources = ExitStack()
+    request.addfinalizer(resources.close)
+    path = socket_path(Path(resources.enter_context(TemporaryDirectory(prefix="r345-"))))
+    sockets = resources.enter_context(ExitStack())
+    sockets.enter_context(serve(path, db_path))
+    access = RadioAccessClient(path)
+    peers = radio_stream.TailnetPeers(lambda: status, listener_snapshot_fn=access.snapshot)
     stream = radio_stream.RadioStream(sample_rate=16000, host="127.0.0.1", port=0, peers=peers,
-                                    android_bind=lambda code, node: enrollment.bind(db_path, code, node))
+                                    android_bind=access.bind)
 
     def radio_request(method, path, addr):
         handler = object.__new__(radio_stream._handler_for(stream))
@@ -79,12 +90,20 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch):
     assert not enrollment.bind(db_path, token, "node-two")
     code, body = radio_request("GET", "/events", tagged)
     assert code == 200 and json.loads(body)["listener_only"] is True
-    for path in ("/transmit", "/selection", "/stream.mp3"):
-        assert radio_request("GET", path, tagged)[0] == 403
+    for route in ("/transmit", "/selection", "/stream.mp3"):
+        assert radio_request("GET", route, tagged)[0] == 403
+    sockets.close()
+    peers.refresh_listener_access()
+    assert radio_request("GET", "/events", tagged)[0] == 403
+    assert radio_request("GET", "/events", "127.0.0.1")[0] == 200
+    assert radio_request("POST", "/android/activate", tagged)[0] == 503
+    sockets.enter_context(serve(path, db_path))
+    peers.refresh_listener_access()
+    assert radio_request("GET", "/events", tagged)[0] == 200
     viewer = next(u for u in list_users(db_path, 1001)["items"] if u["user_id"] == "2002")
     assert viewer["android_connected"]
     write_user(db_path, 1001, 2002, "viewer", False, viewer["version"])
-    peers.refresh_android_access()
+    peers.refresh_listener_access()
     assert radio_request("GET", "/events", tagged)[0] == 403
     assert enrollment.issue(db_path, 2002) is None
 

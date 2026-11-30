@@ -192,7 +192,16 @@ def main():
     from shared.db_backup import start_backup_scheduler
     backup_stop = start_backup_scheduler(config.DB_PATH, place(config.BASE_DIR, ".local-backups"), log=log)
     try:
-        AsrService(SegmentSpool(spool_dir(config)), worker, recorder, log).run(stop, lambda: tick(bot, runtime))
+        from contextlib import ExitStack
+        from server.radio_access import serve
+        from shared.radio_access import socket_path
+
+        with ExitStack() as services:
+            try:
+                services.enter_context(serve(socket_path(config.BASE_DIR), config.DB_PATH))
+            except OSError as exc:
+                log.warning("Служба дозволів радіоефіру недоступна: %s", type(exc).__name__)
+            AsrService(SegmentSpool(spool_dir(config)), worker, recorder, log).run(stop, lambda: tick(bot, runtime))
     except BotConflict:
         conflict.stop("Бот працює на іншому пристрої; службу зупинено")
     finally:

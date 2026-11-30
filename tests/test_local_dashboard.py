@@ -96,7 +96,8 @@ def test_tailscale_listener_grant_changes_running_peer_permissions(local, monkey
               "User": {"1": {"LoginName": "owner@example.invalid"}, "9": {"LoginName": login}},
               "Peer": {"synthetic": {"UserID": 9, "TailscaleIPs": ["100.64.0.4"], "InNetworkMap": True}}}
     monkeypatch.setattr(radio_stream, "_tailscale_status", lambda: status)
-    peers = radio_stream.TailnetPeers(lambda: status, listener_overrides_fn=lambda: read_tailscale_listener_overrides(path))
+    peers = radio_stream.TailnetPeers(lambda: status,
+                                     listener_snapshot_fn=lambda: (read_tailscale_listener_overrides(path), ()))
     peers.LISTENER_TTL_S = 0
     route = "/api/users/tailscale/9/listen"
     origin = {"Origin": ORIGIN}

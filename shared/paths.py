@@ -9,6 +9,7 @@ NAMES = {
     ".local-experiments": "experiments",
     ".local-segment-spool": "segment-spool", ".local-selections": "selections", ".local-text-checks": "text-checks",
     ".local-telegram-wishlist": "telegram-wishlist", ".local-training": "training", ".local-node": "node",
+    ".local-radio-access": "access",
     ".local-move": "move", ".local-ios": "ios", ".local-home.json": "home.json", ".local-audio.json": "audio.json",
     ".local-commit": "commit", ".local-code.git": "code.git", ".import-move": "import-move",
     ".radio345-launcher": "run", ".radio345-local-admin": "panel-key", ".radio345.lock": "model.lock",

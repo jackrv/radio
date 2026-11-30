@@ -3,8 +3,9 @@ import re
 import subprocess
 
 from shared.android_enrollment import linked_users
+from shared.radio_access import configured_listener_logins
 from shared.sqlite_connection import get_db
-from shared.user_store import (_require_permission, _valid_id, configured_listener_logins,
+from shared.user_store import (_require_permission, _valid_id,
                                ensure_tailscale_listener_table, tailscale_listener_rows)
 from server.user_profiles import ensure_table as ensure_profiles, clean_name
 from shared.user_notify_store import ensure_table as ensure_notify, effective_mode, allowed_modes

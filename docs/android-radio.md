@@ -65,7 +65,9 @@ debug-ключ `~/.android/debug.keystore`: оновлення ставитьс�
 1. Створіть тег `tag:radio-listener` у політиці Tailscale. Дозвольте джерелу з цим тегом лише `tcp:8346` конкретного Pi. Перевірте, що загальні правила з джерелом `*` не відкривають цьому тегу інші вузли чи порти. Створіть OAuth-клієнт з правом `auth_keys` лише для `tag:radio-listener`. [OAuth-клієнти Tailscale](https://tailscale.com/docs/features/oauth-clients)
 2. Запишіть у приватний `.env` Pi `RADIO345_ANDROID_OAUTH_ID` і `RADIO345_ANDROID_OAUTH_SECRET`. У `RADIO345_ANDROID_URL` вкажіть чинну публічну HTTPS-адресу API, наприклад ту саму, що й `RADIO345_NGROK_URL`. Для ngrok залиште режим Traffic Inspector «metadata only». [Дані в Traffic Inspector](https://ngrok.com/docs/gateway/security-dev-productivity/what-data-ngrok-can-see)
 3. Під час збірки APK вкажіть цей самий домен без `https://` і шляху в `RADIO345_ANDROID_HOST` або `radio345.androidHost` локального Gradle-конфігу. У `RADIO345_ANDROID_CERT_SHA256` на Pi запишіть відбиток сертифіката цього APK у форматі `AA:BB:…`. Його показує `apksigner verify --print-certs app-release.apk` у рядку SHA-256 сертифіката (розділіть пари цифр двокрапками). API віддає зв’язок з APK за `/.well-known/assetlinks.json`. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
-4. Після оновлення запустіть Pi-вузол, бота, API й тунель з цією конфігурацією. Випробуйте на окремому дозволеному Telegram-акаунті через мобільний інтернет. Індикатор у панелі має з’явитися після входу, а після відкликання звук має припинитися.
+4. Після оновлення запустіть Pi-вузол, розпізнавання з ботом, API й тунель з цією конфігурацією. Випробуйте на окремому дозволеному Telegram-акаунті через мобільний інтернет. Індикатор у панелі має з’явитися після входу, а після відкликання звук має припинитися.
+
+Радіовузол отримує дозволи гостей від служби розпізнавання через приватний Unix-сокет. Якщо ця служба зупиниться, гостьовий доступ закриється після закінчення трисекундного кешу. Власник надалі може слухати прямий ефір.
 
 ## Відмінності від iPhone
 

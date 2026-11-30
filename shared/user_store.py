@@ -1,6 +1,5 @@
 """Пользователи Telegram Mini App и серверные права доступа."""
 
-import os
 from contextlib import closing
 
 from shared.sqlite_connection import get_db, read_only
@@ -40,11 +39,6 @@ def init_users_db(db_path):
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
-
-def configured_listener_logins():
-    return frozenset(login for part in os.getenv("RADIO_STREAM_LISTENER_LOGINS", "").split(",")
-                     if (login := part.strip()))
 
 
 def ensure_tailscale_listener_table(db):

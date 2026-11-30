@@ -99,6 +99,7 @@
 /server/phrase_feed.py
 /server/pi_update.py
 /server/queue_monitor.py
+/server/radio_access.py
 /server/radio_node.py
 /server/receiver_status.py
 /server/recognition_health.py
@@ -177,6 +178,7 @@
 /shared/ptt_key.py
 /shared/pull_backup.py
 /shared/r345_control.py
+/shared/radio_access.py
 /shared/radio_stream.py
 /shared/receiver_control.py
 /shared/recording_trace.py

@@ -1,0 +1,119 @@
+import io
+import json
+from concurrent.futures import ThreadPoolExecutor
+from email.message import Message
+
+from fastapi.testclient import TestClient
+
+from server.api import android_enrollment as api
+from server.api.app import create_app
+from server.management.users import list_users, write_user
+from shared import android_enrollment as enrollment
+from shared import radio_stream
+from shared.user_store import bootstrap_admin, create_user, init_users_db
+
+
+def setup_users(path):
+    init_users_db(path)
+    bootstrap_admin(path, 1001)
+    create_user(path, 1001, 2002)
+
+
+def test_claim_then_bind_then_revoke(tmp_path, monkeypatch):
+    db_path = tmp_path / "events.db"
+    setup_users(db_path)
+    monkeypatch.setenv("RADIO345_ANDROID_URL", "https://radio.example")
+    monkeypatch.setenv("RADIO345_ANDROID_CERT_SHA256", ":".join(["A0"] * 32))
+    monkeypatch.setenv("RADIO345_ANDROID_OAUTH_ID", "client")
+    monkeypatch.setenv("RADIO345_ANDROID_OAUTH_SECRET", "secret")
+    keys = []
+
+    def mint(client_id, secret):
+        assert (client_id, secret) == ("client", "secret")
+        keys.append(1)
+        return "tskey-auth-test"
+
+    monkeypatch.setattr(api, "mint_key", mint)
+    client = TestClient(create_app(db_path, "bot-token"))
+    assert client.get("/.well-known/assetlinks.json").json()[0]["target"]["package_name"] == "ua.radio345"
+    assert 'frame-ancestors' in client.get("/android/connect").headers["Content-Security-Policy"]
+    assert enrollment.issue(db_path, 3003) is None
+    token = enrollment.issue(db_path, 2002)
+    assert not enrollment.bind(db_path, token, "node-one")
+
+    auth = {"Authorization": f"Bearer {token}"}
+    assert client.post("/android/claim").status_code == 401
+    response = client.post("/android/claim", headers=auth)
+    assert response.json() == {"auth_key": "tskey-auth-test"}
+    assert response.headers["Cache-Control"] == "no-store"
+    assert client.post("/android/claim", headers=auth).status_code == 410
+    assert len(keys) == 1
+
+    status = {"Self": {"UserID": 1}, "Peer": {
+        "tagged": {"TailscaleIPs": ["100.64.0.5"], "ID": "node-one", "UserID": 1,
+                   "Tags": [enrollment.TAG], "InNetworkMap": True},
+        "untagged": {"TailscaleIPs": ["100.64.0.6"], "ID": "node-two", "UserID": 2,
+                     "InNetworkMap": True},
+    }}
+    peers = radio_stream.TailnetPeers(lambda: status, android_nodes_fn=lambda: enrollment.active_nodes(db_path))
+    stream = radio_stream.RadioStream(sample_rate=16000, host="127.0.0.1", port=0, peers=peers,
+                                    android_bind=lambda code, node: enrollment.bind(db_path, code, node))
+
+    def radio_request(method, path, addr):
+        handler = object.__new__(radio_stream._handler_for(stream))
+        handler.path, handler.client_address, handler.command = path, (addr, 1234), method
+        handler.headers = Message()
+        handler.headers["Authorization"] = auth["Authorization"]
+        handler.wfile = io.BytesIO()
+        handler.send_response = lambda code: setattr(handler, "status", code)
+        handler.send_header = lambda *args: None
+        handler.end_headers = lambda: None
+        getattr(handler, f"do_{method}")()
+        return handler.status, handler.wfile.getvalue()
+
+    tagged, untagged = "100.64.0.5", "100.64.0.6"
+    assert radio_request("GET", "/events", tagged)[0] == 403
+    assert radio_request("POST", "/android/activate", untagged)[0] == 403
+    assert radio_request("POST", "/android/activate", tagged)[0] == 204
+    assert radio_request("POST", "/android/activate", tagged)[0] == 204
+    assert not enrollment.bind(db_path, token, "node-two")
+    code, body = radio_request("GET", "/events", tagged)
+    assert code == 200 and json.loads(body)["listener_only"] is True
+    for path in ("/transmit", "/selection", "/stream.mp3"):
+        assert radio_request("GET", path, tagged)[0] == 403
+    viewer = next(u for u in list_users(db_path, 1001)["items"] if u["user_id"] == "2002")
+    assert viewer["android_connected"]
+    write_user(db_path, 1001, 2002, "viewer", False, viewer["version"])
+    peers.refresh_android_access()
+    assert radio_request("GET", "/events", tagged)[0] == 403
+    assert enrollment.issue(db_path, 2002) is None
+
+
+def test_single_claim_and_replacement(tmp_path):
+    db_path = tmp_path / "events.db"
+    setup_users(db_path)
+    old_token = enrollment.issue(db_path, 2002)
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: enrollment.claim(db_path, old_token), range(2)))
+    assert sorted(results) == [False, True]
+    assert enrollment.bind(db_path, old_token, "node-one")
+    new_token = enrollment.issue(db_path, 2002)
+    assert enrollment.claim(db_path, new_token)
+    assert enrollment.active_nodes(db_path) == {"node-one"}
+    assert not enrollment.bind(db_path, old_token, "node-two")
+    assert enrollment.bind(db_path, new_token, "node-two")
+    assert enrollment.active_nodes(db_path) == {"node-two"}
+
+
+def test_claim_can_retry_failed_key_and_rejects_expiration(tmp_path, monkeypatch):
+    db_path = tmp_path / "events.db"
+    setup_users(db_path)
+    monkeypatch.setattr(enrollment.time, "time", lambda: 1000)
+    token = enrollment.issue(db_path, 2002)
+    assert enrollment.claim(db_path, token)
+    enrollment.release_failed_claim(db_path, token)
+    assert enrollment.claim(db_path, token)
+    enrollment.release_failed_claim(db_path, token)
+    monkeypatch.setattr(enrollment.time, "time", lambda: 1000 + enrollment.LIFETIME)
+    assert not enrollment.claim(db_path, token)
+    assert not enrollment.bind(db_path, token, "node-one")

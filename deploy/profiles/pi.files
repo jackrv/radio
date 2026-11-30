@@ -52,6 +52,7 @@
 /server/access_requests.py
 /server/admin_setup.py
 /server/api/__init__.py
+/server/api/android_enrollment.py
 /server/api/app.py
 /server/api/bootstrap_admin.py
 /server/api/local_dashboard.py
@@ -121,6 +122,7 @@
 /shared/__init__.py
 /shared/alias_candidates.py
 /shared/analyzer.py
+/shared/android_enrollment.py
 /shared/archive_event_sync.py
 /shared/archive_inventory.py
 /shared/archive_learning.py

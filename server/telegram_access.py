@@ -2,8 +2,11 @@
 
 import html
 import json
+import sqlite3
 
 import requests
+
+from shared import android_enrollment
 
 from server.access_requests import (
     mark_undelivered, profile_of, register_request, request_token, resolve_request,
@@ -15,6 +18,24 @@ from shared.user_notify_store import apply_telegram_user_mode, save_user_mode
 
 
 class AccessMixin:
+    def _access_markup(self, user_id):
+        markup = self._miniapp_markup()
+        settings = android_enrollment.configuration()
+        if settings is None:
+            return markup
+        try:
+            token = android_enrollment.issue(self.db_path, user_id)
+        except sqlite3.Error:
+            self.log.warning("Не вдалося видати код підключення Android")
+            return markup
+        if not token:
+            return markup
+        buttons = json.loads(markup)
+        buttons["inline_keyboard"].append([{
+            "text": "📱 Підключити Android", "url": f"{settings[0]}/android/connect#{token}",
+        }])
+        return json.dumps(buttons)
+
     def _mode_hint(self, user_id, role):
         state = self._user_state(user_id)
         current = f"Ваш режим сповіщень: {MODE_NAMES[state[1]]}. " if state else ""
@@ -50,7 +71,7 @@ class AccessMixin:
             reply(
                 f"✅ У вас є доступ до Radio 345 (роль: {ROLE_LABELS.get(role, role)}).\n"
                 + self._mode_hint(user_chat, role) + extra,
-                reply_markup=self._miniapp_markup(),
+                reply_markup=self._access_markup(user_chat),
             )
         elif state == "new":
             if self._notify_access_request(sender):
@@ -145,7 +166,7 @@ class AccessMixin:
                 f"✅ Адміністратор надав вам доступ до Radio 345 (роль: {role}).\n"
                 "Голосові повідомлення ефіру надходитимуть у цей чат.\n"
                 + self._mode_hint(user_id, result["role"]),
-                reply_markup=self._miniapp_markup(), chat_id=user_id,
+                reply_markup=self._access_markup(user_id), chat_id=user_id,
             )
         elif status == "rejected":
             self.send_status("Адміністратор не надав доступ до Radio 345.", chat_id=user_id)

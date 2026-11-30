@@ -14,7 +14,11 @@ val localSettings = Properties().apply {
 }
 val radioHost = localSettings.getProperty("radio345.host", "radio345").trim()
 val radioPort = mobileSettings.getProperty("RADIO345_PORT").trim().toInt()
+val enrollmentHost = (System.getenv("RADIO345_ANDROID_HOST")
+    ?: localSettings.getProperty("radio345.androidHost", "")).trim()
 require(radioHost.length <= 253 && radioHost.matches(Regex("[A-Za-z0-9.-]+")) && radioPort in 1..65535)
+require(enrollmentHost.isEmpty() || enrollmentHost.length <= 253 &&
+    enrollmentHost.matches(Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+")))
 val tailnetNdk = "28.2.13676358"
 val tailnetAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 val tailnetSource = rootProject.file("../tailnet")
@@ -35,6 +39,8 @@ android {
         ndk { abiFilters += tailnetAbis }
         buildConfigField("String", "RADIO345_HOST", "\"$radioHost\"")
         buildConfigField("int", "RADIO345_PORT", radioPort.toString())
+        buildConfigField("String", "ANDROID_ENROLLMENT_HOST", "\"$enrollmentHost\"")
+        manifestPlaceholders["enrollmentHost"] = enrollmentHost.ifEmpty { "android-enrollment.invalid" }
     }
 
     buildTypes {

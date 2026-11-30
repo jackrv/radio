@@ -146,6 +146,20 @@ private val scheme = darkColorScheme(
 fun RadioRoot(model: RadioModel) {
     MaterialTheme(colorScheme = scheme) {
         var showSettings by remember { mutableStateOf(false) }
+        model.activationStatus?.let { message ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = model::dismissActivationStatus,
+                title = { Text("Підключення Android") },
+                text = { Text(message) },
+                confirmButton = {
+                    if (model.activatingAndroid) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                    } else {
+                        TextButton(onClick = model::dismissActivationStatus) { Text("Готово") }
+                    }
+                },
+            )
+        }
         val transmitting = model.transmitter.isTransmitting
         // Інтерфейс злегка світиться, коли в ефірі реально звучить мовлення (червоним — при передачі).
         val glow by animateFloatAsState(
@@ -572,6 +586,22 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                     Label(model.tailnet.status)
                     model.tailnet.signInUrl?.let { url ->
                         TextButton(onClick = { uriHandler.openUri(url) }) { Text("Увійти в Tailscale") }
+                    }
+                }
+            }
+            if (BuildConfig.ANDROID_ENROLLMENT_HOST.isNotEmpty()) {
+                var code by remember { mutableStateOf("") }
+                Section(header = "Підключення через Telegram") {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = it.take(65) },
+                        label = { Text("Код підключення") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(enabled = enrollmentToken.matches(code.trim()) && !model.activatingAndroid,
+                        onClick = { model.activateAndroid(code.trim()); code = ""; focus.clearFocus() }) {
+                        Text("Підключити Android")
                     }
                 }
             }

@@ -60,10 +60,15 @@ sealed interface PlayerState {
 class RadioModel(private val context: Context) {
     private val prefs = context.getSharedPreferences("radio345", Context.MODE_PRIVATE)
     private val http = Transmitter.client()
-    val settings = ConnectionSettings(prefs)
+    private var androidSlot = prefs.getInt("radio345.androidListenerSlot", 0)
+    val settings = ConnectionSettings(prefs).apply { isGuest = androidSlot != 0 && useEmbeddedTailscale }
     val transmitter = Transmitter(http)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val tailnet = EmbeddedTailscale(context, scope)
+    internal var activationStatus by mutableStateOf<String?>(null)
+        private set
+    internal var activatingAndroid by mutableStateOf(false)
+        private set
     private var routeGeneration = 0
 
     var isListening by mutableStateOf(false)
@@ -71,7 +76,7 @@ class RadioModel(private val context: Context) {
     var state by mutableStateOf<PlayerState>(PlayerState.Idle)
         private set
     private val cache = ClipCache(File(context.filesDir, "Radio345"))
-    private var feed = ClipFeed(cache.load(settings.textReceiver.raw))
+    private var feed = if (settings.isGuest) ClipFeed() else ClipFeed(cache.load(settings.textReceiver.raw))
     var clips by mutableStateOf(feed.clips)
         private set
     var airState by mutableStateOf(SourceState.UNKNOWN)
@@ -415,15 +420,57 @@ class RadioModel(private val context: Context) {
     }
 
     fun setEmbeddedTailscale(enabled: Boolean) {
-        if (enabled == settings.useEmbeddedTailscale) return
+        if (activatingAndroid || enabled == settings.useEmbeddedTailscale) return
         settings.setEmbeddedTailscale(enabled)
+        if (androidSlot != 0) settings.isGuest = enabled
         configureTailnet()
         tailnetRouteChanged()
     }
 
     private fun configureTailnet() {
         val receiver = if (settings.useEmbeddedTailscale) settings.receiverUrl(Receiver.PI) else null
-        tailnet.configure(receiver, ::tailnetRouteChanged)
+        tailnet.configure(receiver, androidSlot, changed = ::tailnetRouteChanged)
+    }
+
+    internal fun activateAndroid(token: String) {
+        if (activatingAndroid || BuildConfig.ANDROID_ENROLLMENT_HOST.isEmpty() || !enrollmentToken.matches(token)) return
+        val receiver = settings.receiverUrl(Receiver.PI) ?: return
+        activatingAndroid = true
+        activationStatus = "Підключаємо телефон до Radio 345…"
+        scope.launch {
+            val activation = try {
+                withContext(Dispatchers.IO) { AndroidActivation.claim(token) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                activatingAndroid = false
+                activationStatus = if (error is ExpiredActivation)
+                    "Посилання вже використано або воно прострочене. Надішліть /start у Telegram."
+                else "Сервер підключення недоступний. Спробуйте ще раз або надішліть /start у Telegram."
+                return@launch
+            }
+            val slot = if (androidSlot == 1) 2 else 1
+            tailnet.configure(receiver, slot, activation, activated = { bound ->
+                if (bound) {
+                    androidSlot = slot
+                    prefs.edit().putInt("radio345.androidListenerSlot", slot).apply()
+                    settings.setEmbeddedTailscale(true)
+                    settings.isGuest = true
+                    activationStatus = "Телефон підключено. Доступний прямий ефір."
+                } else {
+                    activationStatus = "Не вдалося підключити телефон. Надішліть /start у Telegram для нового посилання."
+                }
+                activatingAndroid = false
+                configureTailnet()
+                tailnetRouteChanged()
+                if (bound && isForeground && !isListening) start()
+            }, changed = ::tailnetRouteChanged)
+            tailnetRouteChanged()
+        }
+    }
+
+    internal fun dismissActivationStatus() {
+        if (!activatingAndroid) activationStatus = null
     }
 
     private fun tailnetRouteChanged() {

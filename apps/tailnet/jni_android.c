@@ -13,13 +13,21 @@ static jstring java_string(JNIEnv *env, char *value) {
 }
 
 JNIEXPORT jstring JNICALL Java_ua_radio345_EmbeddedTailscale_nativeStart(
-    JNIEnv *env, jobject instance, jstring directory, jstring receiver) {
+    JNIEnv *env, jobject instance, jstring directory, jstring receiver, jstring auth_key) {
     const char *directory_path = (*env)->GetStringUTFChars(env, directory, NULL);
     if (!directory_path) return NULL;
     const char *receiver_url = (*env)->GetStringUTFChars(env, receiver, NULL);
     char *address = NULL;
     if (receiver_url) {
-        address = radio345_tailnet_start((char *)directory_path, (char *)receiver_url);
+        if (!auth_key) {
+            address = radio345_tailnet_start((char *)directory_path, (char *)receiver_url);
+        } else {
+            const char *key = (*env)->GetStringUTFChars(env, auth_key, NULL);
+            if (key) {
+                address = radio345_tailnet_start_with_auth((char *)directory_path, (char *)receiver_url, (char *)key);
+                (*env)->ReleaseStringUTFChars(env, auth_key, key);
+            }
+        }
         (*env)->ReleaseStringUTFChars(env, receiver, receiver_url);
     }
     (*env)->ReleaseStringUTFChars(env, directory, directory_path);

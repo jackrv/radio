@@ -2,6 +2,7 @@
 import re
 import subprocess
 
+from shared.android_enrollment import linked_users
 from shared.sqlite_connection import get_db
 from shared.user_store import (_require_permission, _valid_id, configured_listener_logins,
                                ensure_tailscale_listener_table, tailscale_listener_rows)
@@ -20,7 +21,9 @@ def list_users(db_path, actor_id):
             COALESCE(p.telegram_name,''), COALESCE(p.username,''), s.notify_mode FROM telegram_users u
             LEFT JOIN telegram_user_profiles p ON p.user_id=u.user_id
             LEFT JOIN telegram_user_settings s ON s.user_id=u.user_id ORDER BY u.user_id""").fetchall()
+        android = linked_users(db)
     return {"items": [{"user_id": str(uid), "role": role, "enabled": bool(enabled),
+                       "android_connected": uid in android,
                        "display_name": custom, "telegram_name": name, "username": username,
                        "name": custom or name or ("@" + username if username else f"Telegram {uid}"),
                        "notify_mode": effective_mode(role, mode),

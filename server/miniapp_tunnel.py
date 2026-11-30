@@ -88,7 +88,8 @@ def run(desired, executable, stop, say, *, reachable=api_reachable, urls=public_
             return 0
     if page() != desired:
         say("⚠️ Адреса в apps/miniapp/index.html інша: опублікована Mini App не побачить цей API. Файл не змінено.")
-    process = subprocess.Popen([executable, "http", str(API_PORT), "--url", desired, "--log=stdout", "--log-level=warn"],
+    process = subprocess.Popen([executable, "http", str(API_PORT), "--url", desired, "--inspect=false",
+                                "--log=stdout", "--log-level=warn"],
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                errors="replace")
 

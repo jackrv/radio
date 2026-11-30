@@ -350,3 +350,20 @@ def test_button_without_token_is_stale(db_path):
     assert all(row[0] != 2002 for row in users(db_path))
     answer = [c for c in service._request.call_args_list if c.args[1] == "answerCallbackQuery"][-1]
     assert "розглянуто" in answer.kwargs["data"]["text"]
+
+
+def test_start_adds_android_link_for_enabled_user(db_path, monkeypatch):
+    from urllib.parse import urlsplit
+
+    from shared import android_enrollment
+
+    monkeypatch.setenv("RADIO345_ANDROID_URL", "https://radio.example")
+    monkeypatch.setenv("RADIO345_ANDROID_CERT_SHA256", ":".join(["00"] * 32))
+    monkeypatch.setenv("RADIO345_ANDROID_OAUTH_ID", "client")
+    monkeypatch.setenv("RADIO345_ANDROID_OAUTH_SECRET", "secret")
+    service = make_service(db_path)
+    service.handle_update(start_from({"id": ADMIN}))
+    markup = next(markup for _, chat, markup in sent(service) if chat == ADMIN and markup)
+    url = urlsplit(json.loads(markup)["inline_keyboard"][-1][0]["url"])
+    assert (url.netloc, url.path, url.query) == ("radio.example", "/android/connect", "")
+    assert android_enrollment.claim(db_path, url.fragment)

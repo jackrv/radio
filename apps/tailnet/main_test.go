@@ -109,7 +109,7 @@ func TestReceiverProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxy := httptest.NewServer(receiverProxy(target, http.DefaultTransport, "/test-secret"))
+	proxy := httptest.NewServer(receiverProxy(target, http.DefaultTransport, "/test-secret", false))
 	defer proxy.Close()
 	client := &http.Client{Timeout: 3 * time.Second}
 	for path, expected := range map[string]int{
@@ -150,5 +150,39 @@ func TestReceiverProxy(t *testing.T) {
 	kind, pcm, err := connection.Read(ctx)
 	if err != nil || kind != websocket.MessageBinary || string(pcm) != "\x01\x02" {
 		t.Fatalf("PTT frame = %v %v, error = %v", kind, pcm, err)
+	}
+}
+
+func TestReceiverProxyAllowsOnlyActivationPost(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/android/activate" ||
+			r.Header.Get("Authorization") != "Bearer synthetic" {
+			t.Error("unexpected activation request")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	target, err := url.Parse(upstream.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		active bool
+		path   string
+		want   int
+	}{
+		{false, "/secret/android/activate", http.StatusNotFound},
+		{true, "/other/android/activate", http.StatusNotFound},
+		{true, "/secret/transmit", http.StatusNotFound},
+		{true, "/secret/android/activate?other=1", http.StatusNotFound},
+		{true, "/secret/android/activate", http.StatusNoContent},
+	} {
+		req := httptest.NewRequest(http.MethodPost, test.path, nil)
+		req.Header.Set("Authorization", "Bearer synthetic")
+		res := httptest.NewRecorder()
+		receiverProxy(target, http.DefaultTransport, "/secret", test.active).ServeHTTP(res, req)
+		if res.Code != test.want {
+			t.Errorf("%v %s: got %d, want %d", test.active, test.path, res.Code, test.want)
+		}
 	}
 }

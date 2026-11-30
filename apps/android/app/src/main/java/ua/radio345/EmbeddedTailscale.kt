@@ -23,7 +23,7 @@ import java.io.File
 
 @Keep // JNI export names match this class and its native methods.
 internal class EmbeddedTailscale(context: Context, private val scope: CoroutineScope) {
-    private val directory = File(context.noBackupFilesDir, "tailscale")
+    private val baseDirectory = context.noBackupFilesDir
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val worker = Dispatchers.IO.limitedParallelism(1)
     private val library by lazy { System.loadLibrary("radio345_tailnet") }
@@ -43,7 +43,8 @@ internal class EmbeddedTailscale(context: Context, private val scope: CoroutineS
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = networkChanged()
     }
 
-    fun configure(receiver: String?, changed: () -> Unit) {
+    fun configure(receiver: String?, slot: Int, activation: AndroidActivation? = null,
+                  activated: (Boolean) -> Unit = {}, changed: () -> Unit) {
         enabled = receiver != null
         if (!enabled && observingNetwork) {
             connectivity.unregisterNetworkCallback(callback)
@@ -62,12 +63,14 @@ internal class EmbeddedTailscale(context: Context, private val scope: CoroutineS
                 }
             }
             if (!isActive || receiver == null) return@launch
+            val directory = File(baseDirectory, if (slot == 0) "tailscale" else "tailscale-listener-$slot")
             val endpoint = try {
                 withContext(worker) {
                     library
                     nativeNetwork(networkSnapshot())
+                    if (activation != null) check(directory.deleteRecursively())
                     check(directory.isDirectory || directory.mkdirs())
-                    nativeStart(directory.absolutePath, receiver)
+                    nativeStart(directory.absolutePath, receiver, activation?.authKey)
                 }
             } catch (_: LinkageError) {
                 null
@@ -78,11 +81,27 @@ internal class EmbeddedTailscale(context: Context, private val scope: CoroutineS
             }
             if (endpoint == null) {
                 status = "Не вдалося запустити Tailscale"
+                if (activation != null) activated(false)
                 return@launch
             }
             if (!observingNetwork) {
                 connectivity.registerDefaultNetworkCallback(callback)
                 observingNetwork = true
+            }
+            if (activation != null) {
+                val bound = try {
+                    withContext(worker) {
+                        activation.bindWhenReady(endpoint) {
+                            nativeStatus()?.let { JSONObject(it).optString("state") } == "Running"
+                        }
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+                activated(bound)
+                return@launch
             }
             while (isActive) {
                 val raw = withContext(worker) { nativeStatus() }
@@ -130,7 +149,7 @@ internal class EmbeddedTailscale(context: Context, private val scope: CoroutineS
             })).toString()
     }
 
-    private external fun nativeStart(directory: String, receiver: String): String?
+    private external fun nativeStart(directory: String, receiver: String, authKey: String?): String?
     private external fun nativeStatus(): String?
     private external fun nativeStop()
     private external fun nativeNetwork(snapshot: String)

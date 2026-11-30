@@ -79,6 +79,9 @@ def create_app(db_path, bot_token):
         openapi_url=None,
     )
 
+    from server.api.android_enrollment import register as register_android_enrollment
+    register_android_enrollment(app, db_path)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["https://jackrv.github.io"],

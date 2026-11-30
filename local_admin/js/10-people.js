@@ -148,6 +148,7 @@
       const row = el("tr"), who = el("td");
       who.append(el("div", "", u.telegram_name || (u.username ? "@" + u.username : "—")),
         el("div", "muted small", `${u.username && u.telegram_name ? "@" + u.username + " · " : ""}${u.user_id}`));
+      if (u.android_connected) who.append(el("div", "muted small", u.enabled ? "Android · прямий ефір" : "Android · доступ відкликано"));
       const name = el("input"); name.maxLength = 80; name.value = u.display_name || ""; name.placeholder = "ім’я з Telegram";
       const role = el("select");
       for (const [k, v] of Object.entries(ROLES)) { const o = el("option", "", v); o.value = k; role.append(o); }

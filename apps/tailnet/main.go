@@ -43,17 +43,25 @@ var bridge struct {
 
 //export radio345_tailnet_start
 func radio345_tailnet_start(directory, receiver *C.char) *C.char {
+	return startTailnet(C.GoString(directory), C.GoString(receiver), "")
+}
+
+//export radio345_tailnet_start_with_auth
+func radio345_tailnet_start_with_auth(directory, receiver, authKey *C.char) *C.char {
+	return startTailnet(C.GoString(directory), C.GoString(receiver), C.GoString(authKey))
+}
+
+func startTailnet(stateDir, receiver, authKey string) *C.char {
 	bridge.Lock()
 	defer bridge.Unlock()
 	if bridge.active != nil {
 		return C.CString(bridge.active.gateway)
 	}
-	target, err := url.Parse(C.GoString(receiver))
+	target, err := url.Parse(receiver)
 	if err != nil || target.Hostname() == "" || target.Port() == "" || target.User != nil ||
 		(target.Scheme != "http" && target.Scheme != "https") {
 		return nil
 	}
-	stateDir := C.GoString(directory)
 	if err := configureLogDirectory(stateDir); err != nil {
 		return nil
 	}
@@ -65,11 +73,13 @@ func radio345_tailnet_start(directory, receiver *C.char) *C.char {
 		Dir:        stateDir,
 		Hostname:   "radio345-" + runtime.GOOS,
 		ControlURL: "https://controlplane.tailscale.com",
+		AuthKey:    authKey,
 		Logf:       func(string, ...any) {},
 		UserLogf:   func(string, ...any) {},
 	}
 	client, err := node.LocalClient()
 	if err != nil {
+		node.Close()
 		listener.Close()
 		return nil
 	}
@@ -98,7 +108,7 @@ func radio345_tailnet_start(directory, receiver *C.char) *C.char {
 	transport.ResponseHeaderTimeout = 12 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	server := &http.Server{
-		Handler:           receiverProxy(target, transport, prefix),
+		Handler:           receiverProxy(target, transport, prefix, authKey != ""),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       30 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
@@ -154,7 +164,7 @@ func receiverIP(status *ipnstate.Status, host string) netip.Addr {
 	return netip.Addr{}
 }
 
-func receiverProxy(target *url.URL, transport http.RoundTripper, prefix string) http.Handler {
+func receiverProxy(target *url.URL, transport http.RoundTripper, prefix string, activating bool) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Transport:     transport,
 		FlushInterval: -1,
@@ -173,7 +183,9 @@ func receiverProxy(target *url.URL, transport http.RoundTripper, prefix string) 
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		component, path, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-		if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead) || r.URL.RawPath != "" ||
+		allowed := r.Method == http.MethodGet || r.Method == http.MethodHead ||
+			(activating && r.Method == http.MethodPost && path == "android/activate" && r.URL.RawQuery == "")
+		if !ok || !allowed || r.URL.RawPath != "" ||
 			subtle.ConstantTimeCompare([]byte("/"+component), []byte(prefix)) != 1 {
 			http.NotFound(w, r)
 			return

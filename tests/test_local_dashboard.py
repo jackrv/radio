@@ -68,7 +68,7 @@ def test_tailscale_accounts_link_to_existing_user_without_changing_access(local,
     assert client.get(route).json() == {"available": True, "items": [{
         "tailscale_id": "9007199254740999", "login": "listener@example.invalid", "name": "Синтетичний слухач",
         "visible": True, "user_id": None, "version": None,
-        "owner": False, "listen": False, "listen_version": None,
+        "owner": False, "listen": False, "listen_version": None, "archived": False,
     }]}
     assert client.put(link, json=payload).status_code == 403
     assert client.put(link, headers=origin, json={**payload, "user_id": "999999"}).status_code == 422
@@ -167,6 +167,51 @@ def test_archive_revokes_linked_access_and_preserves_user(local, monkeypatch):
     }).status_code == 200
     restored = next(r for r in client.get("/api/users").json()["items"] if r["user_id"] == str(user))
     assert not restored["enabled"]
+
+
+def test_unlinked_tailscale_archive_revokes_legacy_grant(local, monkeypatch):
+    from server.management import users
+    from shared.user_store import read_tailscale_listener_overrides
+
+    client, db, _ = local
+    login = "listener@example.invalid"
+    profiles = {"9": (login, "Слухач", False), "1": ("owner@example.invalid", "Власник", True)}
+    monkeypatch.setattr(users, "_tailnet_profiles", lambda: profiles or None)
+    monkeypatch.setenv("RADIO_STREAM_LISTENER_LOGINS", login)
+    origin = {"Origin": ORIGIN}
+    base = "/api/users/tailscale"
+    route = base + "/9/archive"
+    payload = {"archived": True, "expected_version": None}
+    assert client.put(route, json=payload).status_code == 403
+    assert client.put(base + "/1/archive", headers=origin, json=payload).status_code == 422
+    linked = client.put(base + "/9", headers=origin, json={"user_id": "2002", "expected_version": None})
+    assert linked.status_code == 200
+    assert client.put(route, headers=origin, json=payload).status_code == 409
+    items = client.get(base).json()["items"]
+    profile = next(p for p in items if p["tailscale_id"] == "9")
+    assert profile["listen"] and not profile["archived"]
+    assert client.put(base + "/9", headers=origin, json={
+        "user_id": None, "expected_version": profile["version"],
+    }).status_code == 200
+    assert client.put(route, headers=origin, json=payload).status_code == 200
+    assert read_tailscale_listener_overrides(db)["9"] is False
+    profile = next(p for p in client.get(base).json()["items"] if p["tailscale_id"] == "9")
+    assert profile["archived"] and not profile["listen"]
+    assert client.put(base + "/9/listen", headers=origin, json={
+        "enabled": True, "expected_version": profile["listen_version"],
+    }).status_code == 409
+    assert client.put(base + "/9", headers=origin, json={
+        "user_id": "2002", "expected_version": None,
+    }).status_code == 409
+    profiles.clear()
+    assert client.put(route, headers=origin, json={
+        "archived": False, "expected_version": profile["listen_version"],
+    }).status_code == 200
+    restored, = client.get(base).json()["items"]
+    assert not restored["archived"] and not restored["listen"]
+    assert client.put(route, headers=origin, json={
+        "archived": True, "expected_version": restored["listen_version"],
+    }).status_code == 200
 
 
 def test_local_auth_host_origin_and_remote_are_enforced(setup,tmp_path):

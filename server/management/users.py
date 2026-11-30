@@ -147,6 +147,8 @@ def list_tailscale_users(db_path, actor_id):
         else:
             links = {}
         listeners = tailscale_listener_rows(db)
+        _ensure_tailscale_archive(db)
+        archived = {row[0] for row in db.execute("SELECT tailscale_id FROM archived_tailscale_profiles")}
     profiles = _tailnet_profiles()
     visible = profiles or {}
     identities = {**{uid: row[:2] for uid, row in links.items()},
@@ -162,9 +164,54 @@ def list_tailscale_users(db_path, actor_id):
         items.append({"tailscale_id": uid, "login": login, "name": name, "visible": uid in visible,
                       "user_id": str(target) if target is not None else None,
                       "version": version((uid, *linked)) if linked else None,
+                      "archived": uid in archived,
                       "owner": owner, "listen": owner or (listener[2] if listener else login in legacy),
                       "listen_version": version((uid, *listener)) if listener else None})
     return {"available": profiles is not None, "items": items}
+
+
+def _ensure_tailscale_archive(db):
+    db.execute("CREATE TABLE IF NOT EXISTS archived_tailscale_profiles (tailscale_id TEXT PRIMARY KEY)")
+
+
+def _tailscale_archived(db, tailscale_id):
+    _ensure_tailscale_archive(db)
+    return db.execute("SELECT 1 FROM archived_tailscale_profiles WHERE tailscale_id=?", (tailscale_id,)).fetchone() is not None
+
+
+def _set_listener(db, tailscale_id, login, name, enabled):
+    db.execute("""INSERT INTO tailscale_listener_access VALUES (?, ?, ?, ?)
+        ON CONFLICT(tailscale_id) DO UPDATE SET login=excluded.login, name=excluded.name, enabled=excluded.enabled
+    """, (tailscale_id, login, name, int(enabled)))
+
+
+def archive_tailscale_profile(db_path, actor_id, tailscale_id, archived, expected_version):
+    if not _TAILSCALE_ID.fullmatch(tailscale_id):
+        raise ValueError("Некоректний ID Tailscale")
+    with get_db(db_path) as db:
+        _require_permission(db, actor_id, "users.manage")
+    profile = (_tailnet_profiles() or {}).get(tailscale_id) if archived else None
+    if profile and profile[2]:
+        raise ValueError("Не можна прибрати профіль власника")
+    with get_db(db_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        _require_permission(db, actor_id, "users.manage")
+        if _has_links(db) and db.execute("SELECT 1 FROM tailscale_user_links WHERE tailscale_id=?",
+                                          (tailscale_id,)).fetchone():
+            raise ManagementConflict("Спочатку від’єднайте профіль від користувача.")
+        current = tailscale_listener_rows(db).get(tailscale_id)
+        if ((version((tailscale_id, *current)) if current else None) != expected_version
+                or archived == _tailscale_archived(db, tailscale_id)):
+            raise ManagementConflict("Профіль змінився. Онови список.")
+        if archived:
+            if not (profile or current):
+                raise ManagementConflict("Профіль зараз не видно в Tailscale. Онови список.")
+            ensure_tailscale_listener_table(db)
+            _set_listener(db, tailscale_id, *(profile or current)[:2], False)
+            db.execute("INSERT INTO archived_tailscale_profiles VALUES (?)", (tailscale_id,))
+        else:
+            db.execute("DELETE FROM archived_tailscale_profiles WHERE tailscale_id=?", (tailscale_id,))
+    return {"saved": True}
 
 
 def write_tailscale_link(db_path, actor_id, tailscale_id, user_id, expected_version):
@@ -194,6 +241,8 @@ def write_tailscale_link(db_path, actor_id, tailscale_id, user_id, expected_vers
         if user_id is None:
             db.execute("DELETE FROM tailscale_user_links WHERE tailscale_id=?", (tailscale_id,))
         else:
+            if _tailscale_archived(db, tailscale_id):
+                raise ManagementConflict("Спочатку відновіть профіль з архіву.")
             if not db.execute("SELECT 1 FROM telegram_users WHERE user_id=?", (user_id,)).fetchone():
                 raise ValueError("Користувача Radio 345 не знайдено")
             ensure_archived_users(db)
@@ -220,6 +269,8 @@ def write_tailscale_listener(db_path, actor_id, tailscale_id, enabled, expected_
     with get_db(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
         _require_permission(db, actor_id, "users.manage")
+        if enabled and _tailscale_archived(db, tailscale_id):
+            raise ManagementConflict("Спочатку відновіть профіль з архіву.")
         if enabled and _has_links(db):
             ensure_archived_users(db)
             if db.execute("""SELECT 1 FROM tailscale_user_links l JOIN archived_users a ON a.user_id=l.user_id
@@ -232,7 +283,5 @@ def write_tailscale_listener(db_path, actor_id, tailscale_id, enabled, expected_
         if not (profile or current):
             raise ManagementConflict("Користувача зараз не видно в Tailscale. Онови список.")
         login, name = (profile or current)[:2]
-        db.execute("""INSERT INTO tailscale_listener_access VALUES (?, ?, ?, ?)
-            ON CONFLICT(tailscale_id) DO UPDATE SET login=excluded.login, name=excluded.name, enabled=excluded.enabled
-        """, (tailscale_id, login, name, int(enabled)))
+        _set_listener(db, tailscale_id, login, name, enabled)
     return {"listen": enabled, "listen_version": version((tailscale_id, login, name, enabled))}

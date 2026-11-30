@@ -148,7 +148,7 @@
     for (const h of headers) head.append(el("th", "", h));
     table.append(head);
     if (archived && !result.items.length) {
-      const row = el("tr"), cell = el("td", "muted", "Архів порожній");
+      const row = el("tr"), cell = el("td", "muted", "Архів користувачів порожній");
       cell.colSpan = headers.length; row.append(cell); table.append(row);
     }
     for (const u of result.items) {
@@ -226,6 +226,7 @@
     const table = $("tailscale-users"), status = $("tailscale-users-status");
     const panel = $("tailscale-unlinked");
     panel.hidden = true;
+    $("tailscale-list-title").textContent = archived ? "Архів профілів Tailscale" : "Неприв’язані профілі Tailscale";
     let result;
     try { result = await request("/api/users/tailscale"); }
     catch (error) {
@@ -233,8 +234,8 @@
       return;
     }
     if (archived !== $("users-archived").checked) return;
-    const unlinked = result.items.filter(identity => !identity.user_id);
-    panel.hidden = archived || !unlinked.length;
+    const unlinked = result.items.filter(identity => !identity.user_id && Boolean(identity.archived) === archived);
+    panel.hidden = !unlinked.length;
     status.textContent = result.available ? "" : "Tailscale недоступний. Показано збережені профілі.";
     table.replaceChildren();
     const linked = new Map(Array.from($("users").querySelectorAll("[data-tailscale-for]"),
@@ -259,10 +260,11 @@
       }
       cell.append(entry);
     }
-    if (archived || !unlinked.length) return;
+    if (!unlinked.length) return;
     const options = new Map(accounts.map(u => [u.user_id, `${u.name} · ${u.user_id}`]));
     const head = el("tr");
-    for (const label of ["Tailscale", "Ефір", "Користувач Radio 345", ""]) head.append(el("th", "", label));
+    const headers = archived ? ["Tailscale", ""] : ["Tailscale", "Ефір", "Користувач Radio 345", ""];
+    for (const label of headers) head.append(el("th", "", label));
     table.append(head);
     for (const identity of unlinked) {
       const row = el("tr"), who = el("td"), target = el("td"), controls = el("td");
@@ -270,6 +272,24 @@
       who.append(el("div", "", identity.name || identity.login));
       if (identity.name && identity.name !== identity.login) who.append(el("div", "muted small", identity.login));
       if (!identity.visible) who.append(el("div", "muted small", "Поза поточним списком Tailscale"));
+      if (archived || !identity.owner) {
+        const archive = el("button", "ghost", archived ? "Відновити" : "Прибрати з панелі");
+        archive.dataset.tailscaleArchive = identity.tailscale_id;
+        archive.addEventListener("click", () => {
+          if (!archived && !twice(archive, "Прибрати й відкликати ефір? Ще раз")) return;
+          action(async () => {
+            await request(`/api/users/tailscale/${encodeURIComponent(identity.tailscale_id)}/archive`, "PUT",
+              { archived: !archived, expected_version: identity.listen_version });
+            await loadTailscaleUsers(accounts, archived);
+            note(archived ? "Профіль відновлено. Ефір можна дозволити окремо." : "Профіль прибрано з панелі. Доступ відкликано.");
+          });
+        });
+        controls.append(archive);
+      }
+      if (archived) {
+        row.append(who, controls); table.append(row);
+        continue;
+      }
       listen.append(tailscaleListen(identity));
       const select = el("select"); select.setAttribute("aria-label", `Користувач Radio 345 для ${identity.login}`);
       const empty = el("option", "", "Без зв’язку"); empty.value = ""; select.append(empty);
@@ -284,7 +304,7 @@
         await loadTailscaleUsers(accounts, archived);
         note("Зв’язок Tailscale збережено.");
       }));
-      target.append(select); controls.append(save); row.append(who, listen, target, controls); table.append(row);
+      target.append(select); controls.prepend(save); row.append(who, listen, target, controls); table.append(row);
     }
   }
   $("users-refresh").addEventListener("click", () => action(users));

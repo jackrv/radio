@@ -39,13 +39,26 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  await evaluate(`document.querySelector('#users-archived').click()`);
  await until(()=>evaluate(`document.querySelector('[data-user-archive="2002"]')?.textContent==='Відновити'`));
  await evaluate(`document.querySelector('[data-user-archive="2002"]').click()`);
- await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Архів порожній')`));
+ await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Архів користувачів порожній')`));
  await evaluate(`document.querySelector('#users-archived').click()`);
  await until(()=>evaluate(`{const button=document.querySelector('[data-user-archive="2002"]');
    button && !button.closest('tr').querySelector('input[type="checkbox"]').checked;}`));
+ await until(()=>evaluate(`document.querySelector('[data-tailscale-listen]')?.textContent==='Дозволити ефір'`));
+ await evaluate(`document.querySelector('[data-tailscale-listen]').click()`);
+ await until(()=>evaluate(`document.querySelector('[data-tailscale-listen]')?.textContent==='Відкликати доступ'`));
+ await evaluate(`{const button=document.querySelector('[data-tailscale-archive]');button.click();button.click();}`);
+ await until(()=>evaluate(`document.querySelector('#tailscale-unlinked').hidden`));
+ await evaluate(`document.querySelector('#users-archived').click()`);
+ await until(()=>evaluate(`!document.querySelector('#tailscale-unlinked').hidden
+   && document.querySelector('[data-tailscale-archive]')?.textContent==='Відновити'`));
+ await evaluate(`document.querySelector('[data-tailscale-archive]').click()`);
+ await until(()=>evaluate(`document.querySelector('#tailscale-unlinked').hidden`));
+ await evaluate(`document.querySelector('#users-archived').click()`);
+ await until(()=>evaluate(`document.querySelector('[data-tailscale-listen]')?.textContent==='Дозволити ефір'`));
  console.log('flows: Tailscale listener grant and revoke through panel, with link draft preserved');
  console.log('flows: a linked Tailscale profile appears once and can be unlinked from the user row');
  console.log('flows: archiving removes a user from the list, restoration preserves revoked access');
+ console.log('flows: an unlinked Tailscale profile can be archived and restored with listening access revoked');
  await evaluate(`document.querySelector('[data-group="mentions"]').click()`);
  await until(()=>evaluate(`!document.querySelector('[data-panel="mentions"]').hidden`));
  const dialPoint=async(degrees,radius=.43)=>evaluate(`{const r=document.querySelector('.mention-time-popover:popover-open .mention-dial').getBoundingClientRect(),a=${degrees}*Math.PI/180;({x:r.left+r.width/2+Math.sin(a)*r.width*${radius},y:r.top+r.height/2-Math.cos(a)*r.width*${radius}});}`);

@@ -4,9 +4,10 @@ import sqlite3
 
 import requests
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from shared import android_enrollment as enrollment
+from shared.paths import place, root_of
 
 API = "https://api.tailscale.com/api/v2"
 CONNECT_PATH = "/android/connect"
@@ -54,7 +55,8 @@ def register(app, db_path):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Підключення Android · Radio 345</title>
 <h1>Підключення Android</h1>
-<p>Встановіть APK Radio 345 і відкрийте застосунок.</p>
+<p><a id="download" download hidden>Завантажити APK</a></p>
+<p id="install-help" hidden>Відкрийте завантажений APK, встановіть Radio 345 та поверніться до цієї сторінки.</p>
 <p><a id="open-app" hidden>Відкрити Radio 345</a></p>
 <details id="manual" hidden><summary>Підключитися за кодом</summary>
 <p>Вставте код в налаштуваннях Radio 345 у розділі «Підключення через Telegram».</p>
@@ -69,9 +71,19 @@ def register(app, db_path):
     def connect_script():
         return Response("""const token = location.hash.slice(1);
 if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
+  if (globalThis.crypto?.subtle) {
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)).then(bytes => {
+      const code = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+      const download = document.getElementById('download');
+      download.href = '/android/apk?code=' + code;
+      download.hidden = false;
+      document.getElementById('install-help').hidden = false;
+    });
+  }
+  const fallback = encodeURIComponent(location.origin + '/android/connect?install=1#' + token);
   const open = document.getElementById('open-app');
   open.href = 'intent://' + location.hostname + '/android/connect#Intent;scheme=https;'
-    + 'package=ua.radio345;S.radio345_activation=' + token + ';end';
+    + 'package=ua.radio345;S.radio345_activation=' + token + ';S.browser_fallback_url=' + fallback + ';end';
   open.hidden = false;
   const field = document.getElementById('code');
   field.value = token;
@@ -79,6 +91,20 @@ if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
   field.addEventListener('focus', () => field.select());
 }
 """, media_type="text/javascript")
+
+    @app.get("/android/apk")
+    def download_apk(code: str = ""):
+        try:
+            if not enrollment.can_download(db_path, code):
+                return HTMLResponse("Посилання прострочено або вже використано. Надішліть /start у Telegram.",
+                                    status_code=410)
+            apk = place(root_of(db_path), ".local-android-apk", allow_legacy=False)
+            if apk.is_file():
+                return FileResponse(apk, media_type="application/vnd.android.package-archive",
+                                    filename="Radio345.apk")
+        except (OSError, sqlite3.Error):
+            pass
+        return HTMLResponse("APK тимчасово недоступний. Спробуйте пізніше.", status_code=503)
 
     @app.post("/android/claim")
     def claim_key(request: Request):

@@ -3,6 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from email.message import Message
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,6 +15,7 @@ from server.management.users import list_users, write_user
 from server.radio_access import serve
 from shared import android_enrollment as enrollment
 from shared import radio_stream
+from shared.paths import place
 from shared.radio_access import RadioAccessClient, socket_path
 from shared.user_store import bootstrap_admin, create_user, init_users_db
 
@@ -41,17 +43,34 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     monkeypatch.setattr(api, "mint_key", mint)
     client = TestClient(create_app(db_path, "bot-token"))
     assert client.get("/.well-known/assetlinks.json").json()[0]["target"]["package_name"] == "ua.radio345"
-    assert 'frame-ancestors' in client.get("/android/connect").headers["Content-Security-Policy"]
+    page = client.get("/android/connect")
+    assert 'frame-ancestors' in page.headers["Content-Security-Policy"]
+    assert "Завантажити APK" in page.text
+    assert "S.browser_fallback_url=" in client.get("/android/connect.js").text
     assert enrollment.issue(db_path, 3003) is None
     token = enrollment.issue(db_path, 2002)
     assert not enrollment.bind(db_path, token, "node-one")
 
+    download = "/android/apk?code=" + sha256(token.encode()).hexdigest()
+    assert client.get("/android/apk").status_code == 410
+    assert client.get(download).status_code == 503
+    apk = place(tmp_path, ".local-android-apk")
+    apk.write_bytes(b"synthetic APK")
+    response = client.get(download)
+    assert response.content == b"synthetic APK"
+    assert response.headers["Content-Type"] == "application/vnd.android.package-archive"
+    assert response.headers["Content-Disposition"] == 'attachment; filename="Radio345.apk"'
+    assert response.headers["Cache-Control"] == "no-store"
+    assert client.get("/android/apk", params={"code": token}).status_code == 410
+
     auth = {"Authorization": f"Bearer {token}"}
     assert client.post("/android/claim").status_code == 401
+    assert client.post("/android/claim", headers={"Authorization": "Bearer " + download.rsplit("=", 1)[1]}).status_code == 401
     response = client.post("/android/claim", headers=auth)
     assert response.json() == {"auth_key": "tskey-auth-test"}
     assert response.headers["Cache-Control"] == "no-store"
     assert client.post("/android/claim", headers=auth).status_code == 410
+    assert client.get(download).status_code == 410
     assert len(keys) == 1
 
     status = {"Self": {"UserID": 1}, "Peer": {

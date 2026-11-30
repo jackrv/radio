@@ -1,6 +1,7 @@
 """Одноразове підключення Android до ефіру для схвалених користувачів Telegram."""
 
 import hashlib
+import re
 import secrets
 import time
 from contextlib import closing
@@ -9,6 +10,8 @@ from shared.radio_access import TAG, TOKEN, configuration
 from shared.sqlite_connection import get_db, read_only
 
 LIFETIME = 900
+CLAIMABLE = """digest=? AND expires>? AND claimed=0
+    AND user_id IN (SELECT user_id FROM telegram_users WHERE enabled=1)"""
 
 
 def _digest(token):
@@ -43,19 +46,25 @@ def issue(db_path, user_id):
     return token
 
 
+def can_download(db_path, digest):
+    return bool(re.fullmatch(r"[a-f0-9]{64}", digest)) and _unclaimed(db_path, digest)
+
+
+def _unclaimed(db_path, digest):
+    # Невідомі, прострочені та повторні коди не беруть блокування на запис.
+    with closing(read_only(db_path)) as db:
+        return _has_table(db, "android_enrollment") and bool(db.execute(
+            f"SELECT 1 FROM android_enrollment WHERE {CLAIMABLE}", (digest, int(time.time()))).fetchone())
+
+
 def claim(db_path, token):
     if not TOKEN.fullmatch(token):
         return False
-    digest, now = _digest(token), int(time.time())
-    eligible = """digest=? AND expires>? AND claimed=0
-        AND user_id IN (SELECT user_id FROM telegram_users WHERE enabled=1)"""
-    # Невідомі, прострочені та повторні коди не беруть блокування на запис.
-    with closing(read_only(db_path)) as db:
-        if not _has_table(db, "android_enrollment") or not db.execute(
-                f"SELECT 1 FROM android_enrollment WHERE {eligible}", (digest, now)).fetchone():
-            return False
+    digest = _digest(token)
+    if not _unclaimed(db_path, digest):
+        return False
     with get_db(db_path) as db:
-        return db.execute(f"UPDATE android_enrollment SET claimed=1 WHERE {eligible}",
+        return db.execute(f"UPDATE android_enrollment SET claimed=1 WHERE {CLAIMABLE}",
                           (digest, int(time.time()))).rowcount == 1
 
 

@@ -86,6 +86,23 @@ def test_tailscale_accounts_link_to_existing_user_without_changing_access(local,
     assert client.get(route).json() == {"available": False, "items": []}
 
 
+def test_android_tagged_identity_does_not_duplicate_telegram_user(local, monkeypatch):
+    from shared import radio_stream
+    from shared.radio_access import TAG
+
+    client, _, _ = local
+    status = {"BackendState": "Running", "Self": {"UserID": 1}, "User": {
+        "1": {"LoginName": "owner@example.invalid"},
+        "2": {"LoginName": "synthetic-android@example.invalid"},
+        "3": {"LoginName": "listener@example.invalid"},
+    }, "Peer": {
+        "android": {"UserID": 2, "Tags": [TAG]},
+        "listener": {"UserID": 3},
+    }}
+    monkeypatch.setattr(radio_stream, "_tailscale_status", lambda: status)
+    assert {p["tailscale_id"] for p in client.get("/api/users/tailscale").json()["items"]} == {"1", "3"}
+
+
 def test_tailscale_listener_grant_changes_running_peer_permissions(local, monkeypatch):
     from shared import radio_stream
     from shared.user_store import read_tailscale_listener_overrides

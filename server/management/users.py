@@ -2,8 +2,8 @@
 import re
 import subprocess
 
-from shared.android_enrollment import linked_users
-from shared.radio_access import configured_listener_logins
+from shared.android_enrollment import denied_listeners, linked_users, set_listener_access
+from shared.radio_access import TAG, configured_listener_logins
 from shared.sqlite_connection import get_db
 from shared.user_store import (_require_permission, _valid_id,
                                ensure_archived_users, ensure_tailscale_listener_table,
@@ -27,16 +27,19 @@ def list_users(db_path, actor_id, *, archived=False):
             WHERE EXISTS (SELECT 1 FROM archived_users a WHERE a.user_id=u.user_id) = ?
             ORDER BY u.user_id""", (archived,)).fetchall()
         android = linked_users(db)
+        denied = denied_listeners(db)
     return {"items": [{"user_id": str(uid), "role": role, "enabled": bool(enabled),
                        "android_connected": uid in android,
+                       "android_listen": uid not in denied,
                        "display_name": custom, "telegram_name": name, "username": username,
                        "name": custom or name or ("@" + username if username else f"Telegram {uid}"),
                        "notify_mode": effective_mode(role, mode),
-                       "version": version((uid, role, enabled, custom, mode, archived))}
+                       "version": version((uid, role, enabled, custom, mode, uid not in denied, archived))}
                       for uid, role, enabled, custom, name, username, mode in rows]}
 
 
-def write_user(db_path, actor_id, user_id, role, enabled, expected_version, display_name=None, notify_mode=None):
+def write_user(db_path, actor_id, user_id, role, enabled, expected_version, display_name=None, notify_mode=None,
+               *, android_listen=None):
     _valid_id(user_id)
     if role not in ("admin", "editor", "viewer"):
         raise ValueError("Невідома роль")
@@ -62,6 +65,8 @@ def write_user(db_path, actor_id, user_id, role, enabled, expected_version, disp
         if display_name is not None:
             db.execute("""INSERT INTO telegram_user_profiles (user_id,display_name) VALUES (?,?)
                 ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name""", (user_id, display_name))
+        if android_listen is not None:
+            set_listener_access(db, user_id, android_listen)
     return {"saved": True}
 
 
@@ -76,7 +81,7 @@ def _checked_user(db, user_id, expected_version):
         LEFT JOIN telegram_user_settings s ON s.user_id=u.user_id
         WHERE u.user_id=?""", (user_id,)).fetchone()
     if row:
-        row = (*row[:-1], bool(row[-1]))
+        row = (*row[:-1], user_id not in denied_listeners(db), bool(row[-1]))
     if (version(row) if row else None) != expected_version:
         raise ManagementConflict("Користувач змінився. Онови список.")
     return row
@@ -130,10 +135,14 @@ def _tailnet_profiles():
     if status.get("BackendState") != "Running":
         return None
     owner = str((status.get("Self") or {}).get("UserID"))
+    radio, other = set(), {owner}
+    for peer in (status.get("Peer") or {}).values():
+        (radio if TAG in (peer.get("Tags") or ()) else other).add(str(peer.get("UserID")))
+    android_only = radio - other
     return {
         uid: (profile["LoginName"], profile.get("DisplayName") or "", uid == owner)
         for uid, profile in (status.get("User") or {}).items()
-        if _TAILSCALE_ID.fullmatch(uid) and profile.get("LoginName")
+        if uid not in android_only and _TAILSCALE_ID.fullmatch(uid) and profile.get("LoginName")
     }
 
 

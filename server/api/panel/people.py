@@ -63,7 +63,8 @@ def register(app, ctx):
         """Ті самі перевірки, що були в Mini App: версія, останній адміністратор, дозволені режими."""
         try:
             return write_user(db_path, admin, user_id, payload.role, payload.enabled,
-                                    payload.expected_version, payload.display_name, payload.notify_mode)
+                              payload.expected_version, payload.display_name, payload.notify_mode,
+                              android_listen=payload.android_listen)
         except ManagementConflict as exc:
             raise HTTPException(409, str(exc)) from None
         except PermissionError:

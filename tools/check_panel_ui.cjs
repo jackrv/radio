@@ -25,6 +25,13 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  await evaluate(`document.querySelector('[data-group="people"]').click();document.querySelector('[data-view="users"]').click()`);
  await until(()=>evaluate(`document.querySelector('#tailscale-users select')!==null`));
  await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Android · прямий ефір')`));
+ await evaluate(`{const radio=document.querySelector('[data-android-listen="1001"]');
+   radio.click();radio.closest('tr').lastElementChild.querySelector('button').click();}`);
+ await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Android · доступ відкликано')`));
+ await evaluate(`{const radio=document.querySelector('[data-android-listen="1001"]');
+   radio.click();radio.closest('tr').lastElementChild.querySelector('button').click();}`);
+ await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Android · прямий ефір')
+   && document.querySelector('#tailscale-users select')!==null`));
  await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='1001';select.dispatchEvent(new Event('change'));document.querySelector('[data-tailscale-listen]').click();}`);
  await until(()=>evaluate(`document.querySelector('[data-tailscale-listen]').textContent==='Відкликати доступ'`));
  await evaluate(`{const select=document.querySelector('#tailscale-users select');if(select.value!=='1001')throw Error('link draft was lost');select.closest('tr').lastElementChild.querySelector('button').click();}`);

@@ -10,7 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -94,6 +94,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -300,6 +301,9 @@ private fun RoundIcon(icon: ImageVector, active: Boolean, label: String, onClick
 private fun ListenVisualizer(model: RadioModel) {
     val context = LocalContext.current
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val progress by animateFloatAsState(
+        if (model.isListening) 1f else 0f, tween(240, easing = FastOutSlowInEasing), label = "listen",
+    )
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Box(
             Modifier.fillMaxWidth().height(120.dp)
@@ -314,14 +318,26 @@ private fun ListenVisualizer(model: RadioModel) {
                 .semantics { contentDescription = if (model.isListening) "Зупинити прослуховування" else "Слухати ефір" },
             contentAlignment = Alignment.Center,
         ) {
-            Crossfade(model.isListening, label = "listen") { listening ->
-                if (listening) {
-                    LevelBars(model.levels, if (model.atHome) RadioColors.warn else RadioColors.lime)
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Filled.PlayArrow, null, tint = RadioColors.lime, modifier = Modifier.size(44.dp))
-                        Text("Слухати", color = RadioColors.lime, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    }
+            if (progress >= 0.5f) {
+                LevelBars(
+                    model.levels, if (model.atHome) RadioColors.warn else RadioColors.lime,
+                    Modifier.graphicsLayer {
+                        alpha = (progress - 0.5f) * 2f
+                        scaleY = 0.7f + 0.3f * alpha
+                    },
+                )
+            } else {
+                Column(
+                    Modifier.graphicsLayer {
+                        alpha = 1f - progress * 2f
+                        scaleX = 0.9f + 0.1f * alpha
+                        scaleY = scaleX
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, null, tint = RadioColors.lime, modifier = Modifier.size(44.dp))
+                    Text("Слухати", color = RadioColors.lime, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 }
             }
         }
@@ -367,8 +383,8 @@ private fun statusColor(model: RadioModel): Color = when (model.state) {
 }
 
 @Composable
-private fun LevelBars(levels: List<Double>, color: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun LevelBars(levels: List<Double>, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         levels.forEach { level ->
             val height by animateFloatAsState(max(4.0, 110 * level).toFloat(), tween(70), label = "bar")
             Box(Modifier.width(5.dp).height(height.dp).clip(CircleShape)

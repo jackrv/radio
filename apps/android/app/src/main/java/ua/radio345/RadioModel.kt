@@ -91,7 +91,7 @@ class RadioModel(private val context: Context) {
     var levels by mutableStateOf(List(36) { 0.0 })
         private set
     /** Зараз реально звучить передача (а не тиша між фразами). */
-    val isSoundActive: Boolean get() = (levels.takeLast(5).maxOrNull() ?: 0.0) > 0.12
+    val isSoundActive: Boolean get() = isListening && (levels.takeLast(5).maxOrNull() ?: 0.0) > 0.12
 
     /**
      * Ручний режим «Вдома»: звук вимкнено, щоб мікрофон Mac не чув телефон (петля).
@@ -153,6 +153,7 @@ class RadioModel(private val context: Context) {
             state = PlayerState.Failed("Вкажіть адресу ${settings.receiver.title} у налаштуваннях")
             return
         }
+        if (!isListening) levels = List(levels.size) { 0.0 }
         isListening = true
         retries = 0
         session.isActive = true
@@ -168,7 +169,7 @@ class RadioModel(private val context: Context) {
         retryJob = null
         streamPlayer?.stop()
         streamPlayer = null
-        levels = List(levels.size) { 0.0 }
+        // Залишаємо останній кадр, поки смуги згасають. Нове прослуховування почне з тиші.
         state = PlayerState.Idle
         updateNowPlaying()
         session.isActive = false

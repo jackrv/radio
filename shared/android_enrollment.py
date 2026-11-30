@@ -10,8 +10,7 @@ from shared.radio_access import TAG, TOKEN, configuration
 from shared.sqlite_connection import get_db, read_only
 
 LIFETIME = 900
-CLAIMABLE = """digest=? AND expires>? AND claimed=0
-    AND user_id IN (SELECT user_id FROM telegram_users WHERE enabled=1)"""
+UNCLAIMED = "digest=? AND expires>? AND claimed=0"
 
 
 def _digest(token):
@@ -32,12 +31,41 @@ def _ensure_tables(db):
     )""")
 
 
+def set_listener_access(db, user_id, allowed):
+    db.execute("""CREATE TABLE IF NOT EXISTS android_listener_denials (
+        user_id INTEGER PRIMARY KEY REFERENCES telegram_users(user_id)
+    )""")
+    if allowed:
+        db.execute("DELETE FROM android_listener_denials WHERE user_id=?", (user_id,))
+    else:
+        db.execute("INSERT OR IGNORE INTO android_listener_denials VALUES (?)", (user_id,))
+        if _has_table(db, "android_enrollment"):
+            db.execute("DELETE FROM android_enrollment WHERE user_id=?", (user_id,))
+
+
+def denied_listeners(db):
+    if not _has_table(db, "android_listener_denials"):
+        return frozenset()
+    return frozenset(row[0] for row in db.execute("SELECT user_id FROM android_listener_denials"))
+
+
+def _eligible_users(db):
+    query = "SELECT user_id FROM telegram_users WHERE enabled=1"
+    if _has_table(db, "android_listener_denials"):
+        query += " AND user_id NOT IN (SELECT user_id FROM android_listener_denials)"
+    return query
+
+
+def _claimable(db):
+    return f"{UNCLAIMED} AND user_id IN ({_eligible_users(db)})"
+
+
 def issue(db_path, user_id):
     token = secrets.token_urlsafe(32)
     with get_db(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
         _ensure_tables(db)
-        if not db.execute("SELECT 1 FROM telegram_users WHERE user_id=? AND enabled=1", (user_id,)).fetchone():
+        if not db.execute(f"SELECT 1 WHERE ? IN ({_eligible_users(db)})", (user_id,)).fetchone():
             return None
         db.execute("""INSERT INTO android_enrollment(user_id, digest, expires) VALUES (?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE
@@ -54,7 +82,7 @@ def _unclaimed(db_path, digest):
     # Невідомі, прострочені та повторні коди не беруть блокування на запис.
     with closing(read_only(db_path)) as db:
         return _has_table(db, "android_enrollment") and bool(db.execute(
-            f"SELECT 1 FROM android_enrollment WHERE {CLAIMABLE}", (digest, int(time.time()))).fetchone())
+            f"SELECT 1 FROM android_enrollment WHERE {_claimable(db)}", (digest, int(time.time()))).fetchone())
 
 
 def claim(db_path, token):
@@ -64,7 +92,8 @@ def claim(db_path, token):
     if not _unclaimed(db_path, digest):
         return False
     with get_db(db_path) as db:
-        return db.execute(f"UPDATE android_enrollment SET claimed=1 WHERE {CLAIMABLE}",
+        db.execute("BEGIN IMMEDIATE")
+        return db.execute(f"UPDATE android_enrollment SET claimed=1 WHERE {_claimable(db)}",
                           (digest, int(time.time()))).rowcount == 1
 
 
@@ -79,9 +108,9 @@ def bind(db_path, token, node_id):
     with get_db(db_path) as db:
         db.execute("BEGIN IMMEDIATE")
         _ensure_tables(db)
-        row = db.execute("""SELECT e.user_id, e.node_id FROM android_enrollment e
-            JOIN telegram_users u ON u.user_id=e.user_id AND u.enabled=1
-            WHERE e.digest=? AND e.expires>? AND e.claimed=1""", (_digest(token), int(time.time()))).fetchone()
+        row = db.execute(f"""SELECT user_id, node_id FROM android_enrollment
+            WHERE digest=? AND expires>? AND claimed=1 AND user_id IN ({_eligible_users(db)})""",
+                         (_digest(token), int(time.time()))).fetchone()
         if row is None:
             return False
         user_id, previous_node = row
@@ -100,8 +129,8 @@ def active_nodes(db_path):
     with closing(read_only(db_path)) as db:
         if not _has_table(db, "android_listeners"):
             return frozenset()
-        return frozenset(row[0] for row in db.execute("""SELECT n.node_id FROM android_listeners n
-            JOIN telegram_users u ON u.user_id=n.user_id AND u.enabled=1"""))
+        return frozenset(row[0] for row in db.execute(
+            f"SELECT node_id FROM android_listeners WHERE user_id IN ({_eligible_users(db)})"))
 
 
 def linked_users(db):

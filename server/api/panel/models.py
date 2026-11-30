@@ -99,6 +99,7 @@ class UserUpdate(BaseModel):
     expected_version: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     display_name: str | None = Field(default=None, max_length=80)
     notify_mode: Literal["all", "watch", "commands", "off"] | None = None
+    android_listen: bool | None = Field(default=None, strict=True)
 
 
 class UserArchive(BaseModel):

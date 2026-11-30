@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
 
+from server.access_requests import register_request
 from server.api import android_enrollment as api
 from server.api.app import create_app
 from server.management.users import list_users, write_user
@@ -120,7 +121,22 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     peers.refresh_listener_access()
     assert radio_request("GET", "/events", tagged)[0] == 200
     viewer = next(u for u in list_users(db_path, 1001)["items"] if u["user_id"] == "2002")
-    assert viewer["android_connected"]
+    assert viewer["android_connected"] and viewer["android_listen"]
+    pending = enrollment.issue(db_path, 2002)
+    pending_download = sha256(pending.encode()).hexdigest()
+    write_user(db_path, 1001, 2002, "viewer", True, viewer["version"], android_listen=False)
+    assert register_request(db_path, {"id": 2002}) == ("member", "viewer")
+    assert enrollment.issue(db_path, 2002) is None
+    assert client.get("/android/apk", params={"code": pending_download}).status_code == 410
+    assert client.post("/android/claim", headers={"Authorization": f"Bearer {pending}"}).status_code == 410
+    peers.refresh_listener_access()
+    assert radio_request("GET", "/events", tagged)[0] == 403
+    viewer = next(u for u in list_users(db_path, 1001)["items"] if u["user_id"] == "2002")
+    assert viewer["android_connected"] and not viewer["android_listen"]
+    write_user(db_path, 1001, 2002, "viewer", True, viewer["version"], android_listen=True)
+    peers.refresh_listener_access()
+    assert radio_request("GET", "/events", tagged)[0] == 200
+    viewer = next(u for u in list_users(db_path, 1001)["items"] if u["user_id"] == "2002")
     write_user(db_path, 1001, 2002, "viewer", False, viewer["version"])
     peers.refresh_listener_access()
     assert radio_request("GET", "/events", tagged)[0] == 403

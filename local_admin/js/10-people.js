@@ -144,7 +144,7 @@
     if (archived !== $("users-archived").checked) return;
     const table = $("users"), head = el("tr");
     table.replaceChildren();
-    const headers = archived ? ["Користувач", "Tailscale", ""] : ["Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Доступ", ""];
+    const headers = archived ? ["Користувач", "Tailscale", ""] : ["Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Доступ", "Ефір", ""];
     for (const h of headers) head.append(el("th", "", h));
     table.append(head);
     if (archived && !result.items.length) {
@@ -155,7 +155,8 @@
       const row = el("tr"), who = el("td");
       who.append(el("div", "", u.telegram_name || (u.username ? "@" + u.username : "—")),
         el("div", "muted small", `${u.username && u.telegram_name ? "@" + u.username + " · " : ""}${u.user_id}`));
-      if (u.android_connected) who.append(el("div", "muted small", u.enabled ? "Android · прямий ефір" : "Android · доступ відкликано"));
+      if (u.android_connected) who.append(el("div", "muted small",
+        u.enabled && u.android_listen ? "Android · прямий ефір" : "Android · доступ відкликано"));
       const identities = el("td", "small"); identities.dataset.tailscaleFor = u.user_id;
       const archive = el("button", "ghost", archived ? "Відновити" : "Прибрати");
       archive.dataset.userArchive = u.user_id;
@@ -186,16 +187,21 @@
       role.addEventListener("change", restrict); restrict();
       const enabled = el("input"); enabled.type = "checkbox"; enabled.checked = u.enabled;
       const access = el("label", "inline"); access.append(enabled, document.createTextNode(" увімкнено"));
+      const android = el("input"); android.type = "checkbox"; android.checked = u.android_listen;
+      android.dataset.androidListen = u.user_id;
+      const air = el("label", "inline"); air.append(android, document.createTextNode(" Android через Telegram"));
       const save = el("button", "", "Зберегти");
       save.addEventListener("click", () => action(async () => {
         if (u.role === "admin" && (role.value !== "admin" || !enabled.checked)
             && !twice(save, "Забрати доступ адміністратора? Ще раз")) return;
         await request(`/api/users/${u.user_id}`, "PUT", { role: role.value, enabled: enabled.checked,
-          display_name: name.value, notify_mode: mode.value, expected_version: u.version });
+          display_name: name.value, notify_mode: mode.value, android_listen: android.checked,
+          expected_version: u.version });
         await users(); note("Користувача збережено.");
       }));
-      const cells = [who, el("td"), identities, el("td"), el("td"), el("td"), el("td")];
-      cells[1].append(name); cells[3].append(role); cells[4].append(mode); cells[5].append(access); cells[6].append(save, archive);
+      const cells = [who, el("td"), identities, el("td"), el("td"), el("td"), el("td"), el("td")];
+      cells[1].append(name); cells[3].append(role); cells[4].append(mode); cells[5].append(access);
+      cells[6].append(air); cells[7].append(save, archive);
       row.append(...cells); table.append(row);
     }
     await loadTailscaleUsers(result.items, archived);

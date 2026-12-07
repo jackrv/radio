@@ -158,7 +158,7 @@
     if (process === "tunnel") return p.alive ? "працює" : d.mode === name ? "за потреби" : "не потрібно";
     if (!d.needed) return p.alive ? "працює" : "зупинено";
     const needed = d.needed[name].includes(process);
-    return p.alive ? needed ? "працює" : "працює, зайве" : needed ? "зупинено, потрібно" : "не потрібно";
+    return p.alive ? needed ? "працює" : "працює поза обраним режимом" : "зупинено";
   }
   let modeBusy = false;
   function modeBar(d, moving) {

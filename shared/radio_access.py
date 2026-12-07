@@ -52,6 +52,9 @@ class RadioAccessClient:
     def bind(self, token, node):
         return self._call({"op": "bind", "token": token, "node": node})
 
+    def rights(self):
+        return self._call({"op": "rights"})
+
     def _call(self, request):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             conn.settimeout(1)

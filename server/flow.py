@@ -26,9 +26,31 @@ def mobile_devices(status):
         if system not in ("ios", "android") or peer.get("Expired"):
             continue
         name = str(peer.get("HostName") or ("iPhone" if system == "ios" else "Android"))[:80]
-        result.append({"id": str(peer.get("ID") or name), "name": name,
+        result.append({"id": str(peer.get("ID") or name), "name": name, "tailscale_id": str(peer.get("UserID") or ""),
                        "platform": "iOS" if system == "ios" else "Android", "online": peer.get("Online") is True})
     return sorted(result, key=lambda p: (not p["online"], p["name"].casefold(), p["id"]))
+
+def connected_devices(status, sessions):
+    peers = {}
+    for peer in (status.get("Peer") or {}).values():
+        for ip in peer.get("TailscaleIPs") or []:
+            peers[ip] = peer
+    result = {}
+    for item in sessions:
+        peer = peers.get(item.get("address"), {})
+        key = peer.get("ID") or item.get("address")
+        current = {"id": str(peer.get("ID") or ""), "tailscale_id": str(peer.get("UserID") or ""),
+            "name": str(peer.get("HostName") or "Невідомий пристрій")[:80],
+            "platform": str(peer.get("OS") or ""), "started_at": item.get("started_at"),
+            "duration_s": item.get("duration_s", 0), "connections": item.get("connections", 1),
+            "channels": item.get("channels", [])}
+        if key in result:
+            old = result[key]
+            current.update(started_at=min(old["started_at"], current["started_at"]),
+                duration_s=max(old["duration_s"], current["duration_s"]),
+                connections=old["connections"] + current["connections"], channels=sorted(set(old["channels"] + current["channels"])))
+        result[key] = current
+    return list(result.values())
 '''
 
 PROBE = REMOTE_PLACE + PHONE_MODEL + r'''
@@ -55,6 +77,7 @@ def scalar(sql):
 
 ip, checked = address(), time.monotonic()
 slow = {}
+tailnet = {}
 for tick in range(7200):
     out = {"node": None}
     try:
@@ -88,10 +111,20 @@ for tick in range(7200):
     if tick % 40 == 0:
         try:
             response = subprocess.run([cli, "status", "--json"], capture_output=True, text=True, timeout=3, check=True)
-            slow["phones"] = mobile_devices(json.loads(response.stdout))
+            tailnet = json.loads(response.stdout)
+            slow["phones"] = mobile_devices(tailnet)
         except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             slow["phones"] = None
         out["phones"] = slow["phones"]
+    if tick % 4 == 0:
+        try:
+            if not ip:
+                raise OSError("no address")
+            with opener.open("http://%s:%s/connections" % (ip, port), timeout=2) as r:
+                slow["listeners_now"] = connected_devices(tailnet, json.load(r)["items"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            slow["listeners_now"] = None
+        out["listeners_now"] = slow["listeners_now"]
     if ip is None and time.monotonic() - checked > 15:
         ip, checked = address(), time.monotonic()
     try:

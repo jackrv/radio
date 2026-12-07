@@ -62,7 +62,7 @@ struct RadioPage: View {
             Spacer(minLength: 24)
             ListenVisualizer()
             Spacer(minLength: 24)
-            if !model.settings.isGuest {
+            if !model.settings.isGuest || model.transmitter.serverEnabled {
                 PTTButton()
                     .padding(.bottom, 44)  // над крапками сторінок
             }

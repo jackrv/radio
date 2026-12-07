@@ -100,6 +100,7 @@ class UserUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=80)
     notify_mode: Literal["all", "watch", "commands", "off"] | None = None
     android_listen: bool | None = Field(default=None, strict=True)
+    radio_transmit: bool | None = Field(default=None, strict=True)
 
 
 class UserArchive(BaseModel):

@@ -7,7 +7,7 @@ import sqlite3
 import requests
 
 from shared import android_enrollment
-from shared.radio_access import ANDROID_CONNECT_PATH, ANDROID_DOWNLOAD_PATH
+from shared.radio_access import ANDROID_CONNECT_PATH
 
 from server.access_requests import (
     mark_undelivered, profile_of, register_request, request_token, resolve_request,
@@ -34,7 +34,6 @@ class AccessMixin:
         buttons = json.loads(markup)
         buttons["inline_keyboard"].extend([
             [{"text": "📱 Підключити Android", "url": f"{settings[0]}{ANDROID_CONNECT_PATH}#{token}"}],
-            [{"text": "⬇️ Завантажити або оновити APK", "url": f"{settings[0]}{ANDROID_DOWNLOAD_PATH}#{token}"}],
         ])
         return json.dumps(buttons)
 
@@ -116,8 +115,7 @@ class AccessMixin:
         suffix = f"{user_id}:{request_token(self.db_path, user_id) or ''}"
         markup = json.dumps({"inline_keyboard": [
             [
-                {"text": "👁 Спостерігач", "callback_data": f"acc:viewer:{suffix}"},
-                {"text": "✏️ Редактор", "callback_data": f"acc:editor:{suffix}"},
+                {"text": "✅ Дозволити", "callback_data": f"acc:viewer:{suffix}"},
             ],
             [{"text": "✖️ Відхилити", "callback_data": f"acc:reject:{suffix}"}],
         ]})

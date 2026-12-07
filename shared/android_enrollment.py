@@ -29,6 +29,10 @@ def _ensure_tables(db):
         user_id INTEGER PRIMARY KEY,
         node_id TEXT UNIQUE NOT NULL
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS radio_user_devices (
+        node_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL
+    )""")
+    db.execute("INSERT OR IGNORE INTO radio_user_devices SELECT node_id,user_id FROM android_listeners")
 
 
 def set_listener_access(db, user_id, allowed):
@@ -116,9 +120,10 @@ def bind(db_path, token, node_id):
         user_id, previous_node = row
         if previous_node is not None:
             return previous_node == node_id
-        if db.execute("SELECT 1 FROM android_listeners WHERE node_id=? AND user_id<>?",
+        if db.execute("SELECT 1 FROM radio_user_devices WHERE node_id=? AND user_id<>?",
                       (node_id, user_id)).fetchone():
             return False
+        db.execute("INSERT OR IGNORE INTO radio_user_devices(node_id,user_id) VALUES (?,?)", (node_id, user_id))
         db.execute("""INSERT INTO android_listeners(user_id, node_id) VALUES (?, ?)
             ON CONFLICT(user_id) DO UPDATE SET node_id=excluded.node_id""", (user_id, node_id))
         db.execute("UPDATE android_enrollment SET node_id=? WHERE user_id=?", (node_id, user_id))
@@ -129,8 +134,9 @@ def active_nodes(db_path):
     with closing(read_only(db_path)) as db:
         if not _has_table(db, "android_listeners"):
             return frozenset()
+        table = "radio_user_devices" if _has_table(db, "radio_user_devices") else "android_listeners"
         return frozenset(row[0] for row in db.execute(
-            f"SELECT node_id FROM android_listeners WHERE user_id IN ({_eligible_users(db)})"))
+            f"SELECT node_id FROM {table} WHERE user_id IN ({_eligible_users(db)})"))
 
 
 def linked_users(db):

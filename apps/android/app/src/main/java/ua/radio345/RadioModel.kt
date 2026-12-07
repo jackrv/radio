@@ -346,7 +346,7 @@ class RadioModel(private val context: Context) {
             updateNowPlaying()
         }
         if (settings.isGuest) {
-            transmitter.serverEnabled = false
+            transmitter.serverEnabled = response.transmit ?: false
             reconnectNow()
             return
         }
@@ -409,7 +409,7 @@ class RadioModel(private val context: Context) {
     // Передача
 
     fun beginTransmit() {
-        if (settings.isGuest) return
+        if (!transmitter.serverEnabled) return
         streamPlayer?.muted = true  // не чути себе й не заважати
         transmitter.begin(receiverUrl("/transmit", settings.receiver))
         if (!transmitter.isTransmitting) streamPlayer?.muted = homeMuted

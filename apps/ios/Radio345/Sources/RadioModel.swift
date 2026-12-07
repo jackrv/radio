@@ -296,6 +296,7 @@ final class RadioModel {
         }
         if settings.isGuest {
             reconnectNow()
+            transmitter.serverEnabled = response.transmit ?? false
             return
         }
         updateHome(response.at_home)
@@ -357,7 +358,7 @@ final class RadioModel {
     // MARK: Передача
 
     func beginTransmit() async {
-        guard !settings.isGuest else { return }
+        guard transmitter.serverEnabled else { return }
         streamPlayer?.muted = true  // не чути себе й не заважати
         await transmitter.begin(url: receiverURL("/transmit", from: settings.receiver))
         if !transmitter.isTransmitting { streamPlayer?.muted = homeMuted }

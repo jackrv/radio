@@ -29,6 +29,7 @@
 /shared/highpass.py
 /shared/home_marker.py
 /shared/instance_lock.py
+/shared/listener_sessions.py
 /shared/mac_service.py
 /shared/mixer.py
 /shared/model_exclusion.py

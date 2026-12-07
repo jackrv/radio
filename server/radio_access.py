@@ -12,12 +12,19 @@ from contextlib import contextmanager
 from shared.android_enrollment import active_nodes, bind
 from shared.radio_access import TOKEN, configuration
 from shared.user_store import read_tailscale_listener_overrides
+from shared.user_radio_permissions import rights_snapshot
 
 
 def _handle(db_path, request):
     op = request.get("op")
     if op == "snapshot":
-        return read_tailscale_listener_overrides(db_path), sorted(active_nodes(db_path))
+        overrides = read_tailscale_listener_overrides(db_path)
+        for tid, rule in rights_snapshot(db_path)["users"].items():
+            if not rule["listen"]:
+                overrides[tid] = False
+        return overrides, sorted(active_nodes(db_path))
+    if op == "rights":
+        return rights_snapshot(db_path)
     if op == "bind" and configuration() is not None:
         token, node = request.get("token"), request.get("node")
         if (isinstance(token, str) and TOKEN.fullmatch(token)

@@ -64,7 +64,8 @@ def register(app, ctx):
         try:
             return write_user(db_path, admin, user_id, payload.role, payload.enabled,
                               payload.expected_version, payload.display_name, payload.notify_mode,
-                              android_listen=payload.android_listen)
+                              android_listen=payload.android_listen,
+                              **({"radio_transmit": payload.radio_transmit} if "radio_transmit" in payload.model_fields_set else {}))
         except ManagementConflict as exc:
             raise HTTPException(409, str(exc)) from None
         except PermissionError:

@@ -78,6 +78,7 @@ def test_period_is_half_open_and_multiple_terms_use_or(archive):
 
 def test_http_uses_owner_authorization_and_validates_filters(archive):
     stream = SimpleNamespace(authorized=lambda ip: False, listener_allowed=lambda ip: False,
+                             peers=SimpleNamespace(can_transmit=lambda ip: False),
                              selection=reader(archive.root))
     server = ThreadingHTTPServer(('127.0.0.1', 0), _handler_for(stream))
     thread = threading.Thread(target=server.serve_forever, daemon=True)

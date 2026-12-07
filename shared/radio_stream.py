@@ -20,6 +20,10 @@ import struct
 import subprocess
 import threading
 import time
+import select
+import socket
+
+from shared.listener_sessions import ListenerSessions
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -264,10 +268,12 @@ class TailnetPeers:
     LISTENER_TTL_S = 3.0
     MISS_REFRESH_S = 2.0
 
-    def __init__(self, status_fn=None, *, listener_logins=(), listener_snapshot_fn=None):
+    def __init__(self, status_fn=None, *, listener_logins=(), listener_snapshot_fn=None, rights_snapshot_fn=None):
         self.status_fn = status_fn or _tailscale_status
         self.listener_logins = frozenset(listener_logins)
         self.listener_snapshot_fn = listener_snapshot_fn
+        self.rights_snapshot_fn = rights_snapshot_fn
+        self._rights, self._rights_at = None, float("-inf")
         self._listener_snapshot = ({}, frozenset())
         self._listener_at = float("-inf")
         self._at = float("-inf")
@@ -325,6 +331,34 @@ class TailnetPeers:
             return None
         peer = self._get(str(_ip(address)), self.LISTENER_TTL_S, refresh_missing=True)
         return peer.get("android") if peer else None
+
+    def can_transmit(self, address):
+        if not client_allowed(address):
+            return False
+        if _ip(address).is_loopback:
+            return self.is_owner(address)   # той самий локальний доступ
+        peer = self._get(str(_ip(address)), self.LISTENER_TTL_S, refresh_missing=True)
+        if not peer:
+            return False
+        if self.rights_snapshot_fn is None:
+            return bool(peer.get("owner"))
+        with self._lock:
+            if time.monotonic() - self._rights_at >= self.LISTENER_TTL_S:
+                try:
+                    self._rights = self.rights_snapshot_fn()
+                except OSError:
+                    self._rights = None
+                self._rights_at = time.monotonic()
+            rights = self._rights
+        if not isinstance(rights, dict):
+            return False
+        rule = (rights.get("nodes") or {}).get(peer.get("android")) or (rights.get("users") or {}).get(peer.get("user_id"))
+        if rule is None:
+            return bool(peer.get("owner"))
+        if not rule.get("enabled"):
+            return False
+        override = rule.get("transmit_override", rule.get("transmit"))
+        return bool(peer.get("owner")) if override is None else override is True
 
     def refresh_listener_access(self):
         with self._lock:
@@ -506,6 +540,7 @@ class RadioStream:
         }
         self.peers = peers or TailnetPeers()
         self.android_bind = android_bind
+        self.listener_sessions = ListenerSessions()
         # Передача: поки що звук грає на динаміках Mac; з передавачем — на його вхід + PTT.
         self.transmit_enabled = bool(transmit)
         self.player_factory = player_factory or SharedSpeaker()
@@ -720,16 +755,20 @@ def _handler_for(stream):
         def do_GET(self):
             address = self.client_address[0]
             owner = stream.authorized(address)
-            if not owner and not stream.listener_allowed(address):
+            tx_allowed = stream.peers.can_transmit(address)
+            listener_allowed = stream.listener_allowed(address)
+            if not owner and not listener_allowed and not tx_allowed:
                 return self._send(403, b"not your tailscale device")
             url = urlsplit(self.path)
-            if not owner and url.path not in ("/events", "/live.mp3"):
+            if not owner and url.path not in ("/events", "/live.mp3") and not (url.path == "/transmit" and tx_allowed):
                 return self._send(403, b"live stream only")
             query = parse_qs(url.query)
             if url.path == "/version":
                 body = json.dumps({"api": API_VERSION, "supported": list(API_SUPPORTED),
                                    "features": stream.features()}).encode()
                 return self._send(200, body, "application/json; charset=utf-8")
+            if url.path == "/connections":
+                return self._send(200, json.dumps({"items": stream.listener_sessions.snapshot()}).encode(), "application/json")
             wanted = (query.get("api") or [self.headers.get("X-Radio345-Api") or ""])[0]
             if wanted and wanted not in {str(v) for v in API_SUPPORTED}:
                 body = json.dumps({"error": "unsupported_api", "api": API_VERSION,
@@ -738,12 +777,15 @@ def _handler_for(stream):
             if url.path == "/stream.mp3":
                 return self._stream(stream.channels["selected"])
             if url.path == "/live.mp3":
+                if not owner and not listener_allowed:
+                    return self._send(403, b"listen denied")
                 return self._stream(stream.channels["live"], listener=not owner)
             if url.path == "/transmit":
                 return self._transmit()
             if url.path == "/events":
                 if not owner:
-                    return self._send(200, b'{"clips":[],"transmit":false,"listener_only":true}', "application/json")
+                    return self._send(200, json.dumps({"clips": [], "transmit": stream.transmit_enabled and tx_allowed,
+                                                      "listener_only": True}).encode(), "application/json")
                 try:
                     after = int((query.get("after") or ["0"])[0])
                 except ValueError:
@@ -754,7 +796,7 @@ def _handler_for(stream):
                     "listeners": stream.listeners,
                     "live_listeners": stream.channels["live"].listeners,
                     "at_home": stream.peers.is_home(self.client_address[0]),
-                    "transmit": stream.transmit_enabled,
+                    "transmit": stream.transmit_enabled and tx_allowed,
                     "transmitting": stream._tx_active,
                     "air": stream.on_air(),
                     **({"level": stream.level.read()} if getattr(stream, "level", None) is not None else {}),
@@ -789,6 +831,8 @@ def _handler_for(stream):
             return self._send(404, b"not found")
 
         def _transmit(self):
+            if not stream.peers.can_transmit(self.client_address[0]):
+                return self._send(403, b"transmit denied")
             if not stream.transmit_enabled:
                 return self._send(403, b"transmit disabled")
             key = self.headers.get("Sec-WebSocket-Key")
@@ -807,6 +851,7 @@ def _handler_for(stream):
             state = {"reason": None}
 
             def frames():
+                check_rights = time.monotonic() + TailnetPeers.LISTENER_TTL_S
                 while True:
                     try:
                         opcode, payload = ws_read_frame(self.rfile)
@@ -820,6 +865,11 @@ def _handler_for(stream):
                         except OSError:
                             pass
                         return
+                    if time.monotonic() >= check_rights:
+                        if not stream.peers.can_transmit(self.client_address[0]):
+                            state["reason"] = "доступ до передачі відкликано"
+                            return
+                        check_rights = time.monotonic() + TailnetPeers.LISTENER_TTL_S
                     if opcode == 0x9:
                         self.wfile.write(ws_frame(0xA, payload))
                     elif opcode == 0x2:
@@ -848,6 +898,7 @@ def _handler_for(stream):
             if self.command == "HEAD":
                 return
             q = channel.add_client()
+            session = stream.listener_sessions.add(self.client_address[0], channel.name)
             started, sent, reason = time.monotonic(), 0, "stop"
             check_access_at = started + TailnetPeers.LISTENER_TTL_S
             if stream.log:
@@ -864,6 +915,10 @@ def _handler_for(stream):
                     try:
                         data = q.get(timeout=TailnetPeers.LISTENER_TTL_S if listener else 5)
                     except queue.Empty:
+                        # Закритий клієнт має зникати навіть під час тиші/зупинки приймача.
+                        if select.select([self.connection], [], [], 0)[0] and not self.connection.recv(1, socket.MSG_PEEK):
+                            reason = "клієнт закрив"
+                            return
                         if channel.has_client(q):
                             continue
                         data = None
@@ -875,6 +930,7 @@ def _handler_for(stream):
             except (BrokenPipeError, ConnectionResetError, OSError) as e:
                 reason = f"клієнт закрив ({type(e).__name__})"
             finally:
+                stream.listener_sessions.drop(session)
                 channel.drop_client(q)
                 if stream.log:
                     stream.log.info("Потік для iPhone: відключено %s від %s через %.1f с, %d байт; %s",
@@ -926,7 +982,8 @@ def start_radio_stream(config, log, force=False):
             ptt_lead_s=getattr(config, "RADIO_PTT_LEAD_MS", 0) / 1000,
             ptt_tail_s=getattr(config, "RADIO_PTT_TAIL_MS", 0) / 1000,
             peers=TailnetPeers(listener_logins=configured_listener_logins(),
-                               listener_snapshot_fn=access.snapshot if access else None),
+                               listener_snapshot_fn=access.snapshot if access else None,
+                               rights_snapshot_fn=access.rights if access else None),
             android_bind=access.bind if access and configuration() is not None else None,
         ).start()
     except (OSError, ValueError, ImportError) as e:

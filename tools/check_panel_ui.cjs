@@ -23,15 +23,26 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  await send('Page.navigate',{url:`http://127.0.0.1:${port}/#${'x'.repeat(43)}`});
  await until(()=>evaluate(`document.querySelector('#content')?.hidden===false`));
  await evaluate(`document.querySelector('[data-group="people"]').click();document.querySelector('[data-view="users"]').click()`);
+ await evaluate(`{const original=window.fetch.bind(window);window.__listenerName='Test listener';
+ window.fetch=async (...args)=>String(args[0])==='/api/listeners'
+  ? new Response(JSON.stringify({available:true,items:[{user_id:'1001',user_name:window.__listenerName,name:'Test phone',started_at:Date.now()/1000-60,duration_s:60,channels:['live']}],devices:[]}),{headers:{'Content-Type':'application/json'}})
+  : original(...args);}`);
  await until(()=>evaluate(`document.querySelector('#tailscale-users select')!==null`));
- await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Android · прямий ефір')`));
+ await until(()=>evaluate(`!!document.querySelector('[data-android-listen="1001"]')?.checked`));
  await evaluate(`{const radio=document.querySelector('[data-android-listen="1001"]');
    radio.click();radio.closest('tr').lastElementChild.querySelector('button').click();}`);
- await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Android · доступ відкликано')`));
+ await until(()=>evaluate(`fetch('/api/users').then(r=>r.json()).then(d=>!d.items.find(u=>u.user_id==='1001').android_listen)`));
+ await sleep(200); // завершення перерисовки картки після підтвердженого save
  await evaluate(`{const radio=document.querySelector('[data-android-listen="1001"]');
    radio.click();radio.closest('tr').lastElementChild.querySelector('button').click();}`);
- await until(()=>evaluate(`document.querySelector('#users').textContent.includes('Android · прямий ефір')
+ await until(()=>evaluate(`document.querySelector('[data-android-listen="1001"]')?.checked
    && document.querySelector('#tailscale-users select')!==null`));
+ await sleep(200);
+ await until(()=>evaluate(`document.querySelector('#users-connected').textContent.includes('Test listener')`));
+ await evaluate(`{const field=document.querySelector('[data-android-listen="1001"]').closest('tr').children[2].querySelector('input');window.__draftName=field.value;field.value='Unsaved test name';window.__listenerName='Updated listener';document.dispatchEvent(new Event('visibilitychange'));}`);
+ await until(()=>evaluate(`document.querySelector('#users-connected').textContent.includes('Updated listener')`));
+ await evaluate(`{const field=document.querySelector('[data-android-listen="1001"]').closest('tr').children[2].querySelector('input');if(field.value!=='Unsaved test name')throw Error('listener refresh lost user draft');field.value=window.__draftName;}`);
+ console.log('flows: real listener cards refresh independently of unsaved user permissions');
  await evaluate(`{const select=document.querySelector('#tailscale-users select');select.value='1001';select.dispatchEvent(new Event('change'));document.querySelector('[data-tailscale-listen]').click();}`);
  await until(()=>evaluate(`document.querySelector('[data-tailscale-listen]').textContent==='Відкликати доступ'`));
  await evaluate(`{const select=document.querySelector('#tailscale-users select');if(select.value!=='1001')throw Error('link draft was lost');select.closest('tr').lastElementChild.querySelector('button').click();}`);
@@ -385,7 +396,7 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
 
  // Автоматичні мобільні пристрої: синтетичні дані, без реальної мережі Tailscale.
  await evaluate(`{const original=window.fetch.bind(window);let seq=0;window.fetch=async (...args)=>{
-  if(String(args[0]).startsWith('/api/flow')) { await new Promise(r=>setTimeout(r,250));return new Response(JSON.stringify({seq:++seq,home:'pi',age_s:0,data:{phones:[{name:'Test phone',platform:'iOS',online:true},{name:'Test tablet',platform:'Android',online:false}]}}),{headers:{'Content-Type':'application/json'}}); }
+  if(String(args[0]).startsWith('/api/flow')) { await new Promise(r=>setTimeout(r,250));return new Response(JSON.stringify({seq:++seq,home:'pi',age_s:0,data:{listeners_now:[{name:'Test phone',user_name:'Test user',platform:'iOS',duration_s:30},{name:'Test tablet',user_name:'Another user',platform:'Android',duration_s:5}]}}),{headers:{'Content-Type':'application/json'}}); }
   return original(...args);
  };document.querySelector('[data-group="system"]').click();}`);
  await evaluate(`[...document.querySelectorAll('#tabs button')].find(b=>b.textContent.includes('Схема')).click()`);
@@ -393,7 +404,7 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  for(const width of [1440,390]) {
   await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   const cards=await evaluate(`{const box=document.querySelector('#flow-phones');({text:box.textContent,inside:[...box.querySelectorAll('.flow-phone-card')].every(c=>{const r=c.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})});}`);
-  if(!cards.inside||!cards.text.includes('Android · поза мережею')||!cards.text.includes('iOS · у мережі'))throw Error('mobile devices layout '+JSON.stringify(cards));
+  if(!cards.inside||!cards.text.includes('Android · слухає')||!cards.text.includes('iOS · слухає'))throw Error('mobile devices layout '+JSON.stringify(cards));
  }
  console.log('flows: mobile devices discovered, network status distinct from listening, 1440/390 px');
  const screenshot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(root,'panel.png'),Buffer.from(screenshot.data,'base64'));

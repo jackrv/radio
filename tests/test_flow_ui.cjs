@@ -5,14 +5,14 @@ const source=require('./panel_source.cjs');
 const c=vm.createContext({ago:s=>`${s} с`});
 vm.runInContext(source.slice(source.indexOf('  function flowModel('),source.indexOf('  function flowRender('))+'\nglobalThis.m=flowModel;globalThis.ch=flowChanges;globalThis.cards=flowPhoneCards;',c);
 
-test('mobile cards distinguish network presence from listening and stale data',()=>{
- const flow={age_s:0,data:{phones:[{name:'Test phone',platform:'iOS',online:true},{name:'Test tablet',platform:'Android',online:false}]}};
- assert.equal(c.cards(flow)[0].status,'у мережі');
- assert.equal(c.cards(flow)[1].status,'поза мережею');
+test('listener cards show audio sessions rather than online devices',()=>{
+ const flow={age_s:0,data:{listeners_now:[{name:'Test phone',user_name:'Test user',platform:'iOS',duration_s:30}],phones:[{name:'Idle tablet',online:true}]}};
+ assert.equal(c.cards(flow)[0].status,'слухає 30 с');
+ assert.equal(c.cards(flow).length,1);
  flow.age_s=10;
  assert.equal(c.cards(flow)[0].status,'немає свіжих даних');
  assert.equal(c.cards(flow)[0].tone,'');
- assert.equal(c.cards({data:{phones:null}}).length,0);
+ assert.equal(c.cards({data:{listeners_now:null}}).length,0);
 });
 const devices={marker:'pi',mac:{processes:{worker:{alive:true}},model:'ready'},pi:{processes:{node:{alive:true},asr:{alive:true}}}};
 const snap=extra=>({home:'pi',age_s:1,data:{node:'listening',queue:0,segment:null,event:1,sent:1,air:false,transmitting:false,listeners:0,...extra}});

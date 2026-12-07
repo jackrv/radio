@@ -1780,6 +1780,15 @@ button.armed { background: #4b2427; color: var(--bad); border: 1px solid #6b3b3b
 .flow-phone-card strong { overflow-wrap: anywhere; }
 .flow-phone-card > .small { grid-column: 2; }
 .flow-phone-hint { flex-basis: 100%; }
+#users { display: block; }
+#users > tr:has(th) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#users .user-card { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; margin: 12px 0; padding: 14px; background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; }
+#users .user-card td { display: flex; flex-direction: column; align-items: stretch; gap: 6px; border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
+#users .user-card td::before { content: attr(data-label); color: var(--muted); font-size: .8rem; }
+#users .user-card input:not([type=checkbox]), #users .user-card select { width: 100%; min-width: 0; }
+#users .user-card .user-identity { grid-column: span 2; }
+#users-connected { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+@media (max-width: 700px) { #users .user-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } #users .user-card .user-identity { grid-column: auto; } }
 .flow-node { color: var(--off); }
 .flow-node rect { fill: var(--surface2); stroke: currentColor; stroke-width: 1.5; transition: stroke .3s; }
 .flow-node circle { fill: currentColor; }

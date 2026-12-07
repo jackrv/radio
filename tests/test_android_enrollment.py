@@ -151,7 +151,7 @@ def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     assert enrollment.issue(db_path, 2002) is None
 
 
-def test_single_claim_and_replacement(tmp_path):
+def test_single_claim_and_multiple_devices(tmp_path):
     db_path = tmp_path / "events.db"
     setup_users(db_path)
     old_token = enrollment.issue(db_path, 2002)
@@ -164,7 +164,7 @@ def test_single_claim_and_replacement(tmp_path):
     assert enrollment.active_nodes(db_path) == {"node-one"}
     assert not enrollment.bind(db_path, old_token, "node-two")
     assert enrollment.bind(db_path, new_token, "node-two")
-    assert enrollment.active_nodes(db_path) == {"node-two"}
+    assert enrollment.active_nodes(db_path) == {"node-one", "node-two"}
 
 
 def test_claim_can_retry_failed_key_and_rejects_expiration(tmp_path, monkeypatch):

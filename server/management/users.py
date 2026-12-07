@@ -12,6 +12,9 @@ from server.user_profiles import ensure_table as ensure_profiles, clean_name
 from shared.user_notify_store import ensure_table as ensure_notify, effective_mode, allowed_modes
 from shared.management.common import ManagementConflict
 from shared.management.common import version
+from shared.user_radio_permissions import device_bindings, transmit_permission, set_transmit_permission
+
+_UNSET = object()
 
 
 def list_users(db_path, actor_id, *, archived=False):
@@ -28,19 +31,25 @@ def list_users(db_path, actor_id, *, archived=False):
             ORDER BY u.user_id""", (archived,)).fetchall()
         android = linked_users(db)
         denied = denied_listeners(db)
+        radios = {row[0]: transmit_permission(db, row[0]) for row in rows}
+        devices = device_bindings(db)
     return {"items": [{"user_id": str(uid), "role": role, "enabled": bool(enabled),
                        "android_connected": uid in android,
                        "android_listen": uid not in denied,
+                       "radio_transmit": radios[uid],
+                       "devices": [{"id": node, "name": "Android", "platform": "Android"} for node, owner in devices if owner == uid],
                        "display_name": custom, "telegram_name": name, "username": username,
                        "name": custom or name or ("@" + username if username else f"Telegram {uid}"),
                        "notify_mode": effective_mode(role, mode),
-                       "version": version((uid, role, enabled, custom, mode, uid not in denied, archived))}
+                       "version": version((uid, role, enabled, custom, mode, uid not in denied, radios[uid], archived))}
                       for uid, role, enabled, custom, name, username, mode in rows]}
 
 
 def write_user(db_path, actor_id, user_id, role, enabled, expected_version, display_name=None, notify_mode=None,
-               *, android_listen=None):
+               *, android_listen=None, radio_transmit=_UNSET):
     _valid_id(user_id)
+    if radio_transmit is not _UNSET and radio_transmit is not None and type(radio_transmit) is not bool:
+        raise ValueError("Дозвіл передачі має бути логічним значенням")
     if role not in ("admin", "editor", "viewer"):
         raise ValueError("Невідома роль")
     if display_name is not None:
@@ -67,6 +76,13 @@ def write_user(db_path, actor_id, user_id, role, enabled, expected_version, disp
                 ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name""", (user_id, display_name))
         if android_listen is not None:
             set_listener_access(db, user_id, android_listen)
+            # Один дозвіл у картці керує також вручну прив'язаними профілями.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='tailscale_user_links'").fetchone():
+                for tid, login, name in db.execute("SELECT tailscale_id,login,name FROM tailscale_user_links WHERE user_id=?", (user_id,)):
+                    ensure_tailscale_listener_table(db)
+                    _set_listener(db, tid, login, name, android_listen and enabled)
+        if radio_transmit is not _UNSET:
+            set_transmit_permission(db, user_id, radio_transmit)
     return {"saved": True}
 
 
@@ -81,7 +97,7 @@ def _checked_user(db, user_id, expected_version):
         LEFT JOIN telegram_user_settings s ON s.user_id=u.user_id
         WHERE u.user_id=?""", (user_id,)).fetchone()
     if row:
-        row = (*row[:-1], user_id not in denied_listeners(db), bool(row[-1]))
+        row = (*row[:-1], user_id not in denied_listeners(db), transmit_permission(db, user_id), bool(row[-1]))
     if (version(row) if row else None) != expected_version:
         raise ManagementConflict("Користувач змінився. Онови список.")
     return row

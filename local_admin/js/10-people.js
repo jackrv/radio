@@ -138,13 +138,41 @@
   }
 
 
+  async function connectedListeners() {
+    const box = $("users-connected");
+    try {
+      const data = await request("/api/listeners"), users = new Set(data.items.map(p => p.user_id).filter(Boolean));
+      const title = el("h3", "", "Зараз слухають");
+      const summary = el("p", "muted small", !data.available ? "Немає свіжих даних про аудіоз’єднання."
+        : !data.items.length ? "Активних аудіоз’єднань немає." : `Користувачів: ${users.size} · пристроїв: ${data.items.length}`);
+      const list = el("div", "flow-phones");
+      for (const p of data.items) {
+        const card = el("div", "flow-phone-card");
+        const since = new Date(p.started_at * 1000).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+        card.append(el("span", "service-dot on", ""), el("strong", "", `${p.user_name} · ${p.name}`),
+          el("span", "muted small", `з ${since} · ${ago(p.duration_s)} · ${p.channels.includes("live") ? "наживо" : "відібрані фрази"}`));
+        list.append(card);
+      }
+      box.replaceChildren(title, summary, list);
+      const names = new Map((data.devices || []).map(p => [p.id, p.name]));
+      for (const label of document.querySelectorAll("[data-radio-device]")) label.textContent = names.get(label.dataset.radioDevice) || "Android · назва поки недоступна";
+      for (const who of document.querySelectorAll("[data-user-devices]")) {
+        const devices = new Map((data.devices || []).filter(p => p.user_id === who.dataset.userDevices).map(p => [p.id, p]));
+        for (const id of JSON.parse(who.dataset.deviceIds || "[]")) if (!devices.has(id)) devices.set(id, { name: "Android", platform: "назва поки недоступна" });
+        who.replaceChildren(...[...devices.values()].map(p => el("div", "muted small", `${p.name} · ${p.platform}`)));
+      }
+    } catch (_) {
+      box.replaceChildren(el("p", "muted small", "Не вдалося оновити список слухачів."));
+    }
+  }
+
   async function users() {
     const archived = $("users-archived").checked;
     const result = await request(archived ? "/api/users?archived=true" : "/api/users");
     if (archived !== $("users-archived").checked) return;
     const table = $("users"), head = el("tr");
     table.replaceChildren();
-    const headers = archived ? ["Користувач", "Tailscale", ""] : ["", "Користувач", "Назва", "Tailscale", "Роль", "Сповіщення", "Ефір", ""];
+    const headers = archived ? ["Користувач", "Tailscale", ""] : ["Доступ", "Користувач", "Назва", "Додатково", "Роль", "Telegram", "Ефір і передача", ""];
     headers.forEach((text, index) => {
       const access = !archived && index === 0;
       const cell = el("th", access ? "user-access" : "", text);
@@ -158,10 +186,11 @@
     }
     for (const u of result.items) {
       const row = el("tr"), who = el("td", "user-identity");
+      row.classList.toggle("user-card", !archived);
       who.append(el("div", "", u.telegram_name || (u.username ? "@" + u.username : "—")),
         el("div", "muted small", `${u.username && u.telegram_name ? "@" + u.username + " · " : ""}${u.user_id}`));
-      if (u.android_connected) who.append(el("div", "muted small",
-        u.enabled && u.android_listen ? "Android · прямий ефір" : "Android · доступ відкликано"));
+      const liveDevices = el("div"); liveDevices.dataset.userDevices = u.user_id;
+      liveDevices.dataset.deviceIds = JSON.stringify((u.devices || []).map(d => d.id)); who.append(liveDevices);
       const identities = el("td", "small"); identities.dataset.tailscaleFor = u.user_id;
       const archive = el("button", "ghost", archived ? "Відновити" : "Прибрати");
       archive.dataset.userArchive = u.user_id;
@@ -200,23 +229,32 @@
       const android = el("input"); android.type = "checkbox"; android.checked = u.android_listen;
       android.dataset.androidListen = u.user_id;
       const air = el("label", "inline");
-      air.title = "Прямий ефір в Android після підключення через Telegram";
+      air.title = "Дозвіл слухати на прив’язаних пристроях; власні пристрої адміністратора Tailscale мають окремий довірений доступ";
       air.append(android, document.createTextNode(" Слухати наживо"));
+      const transmit = el("select");
+      for (const [value, text] of [["default", "Передача: лише власник"], ["yes", "Передача: дозволено"], ["no", "Передача: заборонено"]]) {
+        const option = el("option", "", text); option.value = value; transmit.append(option);
+      }
+      transmit.value = u.radio_transmit === true ? "yes" : u.radio_transmit === false ? "no" : "default";
+      transmit.setAttribute("aria-label", `Передача для ${u.name}`);
       const save = el("button", "", "Зберегти");
       save.addEventListener("click", () => action(async () => {
         if (u.role === "admin" && (role.value !== "admin" || !enabled.checked)
             && !twice(save, "Забрати доступ адміністратора? Ще раз")) return;
         await request(`/api/users/${u.user_id}`, "PUT", { role: role.value, enabled: enabled.checked,
           display_name: name.value, notify_mode: mode.value, android_listen: android.checked,
+          radio_transmit: transmit.value === "default" ? null : transmit.value === "yes",
           expected_version: u.version });
         await users(); note("Користувача збережено.");
       }));
       const cells = [el("td", "user-access"), who, el("td"), identities, el("td"), el("td"), el("td"), el("td")];
       cells[0].append(access); cells[2].append(name); cells[4].append(role); cells[5].append(mode);
-      cells[6].append(air); cells[7].append(save, archive);
+      cells[6].append(air, transmit); cells[7].append(save, archive);
+      cells.forEach((cell, i) => { cell.dataset.label = headers[i]; });
       row.append(...cells); table.append(row);
     }
     await loadTailscaleUsers(result.items, archived);
+    connectedListeners();   // жива статистика не затримує збереження картки
   }
 
   function tailscaleListen(identity) {
@@ -280,9 +318,10 @@
           note("Профіль Tailscale від’єднано.");
         }));
         profile.append(unlink);
-        entry.append(tailscaleListen(identity));
       }
-      cell.append(entry);
+      let details = cell.querySelector("details");
+      if (!details) { details = el("details"); details.append(el("summary", "", "Мережева прив’язка")); cell.append(details); }
+      details.append(entry);
     }
     if (!unlinked.length) return;
     const options = new Map(accounts.map(u => [u.user_id, `${u.name} · ${u.user_id}`]));

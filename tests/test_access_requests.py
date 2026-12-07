@@ -149,7 +149,7 @@ def test_start_from_stranger_notifies_admin_once(db_path):
     buttons = [b["callback_data"] for row in json.loads(markup)["inline_keyboard"] for b in row]
     token = request_token(db_path, 2002)
     assert re.fullmatch(r"[0-9a-f]{8}", token)
-    assert buttons == [f"acc:viewer:2002:{token}", f"acc:editor:2002:{token}", f"acc:reject:2002:{token}"]
+    assert buttons == [f"acc:viewer:2002:{token}", f"acc:reject:2002:{token}"]
     assert "надіслано" in to_user[0][0] and "Очікуйте" in to_user[1][0]
 
 
@@ -365,8 +365,7 @@ def test_start_adds_android_link_for_enabled_user(db_path, monkeypatch):
     service.handle_update(start_from({"id": ADMIN}))
     markup = next(markup for _, chat, markup in sent(service) if chat == ADMIN and markup)
     buttons = json.loads(markup)["inline_keyboard"]
-    activate, download = (urlsplit(row[0]["url"]) for row in buttons[-2:])
+    activate = urlsplit(buttons[-1][0]["url"])
     assert (activate.netloc, activate.path, activate.query) == ("radio.example", "/android/connect", "")
-    assert (download.netloc, download.path, download.query) == ("radio.example", "/android/download", "")
-    assert activate.fragment == download.fragment
+    assert buttons[-1][0]["text"] == "📱 Підключити Android"
     assert android_enrollment.claim(db_path, activate.fragment)

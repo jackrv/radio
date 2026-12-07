@@ -19,7 +19,8 @@ def base():
         authorized=lambda ip: stream.allow, allow=True, transmit_enabled=False, session="s1", _tx_active=False, ptt_key=None, mode="watch",
         listener_allowed=lambda ip: stream.allow_listener, allow_listener=False,
         listeners=0, channels={"live": channel, "selected": channel}, history=lambda after: [],
-        peers=SimpleNamespace(is_home=lambda ip: True), gate=SimpleNamespace(dropped=0), log=None,
+        peers=SimpleNamespace(is_home=lambda ip: True, can_transmit=lambda ip: stream.allow), gate=SimpleNamespace(dropped=0), log=None,
+        listener_sessions=r.ListenerSessions(),
         mixer=SimpleNamespace(pending_s=0.0), clip_pcm=lambda i: None, on_air=lambda: False)
     stream.features = lambda: r.RadioStream.features(stream)
     server = ThreadingHTTPServer(("127.0.0.1", 0), r._handler_for(stream))
@@ -92,6 +93,7 @@ def test_listener_revocation_closes_an_open_stream(base, monkeypatch):
     base.stream.allow_listener = True
     frames = queue.Queue()
     base.stream.channels["live"] = SimpleNamespace(
+        name="live",
         add_client=lambda: frames, has_client=lambda q: True, drop_client=lambda q: None,
     )
     with urllib.request.urlopen(base.url + "/live.mp3", timeout=2) as response:

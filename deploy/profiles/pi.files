@@ -160,6 +160,7 @@
 /shared/lab_notify.py
 /shared/lab_queue.py
 /shared/lab_results.py
+/shared/listener_sessions.py
 /shared/llm_safety.py
 /shared/mac_service.py
 /shared/management/__init__.py
@@ -207,6 +208,7 @@
 /shared/training_set.py
 /shared/transcript_format.py
 /shared/user_notify_store.py
+/shared/user_radio_permissions.py
 /shared/user_store.py
 /shared/vad.py
 /shared/whisper_result.py

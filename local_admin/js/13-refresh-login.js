@@ -22,6 +22,7 @@
       $("refresh-ring")?.classList?.remove("failed");
       if (SYSTEM_VIEWS.has(view)) await system();
       else if (view === "activity") await activity();
+      else if (view === "users") await connectedListeners();
       else if (view === "recordings") await refreshArchiveNotice();
       else if (view === "experiments") await labQueue();   // хід черги тестів
     } catch (error) {

@@ -13,7 +13,7 @@
     const service = (name, on) => { const alive = process(name); return alive === undefined ? ["", "немає даних"] : alive ? ["ok", on] : ["bad", "зупинено"]; };
     const hot = key => (until[key] || 0) > at;
     const air = live?.air === true, tx = !!live?.transmitting, listeners = live?.listeners || 0, queue = live?.queue || 0;
-    const phones = Array.isArray(live?.phones) ? live.phones : null;
+    const phones = Array.isArray(live?.listeners_now) ? live.listeners_now : null;
     const worker = run("mac", "worker"), model = devicesState?.mac?.model;
     const modelState = model?.state || model;   // рядок або {state}
     // Обмін із Whisper відмічає сама служба розпізнавання; за чергою не вгадуємо.
@@ -38,8 +38,8 @@
       whisper,
       telegram: service("asr", process("tunnel") ? "бот, Mini App" : "бот"),
       panel: ["ok", "ви тут"],
-      iphone: tx ? ["busy", "передає"] : listeners ? ["ok", `слухачів: ${listeners}`]
-        : phones ? [phones.some(p => p.online) ? "ok" : "", `у мережі: ${phones.filter(p => p.online).length}`]
+      iphone: tx ? ["busy", "передає"] : phones ? [phones.length ? "ok" : "", `пристроїв: ${phones.length}`]
+        : listeners ? ["ok", `потоків: ${listeners}`]
         : live?.listeners === undefined ? ["", "немає даних"] : ["", "не підключено"],
     };
     if (sending && nodes.asr[0] === "ok") nodes.asr = ["busy", queue > 1 ? `у черзі ${queue}` : "чекає текст"];
@@ -66,20 +66,20 @@
   // Що змінилося між двома знімками. Перший знімок — лише точка відліку.
   function flowPhoneCards(flow) {
     const fresh = !!flow?.data && flow.age_s < 6;
-    return (Array.isArray(flow?.data?.phones) ? flow.data.phones : []).map(p => ({
-      name: p.name, platform: p.platform, tone: fresh && p.online ? "ok" : "",
-      status: !fresh ? "немає свіжих даних" : p.online ? "у мережі" : "поза мережею"
+    return (Array.isArray(flow?.data?.listeners_now) ? flow.data.listeners_now : []).map(p => ({
+      name: `${p.user_name || "Не прив’язано"} · ${p.name}`, platform: p.platform, tone: fresh ? "ok" : "",
+      status: !fresh ? "немає свіжих даних" : `слухає ${ago(p.duration_s)}`
     }));
   }
   function flowRenderPhones(flow) {
     const box = $("flow-phones"), phones = flowPhoneCards(flow);
-    const key = JSON.stringify([phones, flow?.data?.phones === null]);
+    const key = JSON.stringify([phones, flow?.data?.listeners_now === null]);
     if (key === flowPhonesKey) return;
     flowPhonesKey = key;
     if (!phones.length) {
-      box.replaceChildren(el("span", "muted small", Array.isArray(flow?.data?.phones)
-        ? "Мобільних пристроїв у Tailscale не знайдено."
-        : "Список мобільних пристроїв поки недоступний."));
+      box.replaceChildren(el("span", "muted small", Array.isArray(flow?.data?.listeners_now)
+        ? "Зараз ніхто не слухає ефір."
+        : "Список активних слухачів поки недоступний."));
       return;
     }
     const cards = phones.map(p => {
@@ -88,7 +88,7 @@
         el("strong", "", p.name), el("span", "muted small", `${p.platform} · ${p.status}`));
       return card;
     });
-    box.replaceChildren(...cards, el("span", "muted small flow-phone-hint", "У мережі — доступний через Tailscale; це не означає, що пристрій слухає ефір."));
+    box.replaceChildren(...cards);
   }
   function flowChanges(before, after) {
     if (!before || !after) return [];

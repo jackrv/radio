@@ -227,7 +227,7 @@ private fun RadioPage(model: RadioModel, openSettings: () -> Unit) {
             TextButton(onClick = { uriHandler.openUri(url) }) { Text("Увійти в Tailscale") }
         }
         Spacer(Modifier.weight(1f))
-        if (!model.settings.isGuest) {
+        if (!model.settings.isGuest || model.transmitter.serverEnabled) {
             PttButton(model)
             Spacer(Modifier.height(44.dp))  // над крапками сторінок
         }

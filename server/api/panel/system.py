@@ -61,7 +61,21 @@ def register(app, ctx):
 
     @app.get("/api/flow")
     def flow_state(after: int | None = None, admin=Depends(actor)):
-        return flow.read(after)
+        result = flow.read(after)
+        data = result.get("data")
+        if data and data.get("listeners_now") is not None:
+            from shared.user_radio_permissions import enrich_connections
+            result = {**result, "data": {**data, "listeners_now": enrich_connections(db_path, data["listeners_now"])}}
+        return result
+
+    @app.get("/api/listeners")
+    def current_listeners(admin=Depends(actor)):
+        from shared.user_radio_permissions import enrich_connections
+        snapshot = flow.read()
+        data, age = snapshot.get("data") or {}, snapshot.get("age_s")
+        known = isinstance(age, (int, float)) and age < 6 and isinstance(data.get("listeners_now"), list)
+        return {"available": known, "items": enrich_connections(db_path, data["listeners_now"]) if known else [],
+                "devices": enrich_connections(db_path, data.get("phones") or [])}
 
     mover = None
     if on_mac:

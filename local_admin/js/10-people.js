@@ -187,7 +187,7 @@
     for (const u of result.items) {
       const row = el("tr"), who = el("td", "user-identity");
       row.classList.toggle("user-card", !archived);
-      who.append(el("div", "", u.telegram_name || (u.username ? "@" + u.username : "—")),
+      who.append(el("div", "", u.name),
         el("div", "muted small", `${u.username && u.telegram_name ? "@" + u.username + " · " : ""}${u.user_id}`));
       const liveDevices = el("div"); liveDevices.dataset.userDevices = u.user_id;
       liveDevices.dataset.deviceIds = JSON.stringify((u.devices || []).map(d => d.id)); who.append(liveDevices);

@@ -53,13 +53,14 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
    const controls=await evaluate(`{const user=document.querySelector('[data-tailscale-for="1001"]').closest('tr'),
       access=user.cells[0], unlink=user.querySelector('[data-tailscale-unlink]'),
       toggle=access.querySelector('[role="switch"]'), label=user.querySelector('[data-android-listen]').parentElement;
-      ({blank:!access.textContent.trim(), checked:toggle?.checked, position:access.getBoundingClientRect().left
+      ({accessWidth:access.getBoundingClientRect().width, cardWidth:user.getBoundingClientRect().width, blank:!access.textContent.trim(), checked:toggle?.checked, position:access.getBoundingClientRect().left
         <user.querySelector('.user-identity').getBoundingClientRect().left, unlinkWidth:unlink.offsetWidth,
         unlinkLabel:unlink.getAttribute('aria-label'), air:label.textContent.trim()});}`);
-   if(!controls.blank || !controls.checked || !controls.position || controls.unlinkWidth > 30 ||
+   if(controls.accessWidth>42 || controls.cardWidth>780 || !controls.blank || !controls.checked || !controls.position || controls.unlinkWidth > 30 ||
       !controls.unlinkLabel?.startsWith('Від’єднати') || controls.air !== 'Слухати наживо') {
       throw Error('unexpected user controls at ' + width + ': ' + JSON.stringify(controls));
    }
+   fs.writeFileSync(path.join(root,'users-compact-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
  }
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  await evaluate(`document.querySelector('[data-tailscale-for="1001"] [data-tailscale-unlink]').click()`);

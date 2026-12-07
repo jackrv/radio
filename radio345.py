@@ -519,7 +519,10 @@ def update(target="all", mac=None, pi=None, whisper=None):
         # Служба бере закомічене з цієї папки, навіть якщо тут є незакомічені правки.
         code = update_service(whisper) or code
     if target in ("all", "pi") and code == 0:
-        code = update_pi(pi)
+        if target == "all" and not (ROOT / "deploy/profiles/pi.files").is_file():
+            print("Pi: пропущено — оновлюйте з повного репозиторію на Mac, не з папки служби Whisper")
+        else:
+            code = update_pi(pi)
     return code
 
 
@@ -570,6 +573,9 @@ def update_service(updater=None):
 def update_pi(updater=None):
     """Код Pi = коміт Mac, напряму по SSH. Те саме, що кнопка «Оновити код Pi»."""
     from server import devices, pi_update
+    if not (ROOT / "deploy/profiles/pi.files").is_file():
+        print("Pi: оновлення недоступне в папці служби Whisper; запустіть ./r345 update pi з повного репозиторію на Mac")
+        return 1
     host = devices.pi_host(base_environment({}))
     if not host:
         print("Pi\n  не налаштовано RADIO345_PI_SSH")

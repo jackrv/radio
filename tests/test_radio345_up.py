@@ -454,6 +454,21 @@ def test_update_order_and_stop_on_failure(monkeypatch):
     assert radio345.update("pi") == 0 and done == ["pi"]
 
 
+def test_worker_update_skips_pi_and_explicit_pi_fails_safely(monkeypatch, tmp_path, capsys):
+    from server import devices
+    monkeypatch.setattr(radio345, "ROOT", tmp_path)
+    monkeypatch.setattr(radio345.sys, "platform", "darwin")
+    calls = []
+    monkeypatch.setattr(radio345, "update_mac", lambda _: calls.append("mac") or 0)
+    monkeypatch.setattr(radio345, "update_service", lambda _: calls.append("service") or 0)
+    monkeypatch.setattr(devices, "remote", lambda _: pytest.fail("Worker must not deploy to Pi"))
+    assert radio345.update() == 0
+    assert calls == ["mac", "service"]
+    assert "пропущено" in capsys.readouterr().out
+    assert radio345.update("pi") == 1
+    assert "повного репозиторію" in capsys.readouterr().out
+
+
 def test_named_sets_expand_and_unknown_name_lists_them():
     profile = radio345.load_profile("mac-all")
     assert set(radio345.selected(profile, ["whisper"])) == {"worker", "panel"}

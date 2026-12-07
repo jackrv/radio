@@ -69,6 +69,9 @@ launchd не бачить `~/Documents`, тому служба живе тут, 
 
 ## Що лежить поза проєктом
 
+У скороченій папці служби Whisper `./r345 update` оновлює тільки Mac і пропускає Pi.
+Для оновлення Pi запускайте команду з повного репозиторію на Mac: `./r345 update pi`.
+
 Лише знімок застосунку iPhone для продовження підпису: `~/Library/Application Support/radio345/ios` (до ~80 МБ; macOS не пускає фонові
 процеси в `~/Documents`). Прибрати: `tools/ios_reinstall.sh --remove-agent`, потім `rm -r ~/Library/Application\ Support/radio345`.
 

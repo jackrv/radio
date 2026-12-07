@@ -2,6 +2,7 @@
   const FLOW_PULSE_MS = 4000;   // разова подія (фраза, сповіщення) світиться стільки
   const FLOW_NODES = ["radio", "node", "asr", "db", "whisper", "telegram", "panel", "iphone"];
   const flowUntil = {};
+  let flowPhonesKey = null;
   let flowTimer = null, flowBusy = false, flowLast = null, flowSeq = null, flowShown = null, flowShownAt = 0, flowHome = null, flowDevices = null, flowDevicesAt = 0;
 
   // Чиста функція: знімки → стан вузлів [тон, підпис] і зв’язків (true — дані йдуть).
@@ -12,6 +13,7 @@
     const service = (name, on) => { const alive = process(name); return alive === undefined ? ["", "немає даних"] : alive ? ["ok", on] : ["bad", "зупинено"]; };
     const hot = key => (until[key] || 0) > at;
     const air = live?.air === true, tx = !!live?.transmitting, listeners = live?.listeners || 0, queue = live?.queue || 0;
+    const phones = Array.isArray(live?.phones) ? live.phones : null;
     const worker = run("mac", "worker"), model = devicesState?.mac?.model;
     const modelState = model?.state || model;   // рядок або {state}
     // Обмін із Whisper відмічає сама служба розпізнавання; за чергою не вгадуємо.
@@ -36,7 +38,9 @@
       whisper,
       telegram: service("asr", process("tunnel") ? "бот, Mini App" : "бот"),
       panel: ["ok", "ви тут"],
-      iphone: tx ? ["busy", "передає"] : listeners ? ["ok", `слухачів: ${listeners}`] : live?.listeners === undefined ? ["", "немає даних"] : ["", "не підключено"],
+      iphone: tx ? ["busy", "передає"] : listeners ? ["ok", `слухачів: ${listeners}`]
+        : phones ? [phones.some(p => p.online) ? "ok" : "", `у мережі: ${phones.filter(p => p.online).length}`]
+        : live?.listeners === undefined ? ["", "немає даних"] : ["", "не підключено"],
     };
     if (sending && nodes.asr[0] === "ok") nodes.asr = ["busy", queue > 1 ? `у черзі ${queue}` : "чекає текст"];
     if (hot("telegram") && nodes.telegram[0] === "ok") nodes.telegram = ["busy", "надсилання"];
@@ -60,6 +64,32 @@
       passed: passed ? `✓ ${line(...passed)}` : typeof min === "number" ? `поріг ${min}` : known ? line(last, level.phrase_age_s) : "" };
   }
   // Що змінилося між двома знімками. Перший знімок — лише точка відліку.
+  function flowPhoneCards(flow) {
+    const fresh = !!flow?.data && flow.age_s < 6;
+    return (Array.isArray(flow?.data?.phones) ? flow.data.phones : []).map(p => ({
+      name: p.name, platform: p.platform, tone: fresh && p.online ? "ok" : "",
+      status: !fresh ? "немає свіжих даних" : p.online ? "у мережі" : "поза мережею"
+    }));
+  }
+  function flowRenderPhones(flow) {
+    const box = $("flow-phones"), phones = flowPhoneCards(flow);
+    const key = JSON.stringify([phones, flow?.data?.phones === null]);
+    if (key === flowPhonesKey) return;
+    flowPhonesKey = key;
+    if (!phones.length) {
+      box.replaceChildren(el("span", "muted small", Array.isArray(flow?.data?.phones)
+        ? "Мобільних пристроїв у Tailscale не знайдено."
+        : "Список мобільних пристроїв поки недоступний."));
+      return;
+    }
+    const cards = phones.map(p => {
+      const card = el("div", "flow-phone-card");
+      card.append(el("span", `service-dot ${p.tone === "ok" ? "on" : ""}`, ""),
+        el("strong", "", p.name), el("span", "muted small", `${p.platform} · ${p.status}`));
+      return card;
+    });
+    box.replaceChildren(...cards, el("span", "muted small flow-phone-hint", "У мережі — доступний через Tailscale; це не означає, що пристрій слухає ефір."));
+  }
   function flowChanges(before, after) {
     if (!before || !after) return [];
     const grew = key => typeof before[key] === "number" && typeof after[key] === "number" && after[key] > before[key];
@@ -72,6 +102,7 @@
     return found;
   }
   function flowRender(flow) {
+    flowRenderPhones(flow);
     const at = Date.now();
     const m = flowModel(flow, flowDevices, flowUntil, at);
     for (const name of FLOW_NODES) {

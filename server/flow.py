@@ -17,7 +17,21 @@ RETRY_S = 5.0
 WAIT_S = 1.5
 PORT = 8346        # config.RADIO_STREAM_PORT
 
-PROBE = REMOTE_PLACE + r'''
+PHONE_MODEL = r'''
+def mobile_devices(status):
+    peers = status.get("Peer") or {}
+    result = []
+    for peer in peers.values():
+        system = str(peer.get("OS") or "").lower()
+        if system not in ("ios", "android") or peer.get("Expired"):
+            continue
+        name = str(peer.get("HostName") or ("iPhone" if system == "ios" else "Android"))[:80]
+        result.append({"id": str(peer.get("ID") or name), "name": name,
+                       "platform": "iOS" if system == "ios" else "Android", "online": peer.get("Online") is True})
+    return sorted(result, key=lambda p: (not p["online"], p["name"].casefold(), p["id"]))
+'''
+
+PROBE = REMOTE_PLACE + PHONE_MODEL + r'''
 import json, os, shutil, sqlite3, subprocess, sys, time, urllib.request
 root, port = os.path.expanduser(sys.argv[1]), sys.argv[2]
 cli = shutil.which("tailscale") or "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
@@ -71,6 +85,13 @@ for tick in range(7200):
     except ValueError:
         slow["min_rms"] = None
     out.update(slow)
+    if tick % 40 == 0:
+        try:
+            response = subprocess.run([cli, "status", "--json"], capture_output=True, text=True, timeout=3, check=True)
+            slow["phones"] = mobile_devices(json.loads(response.stdout))
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+            slow["phones"] = None
+        out["phones"] = slow["phones"]
     if ip is None and time.monotonic() - checked > 15:
         ip, checked = address(), time.monotonic()
     try:

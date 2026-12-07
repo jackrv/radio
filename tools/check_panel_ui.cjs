@@ -383,6 +383,19 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  fs.writeFileSync(path.join(root,'row-warning-jump.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
  console.log('flows: row 25 error jumps through search filter, highlights and selects actual numbered row at 1440/390 px');
 
+ // Автоматичні мобільні пристрої: синтетичні дані, без реальної мережі Tailscale.
+ await evaluate(`{const original=window.fetch.bind(window);let seq=0;window.fetch=async (...args)=>{
+  if(String(args[0]).startsWith('/api/flow')) { await new Promise(r=>setTimeout(r,250));return new Response(JSON.stringify({seq:++seq,home:'pi',age_s:0,data:{phones:[{name:'Test phone',platform:'iOS',online:true},{name:'Test tablet',platform:'Android',online:false}]}}),{headers:{'Content-Type':'application/json'}}); }
+  return original(...args);
+ };document.querySelector('[data-group="system"]').click();}`);
+ await evaluate(`[...document.querySelectorAll('#tabs button')].find(b=>b.textContent.includes('Схема')).click()`);
+ await until(()=>evaluate(`document.querySelectorAll('#flow-phones .flow-phone-card').length===2`));
+ for(const width of [1440,390]) {
+  await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+  const cards=await evaluate(`{const box=document.querySelector('#flow-phones');({text:box.textContent,inside:[...box.querySelectorAll('.flow-phone-card')].every(c=>{const r=c.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})});}`);
+  if(!cards.inside||!cards.text.includes('Android · поза мережею')||!cards.text.includes('iOS · у мережі'))throw Error('mobile devices layout '+JSON.stringify(cards));
+ }
+ console.log('flows: mobile devices discovered, network status distinct from listening, 1440/390 px');
  const screenshot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(root,'panel.png'),Buffer.from(screenshot.data,'base64'));
  await send('Emulation.setDeviceMetricsOverride',{width:1100,height:800,deviceScaleFactor:1,mobile:false});
  await evaluate(`document.querySelector('[data-group="people"]').click()`);

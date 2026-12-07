@@ -359,7 +359,7 @@
       <section data-panel="flow" hidden>
         <article class="panel">
           <div class="panel-head"><h2>Схема</h2><span id="flow-status" class="small" role="status">Чекаю дані з дому…</span></div>
-          <div class="flow-scroll"><svg class="flow" viewBox="0 0 960 440" role="group" aria-label="Схема роботи: рація — дім — Telegram, панель, iPhone; Whisper на Mac">
+          <div class="flow-scroll"><svg class="flow" viewBox="0 0 960 440" role="group" aria-label="Схема роботи: рація — дім — Telegram, панель, мобільні пристрої; Whisper на Mac">
             <rect class="flow-home" x="200" y="150" width="525" height="165" rx="16"/><text id="flow-home-title" x="225" y="184">Дім</text>
             <path id="flow-edge-air" class="flow-edge" d="M150 230H225"/>
             <path id="flow-edge-tx" class="flow-edge" d="M225 255H150"/>
@@ -379,8 +379,9 @@
             <g id="flow-whisper" class="flow-node"><rect x="385" y="23" width="210" height="75" rx="12"/><circle cx="399" cy="37" r="4"/><text class="flow-title" x="490" y="58.5">Whisper</text><text class="flow-sub" x="490" y="78.5">—</text></g>
             <g id="flow-telegram" class="flow-node"><rect x="800" y="110" width="140" height="75" rx="12"/><circle cx="814" cy="124" r="4"/><text class="flow-title" x="870" y="145.5">Telegram</text><text class="flow-sub" x="870" y="165.5">—</text></g>
             <g id="flow-panel" class="flow-node"><rect x="800" y="212" width="140" height="75" rx="12"/><circle cx="814" cy="226" r="4"/><text class="flow-title" x="870" y="247.5">Панель</text><text class="flow-sub" x="870" y="267.5">—</text></g>
-            <g id="flow-iphone" class="flow-node"><rect x="225" y="362" width="140" height="64" rx="12"/><circle cx="239" cy="376" r="4"/><text class="flow-title" x="295" y="392">iPhone</text><text class="flow-sub" x="295" y="412">—</text></g>
+            <g id="flow-iphone" class="flow-node"><rect x="225" y="362" width="140" height="64" rx="12"/><circle cx="239" cy="376" r="4"/><text class="flow-title" x="295" y="392">Пристрої</text><text class="flow-sub" x="295" y="412">—</text></g>
           </svg></div>
+          <div id="flow-phones" class="flow-phones" aria-label="Мобільні пристрої Tailscale"></div>
           <p class="muted small flow-legend"><span class="ok">працює</span><span class="busy">ідуть дані</span><span class="warn">пауза</span><span class="bad">зупинено</span><span>немає даних / не підключено</span></p>
         </article>
       </section>

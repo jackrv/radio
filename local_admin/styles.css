@@ -1775,6 +1775,11 @@ button.armed { background: #4b2427; color: var(--bad); border: 1px solid #6b3b3b
 .flow .flow-sub { fill: var(--muted); }
 .flow #flow-home-title { fill: var(--cyan); font-size: 16px; font-weight: 600; text-anchor: start; }
 .flow-home { fill: #142036; stroke: var(--cyan); stroke-width: 2; stroke-dasharray: 7 6; }
+.flow-phones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.flow-phone-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; min-width: 160px; max-width: 100%; }
+.flow-phone-card strong { overflow-wrap: anywhere; }
+.flow-phone-card > .small { grid-column: 2; }
+.flow-phone-hint { flex-basis: 100%; }
 .flow-node { color: var(--off); }
 .flow-node rect { fill: var(--surface2); stroke: currentColor; stroke-width: 1.5; transition: stroke .3s; }
 .flow-node circle { fill: currentColor; }

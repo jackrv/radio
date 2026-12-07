@@ -3,7 +3,17 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const source=require('./panel_source.cjs');
 const c=vm.createContext({ago:s=>`${s} с`});
-vm.runInContext(source.slice(source.indexOf('  function flowModel('),source.indexOf('  function flowRender('))+'\nglobalThis.m=flowModel;globalThis.ch=flowChanges;',c);
+vm.runInContext(source.slice(source.indexOf('  function flowModel('),source.indexOf('  function flowRender('))+'\nglobalThis.m=flowModel;globalThis.ch=flowChanges;globalThis.cards=flowPhoneCards;',c);
+
+test('mobile cards distinguish network presence from listening and stale data',()=>{
+ const flow={age_s:0,data:{phones:[{name:'Test phone',platform:'iOS',online:true},{name:'Test tablet',platform:'Android',online:false}]}};
+ assert.equal(c.cards(flow)[0].status,'у мережі');
+ assert.equal(c.cards(flow)[1].status,'поза мережею');
+ flow.age_s=10;
+ assert.equal(c.cards(flow)[0].status,'немає свіжих даних');
+ assert.equal(c.cards(flow)[0].tone,'');
+ assert.equal(c.cards({data:{phones:null}}).length,0);
+});
 const devices={marker:'pi',mac:{processes:{worker:{alive:true}},model:'ready'},pi:{processes:{node:{alive:true},asr:{alive:true}}}};
 const snap=extra=>({home:'pi',age_s:1,data:{node:'listening',queue:0,segment:null,event:1,sent:1,air:false,transmitting:false,listeners:0,...extra}});
 test('idle system shows services without moving data',()=>{

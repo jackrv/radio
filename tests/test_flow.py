@@ -8,6 +8,21 @@ from server.asr_service import whisper_state
 from shared import home_marker
 
 
+def test_mobile_devices_are_discovered_without_exposing_addresses():
+    scope = {}
+    exec(f.PHONE_MODEL, scope)
+    phones = scope["mobile_devices"]({"Peer": {
+        "a": {"ID": "a", "OS": "iOS", "HostName": "Test phone", "Online": True, "TailscaleIPs": ["100.64.0.2"]},
+        "b": {"ID": "b", "OS": "android", "HostName": "Test tablet", "Online": False},
+        "c": {"ID": "c", "OS": "linux", "HostName": "Test server", "Online": True},
+        "d": {"ID": "d", "OS": "iOS", "Expired": True},
+    }})
+    assert [p["platform"] for p in phones] == ["iOS", "Android"]
+    assert [p["online"] for p in phones] == [True, False]
+    assert "100.64.0.2" not in json.dumps(phones)
+    assert scope["mobile_devices"]({}) == []
+
+
 def wait(check):
     end = time.monotonic() + 10
     while not check():

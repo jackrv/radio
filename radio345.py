@@ -377,7 +377,17 @@ def doctor(run=subprocess.run):
 def data_rows(run):
     """База, діагностика й ефір — того пристрою, де дім: на Mac застигла копія була б хибною тривогою."""
     command, where = [sys.executable, "-m", "tools.diagnose", "--rows"], ""
-    if sys.platform == "darwin" and home_marker.foreign(ROOT) == "pi":
+    remote_home = sys.platform == "darwin" and home_marker.foreign(ROOT) == "pi"
+    if sys.platform == "darwin" and home_marker.read(ROOT) is None:
+        from server import devices
+        from shared import pull_backup
+        host = devices.pi_host(base_environment({}))
+        if host:
+            try:
+                remote_home = pull_backup.remote_home(host) == "pi"
+            except (OSError, ValueError, subprocess.SubprocessError):
+                return [(False, "Дані Pi", "не вдалося перевірити дім системи")]
+    if remote_home:
         from server import devices
         host = devices.pi_host(base_environment({}))
         if not host:
@@ -399,9 +409,14 @@ def mac_rows(run):
         state = devices.remote(host)
         if state.get("reachable"):
             on = [n for n, p in state["processes"].items() if p["alive"]]
-            same = state.get("code") == devices.code_hash()
+            try:
+                local_code = devices.code_hash()
+            except OSError:
+                local_code = None   # скорочена поставка worker не містить файлів Pi
+            same = bool(local_code) and state.get("code") == local_code
+            code_text = ("як на Mac" if same else "інший: «Оновити код Pi» в панелі") if local_code else "не порівняно: у цій поставці немає повного коду Pi"
             rows += [(True, "Pi", "працює: " + (", ".join(on) or "нічого")),
-                     (True if same else None, "Код на Pi", "як на Mac" if same else "інший: «Оновити код Pi» в панелі")]
+                     (True if same else None, "Код на Pi", code_text)]
         else:
             rows.append((False, "Pi", state.get("error", "недоступна")))
     text = capture(run, ["/bin/bash", str(ROOT / "tools" / "ios_reinstall.sh"), "--status"])
@@ -411,7 +426,13 @@ def mac_rows(run):
     if "Агент" in ios:
         rows.append((ios["Агент"] == "увімкнено", "Продовження підпису", ios["Агент"]))
     info = pull_backup.overview()
-    rows.append((True if info["count"] else None, "Копії Pi", f"{info['count']} з {info['keep']}"
+    root = service_root()
+    if root:
+        service_info = pull_backup.overview(place(root, ".local-backups") / "pi")
+        if service_info["age_h"] is not None and (info["age_h"] is None or service_info["age_h"] < info["age_h"]):
+            info = service_info
+    fresh = info["age_h"] is not None and 0 <= info["age_h"] < pull_backup.STALE_H
+    rows.append((True if fresh else False, "Копії Pi", f"{info['count']} з {info['keep']}"
                  + (f", остання {info['age_h']:.0f} год тому" if info["age_h"] is not None else "")))
     return rows
 

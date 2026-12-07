@@ -168,7 +168,23 @@ def test_daily_copy_only_when_home_is_on_pi(tmp_path, home, age, host, expected)
     out, calls = tmp_path / "out", []
     if age is not None:
         copy_at(out, age)
-    assert b.Daily(tmp_path, host, out, pull=lambda *a: calls.append(a)).step() is expected and bool(calls) is expected
+    assert b.Daily(tmp_path, host, out, pull=lambda *a: calls.append(a), probe=lambda _: "").step() is expected and bool(calls) is expected
+
+
+@pytest.mark.parametrize("remote,expected", [("pi", True), ("mac", False), ("", False)])
+def test_service_without_local_home_checks_pi(tmp_path, remote, expected):
+    calls = []
+    daily = b.Daily(tmp_path, "pi@test", tmp_path / "out", pull=lambda *a: calls.append(a), probe=lambda _: remote)
+    assert daily.step() is expected
+    assert bool(calls) is expected
+
+
+def test_daily_starts_without_waiting_half_an_hour(tmp_path):
+    daily = b.Daily(tmp_path, "pi@test")
+    calls = []
+    daily.step = lambda: (calls.append(True), daily.stop.set())
+    daily.run()
+    assert calls == [True]
 
 
 def test_daily_failure_is_quiet(tmp_path):

@@ -292,6 +292,7 @@ def doctor(monkeypatch, capsys, remote, ios="Встановлено: 1 дн. т�
     from server import devices
     from shared import pull_backup
     monkeypatch.setattr(radio345, "show_status", lambda control, title="": 0)
+    monkeypatch.setattr(radio345, "service_root", lambda: None)
     monkeypatch.setattr(devices, "pi_host", lambda env: "pi@test")
     monkeypatch.setattr(devices, "remote", lambda host: remote)
     monkeypatch.setattr(devices, "code_hash", lambda: "same")
@@ -306,6 +307,59 @@ def doctor(monkeypatch, capsys, remote, ios="Встановлено: 1 дн. т�
         return SimpleNamespace(stdout=out if "--rows" in command[-1] else ios)
     code = radio345.doctor(run=run)
     return code, capsys.readouterr().out
+
+
+@pytest.mark.parametrize("age,healthy", [(5, True), (49, False), (None, False), (-1, False)])
+def test_doctor_backup_freshness(monkeypatch, age, healthy):
+    from shared import pull_backup
+    from types import SimpleNamespace
+    monkeypatch.setattr(radio345, "base_environment", lambda _: {})
+    monkeypatch.setattr(radio345, "service_root", lambda: None)
+    monkeypatch.setattr(pull_backup, "overview", lambda: {"count": int(age is not None), "keep": 3, "age_h": age})
+    rows = radio345.mac_rows(lambda *a, **k: SimpleNamespace(stdout=""))
+    assert next(row[0] for row in rows if row[1] == "Копії Pi") is healthy
+
+
+def test_doctor_prefers_fresh_service_backup(monkeypatch, tmp_path):
+    from shared import pull_backup
+    from types import SimpleNamespace
+    monkeypatch.setattr(radio345, "base_environment", lambda _: {})
+    monkeypatch.setattr(radio345, "service_root", lambda: tmp_path)
+    monkeypatch.setattr(pull_backup, "overview", lambda out=None: {"count": 1, "keep": 3, "age_h": 1 if out else 230})
+    rows = radio345.mac_rows(lambda *a, **k: SimpleNamespace(stdout=""))
+    row = next(row for row in rows if row[1] == "Копії Pi")
+    assert row[0] is True and "1 год" in row[2]
+
+
+def test_doctor_in_sparse_worker_without_pi_manifest(monkeypatch, tmp_path):
+    from server import devices
+    from shared import pull_backup
+    from types import SimpleNamespace
+    monkeypatch.setattr(radio345, "base_environment", lambda _: {"RADIO345_PI_SSH": "pi@test"})
+    monkeypatch.setattr(radio345, "service_root", lambda: None)
+    monkeypatch.setattr(devices, "remote", lambda _: {"reachable": True, "processes": {}, "code": "remote"})
+    original = devices.code_hash
+    monkeypatch.setattr(devices, "code_hash", lambda: original(tmp_path))
+    monkeypatch.setattr(pull_backup, "overview", lambda: {"count": 1, "keep": 3, "age_h": 1})
+    rows = radio345.mac_rows(lambda *a, **k: SimpleNamespace(stdout=""))
+    assert next(row for row in rows if row[1] == "Код на Pi")[0] is None
+    assert any(row[1] == "Копії Pi" for row in rows)
+
+
+def test_worker_doctor_checks_remote_data_without_local_marker(monkeypatch):
+    from shared import pull_backup
+    from types import SimpleNamespace
+    monkeypatch.setattr(radio345.sys, "platform", "darwin")
+    monkeypatch.setattr(radio345.home_marker, "read", lambda _: None)
+    monkeypatch.setattr(radio345.home_marker, "foreign", lambda _: None)
+    monkeypatch.setattr(radio345, "base_environment", lambda _: {"RADIO345_PI_SSH": "pi@test"})
+    monkeypatch.setattr(pull_backup, "remote_home", lambda _: "pi")
+    commands = []
+    def run(command, **kwargs):
+        commands.append(command)
+        return SimpleNamespace(stdout='[["База", "ціла", true]]')
+    assert radio345.data_rows(run) == [(True, "База Pi", "ціла")]
+    assert commands[0][0] == "ssh"
 
 
 def test_doctor_is_aligned_and_complete(monkeypatch, capsys):

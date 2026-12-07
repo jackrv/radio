@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = place(ROOT, ".local-backups") / "pi"
 DUE_H = 20
 KEEP = 3
+STALE_H = 48
 NAMES = ("events.db", "index.sqlite3")
 STAMP = re.compile(r"\d{8}T\d{6}Z")
 MAX_BYTES = 2 * 1024 ** 3
@@ -189,23 +190,40 @@ def overview(out=None):
     return {"count": len(copies), "bytes": size, "age_h": latest(out)[1], "keep": KEEP}
 
 
+def remote_home(host):
+    """Перевірити дім на Pi без читання бази чи секретів."""
+    script = '''import json,pathlib
+r=pathlib.Path.home()/"radio345-hub"
+p=next((p for p in (r/".local-data/home.json",r/".local-home.json") if p.is_file()),None)
+print(json.loads(p.read_text()).get("home","") if p else "")
+'''
+    result = subprocess.run(ssh_command(host, "radio345-hub"), input=script,
+                            capture_output=True, text=True, timeout=30, check=True)
+    return result.stdout.strip()
+
+
 class Daily:
     """Фон r345 на Mac: копія раз на добу, лише коли дім на Pi. Збій не заважає службам; наступна спроба — за пів години."""
 
-    def __init__(self, root, host, out=None, pull=None, log=None):
+    def __init__(self, root, host, out=None, pull=None, log=None, probe=None):
         self.root, self.host, self.out = Path(root), host, Path(out or OUT)
         self.pull, self.log, self.stop = pull, log or logging.getLogger("radio.pi_backup"), threading.Event()
+        self.probe = probe or remote_home
 
     def step(self):
         """True — копію знято."""
         from shared import home_marker
         marker = home_marker.read(self.root)
-        if not self.host or not marker or marker["home"] != "pi":
+        if not self.host or (marker and marker["home"] != "pi"):
             return False
         age = latest(self.out)[1]
         if age is not None and 0 <= age < DUE_H:
             return False
         try:
+            # Окрема служба Mac не має локального маркера дому: перевіряємо Pi,
+            # а не вважаємо відсутність конфігурації дозволом на копіювання.
+            if marker is None and self.probe(self.host) != "pi":
+                return False
             (self.pull or pull)(ssh_command(self.host, "radio345-hub"), self.out)
         except (OSError, ValueError, RuntimeError, tarfile.TarError, sqlite3.Error, subprocess.SubprocessError) as exc:
             self.log.warning("Копію баз Pi не знято: %s", type(exc).__name__)
@@ -213,6 +231,7 @@ class Daily:
         return True
 
     def run(self, interval=1800):
+        self.step()
         while not self.stop.wait(interval):
             self.step()
 

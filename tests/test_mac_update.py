@@ -64,6 +64,41 @@ def test_same_code_changes_nothing(world):
     assert finish(world) == {"phase": "done", "changed": False} and world.restarted == []
 
 
+@pytest.mark.parametrize("fail_import", [False, True])
+def test_sparse_worker_checkout_tracks_manifest_and_restores_it_on_rollback(world, fail_import):
+    manifest = u.WORKER_MANIFEST
+    old_paths = f"/{manifest}\n/a.py\n"
+    before = world.commit(manifest, old_paths)
+    git(world.mac, "pull", "-q", "--ff-only")
+    subprocess.run(["git", "-C", str(world.mac), "sparse-checkout", "set", "--no-cone", "--stdin"],
+                   input=old_paths, text=True, env=ENV, check=True)
+    world.commit("shared/new_worker_dependency.py", "")
+    after = world.commit(manifest, f"/{manifest}\n/shared/new_worker_dependency.py\n")
+    dependency = world.mac / "shared/new_worker_dependency.py"
+    run = world.updater.run
+
+    def check_import(command, **kwargs):
+        if command[0] == sys.executable:
+            assert dependency.is_file()
+            assert not (world.mac / "a.py").exists()
+        return run(command, **kwargs)
+
+    world.updater.run = check_import
+    world.fail = "import" if fail_import else None
+    state = finish(world)
+    assert world.python == ["import"]
+    if fail_import:
+        assert state["phase"] == "failed"
+        assert git(world.mac, "rev-parse", "HEAD") == before
+        assert (world.mac / "a.py").is_file() and not dependency.exists()
+        assert world.restarted == []
+    else:
+        assert state["phase"] == "done"
+        assert git(world.mac, "rev-parse", "HEAD") == after
+        assert dependency.is_file() and world.restarted == [("restart", ["asr"])]
+    assert git(world.mac, "status", "--porcelain") == ""
+
+
 def test_changed_requirements_are_installed_and_supervisor_is_reported(world):
     world.commit("deploy/requirements/base.txt")
     world.commit("radio345.py")
@@ -155,7 +190,7 @@ def test_service_folder_takes_main_of_the_dev_folder_without_github(tmp_path):
     updater = u.MacUpdate(service, run, control, source=str(dev), python="/service/python")
     updater.start(); updater.thread.join(30)
     assert updater.state["changed"] is True and git(service, "rev-parse", "HEAD") == git(dev, "rev-parse", "HEAD")
-    assert calls == [["-c", "import server.radio_node,server.asr_service,server.api.local_dashboard,server.api.local_server,worker.asr_worker,radio345"]]
+    assert calls == [["-c", "import " + u.MODULES]]
     assert restarted == [("restart", ["worker"])]
 
 

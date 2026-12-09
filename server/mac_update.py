@@ -9,8 +9,9 @@ from pathlib import Path
 from shared.busy import Busy, exclusive
 
 CHECK_S = 600.0
-MODULES = "server.radio_node,server.asr_service,server.api.local_dashboard,server.api.local_server,worker.asr_worker,radio345"
+MODULES = "server.radio_node,server.asr_service,server.api.local_dashboard,server.api.local_server,worker.asr_worker,radio345,shared.radio_stream"
 SUPERVISOR = ("radio345.py", "shared/r345_control.py", "shared/process_guard.py", "shared/conflict.py")
+WORKER_MANIFEST = "deploy/profiles/mac-worker.files"
 
 
 class UpdateError(Exception):
@@ -26,9 +27,10 @@ class MacUpdate:
         self.state, self.thread, self.guard = {"phase": "idle"}, None, threading.Lock()
         self._checked, self._available = float("-inf"), None
 
-    def git(self, *args, timeout=60):
+    def git(self, *args, timeout=60, input_text=None):
+        stdin = {"stdin": subprocess.DEVNULL} if input_text is None else {"input": input_text}
         try:
-            done = self.run(["git", "-C", str(self.root), *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
+            done = self.run(["git", "-C", str(self.root), *args], **stdin, capture_output=True, text=True, timeout=timeout,
                             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         except (OSError, subprocess.TimeoutExpired):
             return None
@@ -85,6 +87,7 @@ class MacUpdate:
             raise UpdateError("GitHub недоступний: перевірте інтернет" if self.source == "origin" else "Папка розробки недоступна")
         target = self.git("rev-parse", "FETCH_HEAD")
         if self.git("merge-base", "--is-ancestor", target, "HEAD") is not None:
+            self.refresh_worker_checkout()
             self.state = {"phase": "done", "changed": False}
             return
         if self.git("merge-base", "--is-ancestor", "HEAD", target) is None:
@@ -94,12 +97,17 @@ class MacUpdate:
             raise UpdateError("Не вдалося застосувати оновлення")
         self.state = {"phase": "checking"}
         try:
+            self.refresh_worker_checkout()
             if any(n.startswith("deploy/requirements/") for n in changed):
                 self._python("-m", "pip", "install", "-q", "-r", self.requirements(), error="Залежності не встановилися")
             self._python("-c", "import " + ",".join(self.modules()), error="Новий код не завантажується")
         except UpdateError as exc:
             if self.git("reset", "-q", "--keep", before) is None:
                 raise UpdateError(f"{exc}; повернути попередній код не вдалося") from None
+            try:
+                self.refresh_worker_checkout()
+            except UpdateError:
+                raise UpdateError(f"{exc}; попередній коміт повернуто, список файлів не відновлено") from None
             raise UpdateError(f"{exc}; повернуто попередній") from None
         self.state = {"phase": "restarting"}
         restart_all = any(n in SUPERVISOR for n in changed)
@@ -108,6 +116,17 @@ class MacUpdate:
             if running:
                 self.control.request("restart", [n for n, p in running["processes"].items() if p.get("wanted", True)])
         self.state = {"phase": "done", "changed": True, "supervisor": restart_all, "at": time.time()}
+
+    def refresh_worker_checkout(self):
+        manifest = self.root / WORKER_MANIFEST
+        if not manifest.is_file() or self.git("config", "--bool", "--get", "core.sparseCheckout") != "true":
+            return
+        try:
+            paths = manifest.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise UpdateError("Не вдалося прочитати список файлів профілю mac-worker") from exc
+        if self.git("sparse-checkout", "set", "--no-cone", "--stdin", input_text=paths) is None:
+            raise UpdateError("Не вдалося застосувати список файлів профілю mac-worker")
 
     def modules(self):
         """Лише модулі, що є в цій папці: служба Whisper (профіль mac-worker) має частину файлів."""

@@ -298,7 +298,7 @@ def doctor(monkeypatch, capsys, remote, ios="Встановлено: 1 дн. т�
     monkeypatch.setattr(devices, "code_hash", lambda: "same")
     monkeypatch.setattr(pull_backup, "overview", lambda: {"count": 1, "keep": 3, "age_h": 5.0})
     monkeypatch.setattr(radio345.sys, "platform", "darwin")
-    monkeypatch.setattr(radio345.home_marker, "foreign", lambda root: home)
+    monkeypatch.setattr(radio345.home_marker, "read", lambda root: {"home": home or "mac", "epoch": 1})
     out = json.dumps(rows or [["База", "ціла", True]], ensure_ascii=False)
 
     def run(command, **k):

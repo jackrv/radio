@@ -120,7 +120,9 @@ class Transcriber:
                     trace["runtime"] = {key: value for key, value in runtime.gauges.items()
                                         if key in ("dictionaries.revision", "text_lists.revision", "runtime_settings.revision",
                                                    "audio.frames_dropped", "audio.segments_dropped")}
-                trace["vad"] = getattr(pcm, "vad", None)
+                vad = getattr(pcm, "vad", None)
+                if vad is not None or deferred_id is None:
+                    trace["vad"] = vad
                 if getattr(pcm, "input", None) is not None:   # відкладене з архіву: вхід уже збережено
                     trace["input"] = pcm.input
                 trace.update(session=runtime.session, min_rms=self.min_rms, normalize=self.normalize_audio,

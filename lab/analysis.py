@@ -10,6 +10,7 @@
   .venv/bin/python -m lab.analysis callsigns            # точність по позивних і вигадані позивні
   .venv/bin/python -m lab.analysis records numbers -n 10  # самі фрази певного виду: еталон і що вийшло
   .venv/bin/python -m lab.analysis filters --profile pi-webcam  # що відкинув кожен фільтр і вердикт (docs/filters.md)
+  .venv/bin/python -m lab.analysis vad-pauses --profile pi-usb-audio
   .venv/bin/python -m lab.analysis checks               # можливі помилки у вашій розмітці (як «Потребує уваги»)
   .venv/bin/python -m lab.analysis runs                 # прогони лабораторії з «без правок»
   .venv/bin/python -m lab.analysis compare <A> <B>      # два прогони на спільних записах
@@ -233,6 +234,45 @@ def queue(args):
     print("Рецепти: " + ", ".join(f"{k} — {p['title']}" for k, p in lab_queue.PRESETS.items()))
 
 
+def vad_pauses(args):
+    import time
+    from contextlib import closing
+    from shared.capture_profiles import profile_of
+    from shared.sqlite_connection import read_only
+
+    thresholds = (540, 480, 420, 360, 300)
+    groups = {key: {"recordings": 0, "with_trace": 0, "reaches_ms": dict.fromkeys(thresholds, 0)}
+              for key in ("multiple", "single", "unclassified")}
+    since = time.time() - args.days * 86400 if args.days else 0
+    index = Path(config.RECORDINGS_DIR) / "index.sqlite3"
+    if index.is_file():
+        with closing(read_only(index)) as db:
+            for label, multiple, raw in db.execute(
+                "SELECT label,multiple_messages,data FROM recordings WHERE created >= ?", (since,)
+            ):
+                data = json.loads(raw)
+                if args.profile and profile_of(data) != args.profile:
+                    continue
+                key = {0: "single", 1: "multiple"}.get(multiple) if label == "speech" else None
+                group = groups[key or "unclassified"]
+                group["recordings"] += 1
+                pauses = (data.get("vad") or {}).get("internal_pauses_ms")
+                if pauses is None:
+                    continue
+                group["with_trace"] += 1
+                longest = max((duration for _, duration in pauses), default=0)
+                for threshold in thresholds:
+                    group["reaches_ms"][threshold] += longest >= threshold
+    if args.json:
+        return groups
+    print("Група                  З VAD / усього | Внутрішня пауза від, мс")
+    print(" " * 38 + " | " + " ".join(f"{ms:>5}" for ms in thresholds))
+    titles = ("Кілька повідомлень", "Одне повідомлення", "Решта записів")
+    for title, group in zip(titles, groups.values()):
+        print(f"{title:<22} {group['with_trace']:>6} / {group['recordings']:<6} | "
+              + " ".join(f"{count:>5}" for count in group["reaches_ms"].values()))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     common = argparse.ArgumentParser(add_help=False)
@@ -247,6 +287,9 @@ def main(argv=None):
     p = sub.add_parser("filters", parents=[common], help="що відкинув кожен фільтр і чи він потрібен")
     p.add_argument("--days", type=int, default=0, help="лише останні N діб (0 — увесь архів)")
     p.add_argument("--profile", help="лише цей канал запису: mac-mic, pi-webcam…")
+    p = sub.add_parser("vad-pauses", parents=[common], help="внутрішні паузи за рішеннями VAD у момент запису")
+    p.add_argument("--days", type=int, default=0, help="лише останні N діб (0 — увесь архів)")
+    p.add_argument("--profile", help="лише цей канал запису")
     p = sub.add_parser("records", parents=[common], help="фрази певного виду з еталоном і результатом")
     p.add_argument("kind", choices=KINDS)
     p.add_argument("--days", type=int, default=0)
@@ -261,7 +304,8 @@ def main(argv=None):
     p.add_argument("a"); p.add_argument("b")
     sub.add_parser("queue", parents=[common], help="черга тестів лабораторії")
     args = parser.parse_args(argv)
-    result = {"summary": summary, "errors": errors, "conditions": conditions, "callsigns": callsigns, "filters": filters, "records": records,
+    result = {"summary": summary, "errors": errors, "conditions": conditions, "callsigns": callsigns, "filters": filters,
+              "vad-pauses": vad_pauses, "records": records,
               "checks": checks, "runs": runs, "compare": compare, "queue": queue}[args.command](args)
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=1, default=str)

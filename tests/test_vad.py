@@ -37,6 +37,22 @@ def test_preroll_is_included_in_segment():
     assert result == b"P2SXX"
 
 
+def test_completed_vad_records_internal_and_trailing_pauses_separately():
+    segmenter = make_segmenter(silence_end_ms=90)
+    for frame in (b"P", b"S", b"X", b"X", b"S", b"X", b"S", b"X", b"X"):
+        assert segmenter.process(frame) is None
+    assert segmenter.process(b"X") == b"PSXXSXSXXX"
+    first = segmenter.completed_vad
+    assert first["internal_pauses_ms"] == [[60, 60], [150, 30]]
+    assert first["trailing_silence_ms"] == first["silence_end_ms"] == 90
+    assert first["speech_ms"] == 90
+
+    for frame in (b"S", b"X", b"X", b"X"):
+        segmenter.process(frame)
+    assert segmenter.completed_vad["internal_pauses_ms"] == []
+    assert first["internal_pauses_ms"] == [[60, 60], [150, 30]]
+
+
 def test_short_speech_is_discarded():
     segmenter = make_segmenter(
         preroll_ms=0,

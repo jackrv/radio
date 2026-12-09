@@ -1,4 +1,5 @@
 """Черга Pi: фрази не губляться й не дублюються, старі не стають подіями."""
+import json
 import logging
 import time
 from types import SimpleNamespace
@@ -92,6 +93,36 @@ def test_old_phrase_is_archived_without_events(system):
     system.spool.put(phrase(age=4000), 16000)
     system.service.step()
     assert [s for _, s in rows(system.store)] == ["deferred"] and system.remote.calls == 0
+
+
+def test_vad_pauses_survive_spool_and_deferred_recognition(system, monkeypatch, capsys):
+    import config
+    from lab.analysis import main
+
+    segment = phrase(age=4000)
+    segment.vad = {"internal_pauses_ms": [[240, 480]], "trailing_silence_ms": 600}
+    system.spool.put(segment, 16000)
+    assert system.service.step()
+    [(record_id, status)] = rows(system.store)
+    assert status == "deferred"
+    assert system.service.step()
+    assert rows(system.store)[0][1] != "deferred"
+    with system.store.connect() as db:
+        stored = db.execute("SELECT data FROM recordings WHERE id=?", (record_id,)).fetchone()[0]
+        assert json.loads(stored)["vad"] == segment.vad
+        db.execute("UPDATE recordings SET label='speech', multiple_messages=1 WHERE id=?", (record_id,))
+    legacy = system.store.save(phrase(), 16000, {"vad": {"speech_ms": 900}})
+    with system.store.connect() as db:
+        db.execute("UPDATE recordings SET label='speech', multiple_messages=0 WHERE id=?", (legacy,))
+
+    monkeypatch.setattr(config, "RECORDINGS_DIR", system.store.root)
+    assert main(["vad-pauses", "--json"]) == 0
+    groups = json.loads(capsys.readouterr().out)
+    assert groups["multiple"]["with_trace"] == 1
+    assert groups["multiple"]["reaches_ms"]["540"] == 0
+    assert groups["multiple"]["reaches_ms"]["480"] == 1
+    assert groups["single"]["recordings"] == 1
+    assert groups["single"]["with_trace"] == 0
 
 
 def test_crash_after_archive_before_delete_does_not_duplicate(system):

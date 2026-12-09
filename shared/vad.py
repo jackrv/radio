@@ -26,6 +26,7 @@ class VADSegmenter:
         self.speech_gate = speech_gate
         self.sample_rate = sample_rate
         self.frame_ms = frame_ms
+        self.vad_level = vad_level
         self.silence_end_ms = silence_end_ms
         self.min_speech_ms = min_speech_ms
         self.max_segment_ms = max_segment_s * 1000
@@ -36,6 +37,7 @@ class VADSegmenter:
         )
         self.voiced = []
         self.silence = 0
+        self.internal_pauses_ms = []
         self.speech_frames = 0
         self.in_speech = False
         self._speech_end_at = None
@@ -69,9 +71,15 @@ class VADSegmenter:
             return None
 
         self.voiced.append(frame)
-        self.silence = 0 if is_speech else self.silence + 1
         if is_speech:
+            if self.silence:
+                # Початок паузи відносно WAV, включно з преролом.
+                start_frame = len(self.voiced) - 1 - self.silence
+                self.internal_pauses_ms.append([start_frame * self.frame_ms, self.silence * self.frame_ms])
+            self.silence = 0
             self.speech_frames += 1
+        else:
+            self.silence += 1
 
         total_ms = len(self.voiced) * self.frame_ms
         speech_ms = self.speech_frames * self.frame_ms
@@ -84,9 +92,18 @@ class VADSegmenter:
 
             if speech_ms >= self.min_speech_ms:
                 segment = b"".join(self.voiced)
-                self.completed_vad = {"speech_ms": speech_ms, "total_ms": total_ms,
-                                      "end_reason": "max_duration" if total_ms >= self.max_segment_ms else "silence",
-                                      "speech_ratio": speech_ms / total_ms}
+                self.completed_vad = {
+                    "speech_ms": speech_ms,
+                    "total_ms": total_ms,
+                    "end_reason": "max_duration" if total_ms >= self.max_segment_ms else "silence",
+                    "speech_ratio": speech_ms / total_ms,
+                    "frame_ms": self.frame_ms,
+                    "vad_level": self.vad_level,
+                    "silence_end_ms": self.silence_end_ms,
+                    "min_speech_ms": self.min_speech_ms,
+                    "internal_pauses_ms": self.internal_pauses_ms,
+                    "trailing_silence_ms": self.silence * self.frame_ms,
+                }
                 self.completed_speech_end_at = self._speech_end_at
                 self.completed_speech_end_unix_s = self._speech_end_unix_s
                 self.completed_speech_source = self._speech_source
@@ -100,6 +117,7 @@ class VADSegmenter:
             self.in_speech = False
             self.voiced = []
             self.silence = 0
+            self.internal_pauses_ms = []
             self.speech_frames = 0
             self.preroll.clear()
             self._speech_end_at = None

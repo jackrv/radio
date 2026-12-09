@@ -70,6 +70,8 @@
 
 ## Залізо
 
+- 09.12 Виправлено блокування старту AudioTrack чергою Android. APK 1.2 доступний із бота. [Звіт](reports/2026-12-09-android-audio-start.md)
+
 - 01.12 Перехід між прослуховуванням і паузою в Android на одній анімації. APK 1.1 зібрано. [Звіт](reports/2026-12-01-android-listener-settings.md)
 
 - 30.11 Підключення Android через Telegram `/start` і одноразове посилання. APK зібрано, залишилося ввімкнути й перевірити на Pi. [Звіт](reports/2026-11-30-android-telegram-enrollment.md)

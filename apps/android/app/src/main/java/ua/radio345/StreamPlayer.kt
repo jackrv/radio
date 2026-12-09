@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -105,10 +106,10 @@ class StreamPlayer(
             var written = 0L          // кадрів PCM, відданих у AudioTrack
             var announced = false
 
-            fun queued(): Double {
-                val t = track ?: return 0.0
+            fun playbackHead(): Long = track?.let { it.playbackHeadPosition.toLong() and 0xFFFFFFFFL } ?: 0
+
+            fun queued(played: Long = playbackHead()): Double {
                 if (outRate == 0) return 0.0
-                val played = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
                 return (written - played).coerceAtLeast(0) / outRate.toDouble()
             }
 
@@ -135,8 +136,15 @@ class StreamPlayer(
                         buffer.position(info.offset)
                         buffer.get(bytes)
                         val delayMs = (queued() * 1000).toLong()
-                        track?.write(bytes, 0, bytes.size)
-                        written += bytes.size / (2 * outChannels)
+                        val output = checkNotNull(track)
+                        var sent = 0
+                        while (sent < bytes.size && !stopped) {
+                            val count = output.write(bytes, sent, bytes.size - sent)
+                            check(count > 0 || stopped) { "AudioTrack.write: $count" }
+                            sent += count
+                        }
+                        if (stopped) return
+                        written += sent / (2 * outChannels)
                         postLevel(bytes, delayMs)
                         if (!announced) {
                             announced = true
@@ -163,7 +171,11 @@ class StreamPlayer(
                     }
                     val c = codec!!
                     // Наздоганяємо ефір замість росту затримки.
-                    if (queued() > maxQueuedSeconds) { drain(c); continue }
+                    val played = playbackHead()
+                    if (shouldDropStreamFrame(played, queued(played), maxQueuedSeconds)) {
+                        drain(c)
+                        continue
+                    }
                     var index = c.dequeueInputBuffer(10_000)
                     while (index < 0 && !stopped) {
                         drain(c)
@@ -209,6 +221,13 @@ class StreamPlayer(
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
             .also {
+                // Типовий поріг старту — вся ємність AudioTrack, більша за ліміт черги плеєра.
+                val startupFrames = (rate / 8).coerceAtLeast(1)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    it.setStartThresholdInFrames(minOf(startupFrames, it.bufferCapacityInFrames))
+                } else {
+                    it.setBufferSizeInFrames(minOf(startupFrames, it.bufferSizeInFrames))
+                }
                 it.setVolume(if (muted) 0f else 1f)
                 it.play()
             }
@@ -238,3 +257,7 @@ class StreamPlayer(
         main.postDelayed({ if (!stopped) onLevel?.invoke(level) }, delayMs)
     }
 }
+
+/** Перед першим відтвореним кадром AudioTrack має наповнити власний буфер. */
+internal fun shouldDropStreamFrame(playedFrames: Long, queuedSeconds: Double, limitSeconds: Double): Boolean =
+    playedFrames > 0 && queuedSeconds > limitSeconds

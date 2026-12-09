@@ -44,7 +44,7 @@ iPhone поки підключається вручну через Tailscale.
 
 ## Збирання
 
-Потрібні JDK 17, Go 1.27.1 або новіший і Android SDK з NDK (без Android Studio):
+Потрібні JDK 17, Go 1.27.4 або новіший і Android SDK з NDK (без Android Studio):
 
 ```sh
 brew install openjdk@17 go && brew install --cask android-commandlinetools

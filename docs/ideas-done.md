@@ -70,6 +70,8 @@
 
 ## Залізо
 
+- 09.12 Спільний модуль Tailscale оновлено до 1.106.4, версія Android — 1.3. [Звіт](reports/2026-12-09-embedded-tailscale-1-106-4.md).
+
 - 09.12 Виправлено блокування старту AudioTrack чергою Android. APK 1.2 доступний із бота. [Звіт](reports/2026-12-09-android-audio-start.md)
 
 - 01.12 Перехід між прослуховуванням і паузою в Android на одній анімації. APK 1.1 зібрано. [Звіт](reports/2026-12-01-android-listener-settings.md)

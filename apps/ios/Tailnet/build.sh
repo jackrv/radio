@@ -5,7 +5,7 @@ set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:$PATH"
 go_bin="${RADIO345_GO:-go}"
 if ! command -v "$go_bin" >/dev/null; then
-    echo 'error: Для вбудованого Tailscale потрібен Go 1.27.1 або новіший. Встановіть Go або задайте RADIO345_GO.' >&2
+    echo 'error: Для вбудованого Tailscale потрібен Go 1.27.4 або новіший. Встановіть Go або задайте RADIO345_GO.' >&2
     exit 1
 fi
 

@@ -27,7 +27,7 @@
 Проєкт `apps/ios/Radio345.xcodeproj`, iOS 17+. Канали, список із повтором, кнопки на екрані блокування,
 локальні сповіщення з текстом (поки застосунок слухає) і кнопку передачі.
 
-Для збірки потрібен Go 1.27.1 або новіший. Xcode знаходить Go в `PATH`, `/opt/homebrew/bin`, `/usr/local/go/bin` або `/usr/local/bin`. Власний шлях можна задати через `RADIO345_GO` у `Signing.local.xcconfig`. Перша збірка завантажує модулі з Go Module Proxy.
+Для збірки потрібен Go 1.27.4 або новіший. Xcode знаходить Go в `PATH`, `/opt/homebrew/bin`, `/usr/local/go/bin` або `/usr/local/bin`. Власний шлях можна задати через `RADIO345_GO` у `Signing.local.xcconfig`. Перша збірка завантажує модулі з Go Module Proxy.
 
 Перший раз:
 1. Xcode → Settings → Accounts: додайте Apple ID (безкоштовний Personal Team).

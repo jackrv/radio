@@ -118,11 +118,13 @@ function RecordingRow({ item, state, active, view, doubtful, onOpen }) {
   </div>`;
 }
 
+const ORDER_OK = o => (["new", "doubtful", "old", "unreviewed"].includes(o) ? o : "");
+
 export default function Recordings({ params, active }) {
   const initial = useMemo(() => {
     const saved = savedView();
     return { view: params.kind || (params.q || params.selection ? "all" : saved.view || "radio"), period: params.period ?? (params.q ? "" : saved.period || ""),
-      order: ["doubtful", "old", "unreviewed"].includes(saved.order) ? saved.order : "new", q: params.q || "", selection: params.selection || "" };
+      order: ORDER_OK(params.order) || ORDER_OK(saved.order) || "new", q: params.q || "", selection: params.selection || "" };
   }, []);
   const [filters, setFilters] = useState(initial);
   const [search, setSearch] = useState(initial.q);
@@ -170,7 +172,7 @@ export default function Recordings({ params, active }) {
     if (paramsKey === firstParams.current) return;
     firstParams.current = paramsKey;
     const next = { ...filtersRef.current, view: params.kind || (params.q || params.selection ? "all" : filtersRef.current.view), period: params.period ?? "",
-      q: params.q || "", selection: params.selection || "" };
+      order: ORDER_OK(params.order) || filtersRef.current.order, q: params.q || "", selection: params.selection || "" };
     setSearch(next.q); setFilters(next); load(true, next);
   }, [paramsKey]);
   function change(patch) {

@@ -48,7 +48,7 @@ button.small-button { min-height: 30px; padding: 3px 10px; font-size: 12px; }
 /* Друге натискання підтверджує: кнопка сама питає, без спливного вікна. */
 button.armed { background: rgba(240, 196, 108, .14); color: var(--warn); border-color: var(--warn); animation: armed-pulse 1s ease-in-out infinite; }
 @keyframes armed-pulse { 50% { border-color: rgba(240, 196, 108, .35); } }
-input[type=search], input[type=text], input[type=number], select, textarea {
+input[type=search], input[type=text], input[type=number], input[type=date], select, textarea {
   background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-height: var(--tap); }
 /* iOS збільшує сторінку на полях дрібніше за 16 px. */
 @media (max-width: 900px) { input, select, textarea { font-size: 16px; } }

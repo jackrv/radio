@@ -80,6 +80,7 @@
 /local_admin/next/js/pages/checks.js
 /local_admin/next/js/pages/flow-model.js
 /local_admin/next/js/pages/flow.js
+/local_admin/next/js/pages/mentions.js
 /local_admin/next/js/pages/more.js
 /local_admin/next/js/pages/overview.js
 /local_admin/next/js/pages/recordings.js
@@ -94,6 +95,7 @@
 /local_admin/next/js/settings-meta.js
 /local_admin/next/js/shell.js
 /local_admin/next/js/store.js
+/local_admin/next/js/time-dial.js
 /local_admin/next/js/ui.js
 /local_admin/next/vendor/LICENSES.txt
 /local_admin/next/vendor/hooks.js

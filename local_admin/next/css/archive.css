@@ -208,3 +208,87 @@
 .phone .fix-all { align-self: flex-end; }
 .phone .deck-drafts { order: 6; margin-left: auto; }
 .phone .rec-head-side { margin-left: 0; }
+
+/* ---------- Вибірки за згадками ---------- */
+.mentions-page { display: grid; gap: 14px; max-width: 1100px; }
+.mention-form { display: grid; gap: 16px; }
+.field-title { display: block; margin-bottom: 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.term-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 46px; padding: 6px 8px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: #0e1722; cursor: text; }
+.term-line:focus-within { border-color: #4f7359; box-shadow: 0 0 0 3px rgba(184, 239, 134, .08); }
+.term-pill { min-height: 30px; padding: 2px 6px 2px 11px; gap: 6px; border-radius: 99px; background: rgba(184, 239, 134, .14); color: var(--lime);
+  border: 1px solid #3d5a49; font-weight: 650; font-size: 13px; }
+.term-pill span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--muted); font-size: 14px; line-height: 1; }
+.term-pill:hover { filter: none; } .term-pill:hover span { background: rgba(255, 143, 143, .2); color: var(--bad); }
+input.term-input { flex: 1 1 160px; min-width: 120px; min-height: 30px; padding: 2px 4px; border: 0; background: transparent; box-shadow: none; outline: none; }
+.mention-terms small { display: block; margin-top: 5px; font-size: 11.5px; }
+.preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.preset { min-height: 32px; padding: 3px 12px; border-radius: 99px; background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.preset:hover { color: var(--text); border-color: var(--muted); filter: none; }
+.preset.on { color: #0b111a; background: var(--lime); border-color: var(--lime); }
+.preset:disabled { cursor: default; opacity: .4; }
+.edges { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.edge-dash { color: var(--off); padding-bottom: 10px; }
+.edge { margin: 0; padding: 0; border: 0; min-width: 0; }
+.edge legend { padding: 0; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.edge legend .link-button { font-size: 12px; }
+.edge-fields { display: flex; align-items: center; gap: 4px; }
+.edge-fields input[type=date] { width: 150px; }
+.day-step { min-width: 32px; min-height: 36px; padding: 0; background: transparent; border: 1px solid var(--border-soft); color: var(--muted); font-size: 16px; }
+.day-step:hover { color: var(--lime); border-color: #4f7359; filter: none; }
+.mention-submit { display: flex; gap: 10px; justify-content: flex-end; align-items: center; padding-top: 14px; border-top: 1px solid var(--border-soft); }
+.mention-submit select { width: auto; }
+.mention-submit button[type=submit] { min-width: 140px; }
+.mention-error { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: rgba(255, 143, 143, .08); color: var(--bad); }
+.mention-intro { margin: 4px 2px; }
+
+/* Поле часу з циферблатом */
+.time-field { position: relative; display: inline-flex; align-items: center; }
+.time-field input { width: 6.4em; padding-right: 34px; font-variant-numeric: tabular-nums; }
+.time-field input.invalid { border-color: rgba(255, 143, 143, .6); }
+.time-toggle { position: absolute; right: 3px; min-height: 30px; width: 30px; padding: 0; background: transparent; color: var(--muted); font-size: 16px; border: 0; }
+.time-toggle:hover, .time-toggle[aria-expanded=true] { color: var(--lime); filter: none; }
+.time-popover { position: fixed; inset: auto; margin: 0; width: 272px; max-width: calc(100vw - 24px); padding: 14px; border: 1px solid var(--border);
+  border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
+.time-popover p { margin: 6px 0 0; text-align: center; }
+.time-heading { display: flex; align-items: center; justify-content: space-between; }
+.dial-time { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 24px; font-variant-numeric: tabular-nums; }
+.dial-time button { min-height: 0; padding: 2px 6px; background: transparent; color: var(--muted); font-size: 26px; font-weight: 700; border-radius: 7px; }
+.dial-time button.on { background: rgba(184, 239, 134, .15); color: var(--lime); }
+.dial { position: relative; width: 224px; max-width: 100%; aspect-ratio: 1; margin: 8px auto 0; border-radius: 50%; background: var(--surface2);
+  touch-action: none; cursor: crosshair; user-select: none; }
+.dial:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.dial-number { position: absolute; width: 26px; line-height: 26px; transform: translate(-50%, -50%); text-align: center; font-size: 13px;
+  font-variant-numeric: tabular-nums; pointer-events: none; z-index: 1; }
+.dial-number.inner { color: var(--muted); font-size: 11px; }
+.dial-number.on { color: #0b111a; font-weight: 800; }
+.dial-hand { position: absolute; bottom: 50%; left: calc(50% - 1px); width: 2px; background: var(--lime2); transform-origin: bottom; pointer-events: none; }
+.dial-hand::before { content: ""; position: absolute; left: 50%; top: 0; width: 28px; height: 28px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--lime); }
+.dial-center { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--lime2); }
+.dial-ticks i { position: absolute; left: calc(50% - .5px); top: 4%; width: 1px; height: 46%; transform-origin: bottom; pointer-events: none; }
+.dial-ticks i::before { content: ""; display: block; height: 5px; background: rgba(160, 175, 190, .35); }
+
+/* Знайдене */
+.mention-found { display: grid; gap: 12px; }
+.found-head { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.found-head h2 { margin: 0 0 2px; }
+.found-head p { margin: 0; }
+.found-rows { display: grid; gap: 6px; }
+.found-row { position: relative; display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 12px 10px 16px;
+  border-radius: 10px; background: rgba(255, 255, 255, .02); border: 1px solid var(--border-soft); }
+.found-row::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--warn); }
+.found-row.reviewed::before { background: var(--ok); opacity: .6; }
+.found-row time { display: grid; grid-template-columns: auto auto; column-gap: 2px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.found-row time b { font-size: 15px; } .found-row time small { color: var(--muted); font-size: 11px; }
+.found-row time span { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+.found-body { min-width: 0; }
+.found-body p { margin: 0 0 5px; overflow-wrap: anywhere; }
+.found-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 700px) {
+  .found-row { grid-template-columns: 58px minmax(0, 1fr); }
+  .found-row > button { grid-column: 2; justify-self: start; }
+  .edges { display: grid; } .edge-dash { display: none; }
+  .edge-fields input[type=date] { flex: 1; width: auto; min-width: 0; }
+  .mention-submit { flex-wrap: wrap; } .mention-submit select, .mention-submit button[type=submit] { flex: 1; }
+}
+input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.75); cursor: pointer; }

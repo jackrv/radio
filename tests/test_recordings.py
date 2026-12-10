@@ -269,7 +269,7 @@ def test_recording_page_pairs_shadow_output_without_changing_reference(setup, tm
     now = time.time()
     with closing(open_results(work / 'results.sqlite3', now)) as results:
         enqueue(store.root, results, now)
-        assert recognize_next(store.root, results, lambda _: ('сирий текст', 'текст Pi'))
+        assert recognize_next(store.root, results, lambda _audio, _prompt=None: ('сирий текст', 'текст Pi'))
     other = store.save(pcm(), 16000, {'status': 'ready', 'final_text': 'інший запис'})
     app = create_dashboard(db, 'x'*43, recordings_dir=store.root, experiments_dir=work.parent)
     with TestClient(app, base_url='http://127.0.0.1:8766', client=('127.0.0.1', 1234)) as client:

@@ -20,12 +20,26 @@ function NotPorted({ view }) {
   </article>`;
 }
 
+// Модулі сторінок: завантажені тримаємо, щоб перше відкриття вкладки не блимало «Завантаження…».
+const modules = new Map();
+const loadPage = page => {
+  if (!modules.has(page)) modules.set(page, import(`./pages/${page}.js`).then(m => { modules.set(page, m); return m; }));
+  return Promise.resolve(modules.get(page));
+};
+// Після старту, у вільний час, — решта сторінок по черзі; мережа й процесор вільні для поточної.
+export function prefetchPages() {
+  const queue = [...PORTED];
+  const next = () => { const page = queue.shift(); if (page) loadPage(page).catch(() => {}).finally(() => setTimeout(next, 150)); };
+  setTimeout(() => (window.requestIdleCallback || (f => f()))(next), 1500);
+}
+
 export function Page({ view, page, active, anchor, params }) {
-  const [module, setModule] = useState(null);
+  const ready = modules.get(page);
+  const [module, setModule] = useState(() => (ready && !(ready instanceof Promise) ? ready : null));
   const [failed, setFailed] = useState(null);
   useEffect(() => {
-    if (!PORTED.has(page)) return;
-    import(`./pages/${page}.js`).then(setModule, setFailed);
+    if (!PORTED.has(page) || module) return;
+    loadPage(page).then(setModule, setFailed);
   }, [page]);
   // Повернення на вкладку — туди ж, де її залишили.
   useLayoutEffect(() => { if (active) window.scrollTo({ top: scrollByView[view] || 0, behavior: "instant" }); }, [active]);

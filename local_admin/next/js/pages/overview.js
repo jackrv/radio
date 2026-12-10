@@ -180,23 +180,18 @@ function QualityDays() {
 
 function Events({ series }) {
   if (!series?.counts) return null;
-  const counts = series.counts, max = Math.max(1, ...counts), W = 720, H = 150, pad = 26, bw = (W - pad) / counts.length;
+  const counts = series.counts, max = Math.max(1, ...counts);
   const total = counts.reduce((a, b) => a + b, 0);
-  return html`<${Panel} title=${html`<${Icon} name="wave" size=${18} />Події за 24 години`} actions=${html`<span class="head-note">усього ${num(total)}</span>`}>
-    <svg class="ov-events" viewBox=${`0 0 ${W} ${H + 22}`} role="img" aria-label="Події за годинами">
-      <defs><linearGradient id="ov-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8ef86" /><stop offset="1" stop-color="#5e9a63" /></linearGradient></defs>
-      ${[0.5, 1].map(f => html`<line key=${f} class="ov-grid" x1=${pad} x2=${W} y1=${H - f * (H - 12)} y2=${H - f * (H - 12)} />`)}
-      <text class="ov-axis" x="0" y="16">${max}</text>
-      ${counts.map((value, i) => {
-        const h = value ? Math.max(3, (value / max) * (H - 12)) : 0;
-        const hour = new Date((series.start + i * 3600) * 1000).getHours(), hh = String(hour).padStart(2, "0");
-        return html`<g key=${i}>
-          ${value ? html`<rect class="ov-bar" x=${pad + i * bw + 2} y=${H - h} width=${Math.max(2, bw - 4)} height=${h} rx="3"><title>${hh}:00 — ${value}</title></rect>`
-            : html`<rect class="ov-bar-empty" x=${pad + i * bw + 2} y=${H - 2} width=${Math.max(2, bw - 4)} height="2" rx="1" />`}
-          ${i % 3 === 0 && html`<text class="ov-axis" x=${pad + i * bw + bw / 2} y=${H + 17} text-anchor="middle">${hh}</text>`}
-        </g>`;
-      })}
-    </svg>
+  return html`<${Panel} title=${html`<${Icon} name="wave" size=${18} />Події за 24 години`} actions=${html`<span class="head-note">усього ${num(total)} · найбільше ${num(max)} за годину</span>`}>
+    <div class="ov-events" role="img" aria-label="Події за годинами">
+      <div class="ov-ev-bars">
+        ${counts.map((value, i) => {
+          const hh = String(new Date((series.start + i * 3600) * 1000).getHours()).padStart(2, "0");
+          return html`<span key=${i} class="ov-ev-bar" title=${`${hh}:00 — ${value}`}><i style=${{ height: value ? `${Math.max(4, (value / max) * 100)}%` : "2px" }} class=${value ? "" : "zero"}></i></span>`;
+        })}
+      </div>
+      <div class="ov-ev-axis">${counts.map((_, i) => html`<span key=${i}>${i % 3 === 0 ? String(new Date((series.start + i * 3600) * 1000).getHours()).padStart(2, "0") : ""}</span>`)}</div>
+    </div>
   <//>`;
 }
 

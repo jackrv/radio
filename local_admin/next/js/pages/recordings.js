@@ -10,7 +10,6 @@ import { narrow } from "../media.js";
 import { StatTile, note } from "../ui.js";
 import { archiveDrafts } from "../badges.js";
 import { STATUS } from "../labels.js";
-import { holdEnabled, holding, setHoldEnabled } from "../audio.js";
 import { num, pct } from "../format.js";
 import { CATEGORY_KEYS, Editor, ROW_KIND, TelegramRecall, heardOf } from "../archive/editor.js";
 import { SPEEDS, prefs, setPrefs } from "../archive/player.js";
@@ -332,11 +331,6 @@ export default function Recordings({ params, active }) {
     <input type="search" class="archive-search" placeholder="Пошук: ID, №події або текст" aria-label="Пошук записів" maxlength="200" value=${search}
       onInput=${e => { setSearch(e.currentTarget.value); if (!e.currentTarget.value && filters.q) change({ q: "" }); }}
       onKeyDown=${e => { if (e.key === "Enter") { e.preventDefault(); change({ q: search.trim() }); } }} />
-    <label class=${`mic-chip${holdEnabled.value ? " on" : ""}${holding.value ? " live" : ""}`}
-      title="Поки в панелі звучить запис, приймач закриває мікрофон, щоб не записати звук із колонок. У навушниках можна вимкнути.">
-      <input type="checkbox" checked=${holdEnabled.value} onChange=${e => setHoldEnabled(e.currentTarget.checked)} />
-      <span aria-hidden="true">🎙️</span><span>${holding.value ? "мікрофон закрито" : "пауза мікрофона під час звуку"}</span>
-    </label>
   </div>`;
   const refreshButton = html`<button type="button" class=${`ghost small-button refresh-list${fresh ? " fresh" : ""}`} disabled=${loading} onClick=${() => load(true)}
     title="Оновити список. Автоматично перелік не перемальовується, щоб не загубити чернетки й аудіо.">${loading ? "Завантаження…" : fresh ? "● Є нові записи — оновити" : "⟳ Оновити"}</button>`;
@@ -348,16 +342,29 @@ export default function Recordings({ params, active }) {
     </div>
     <div class="rec-rows">
       ${!page.loaded ? html`<p class="muted small">Завантаження…</p>`
-        : !items.length ? html`<p class="muted">${filters.q ? "Нічого не знайдено. Шукайте за початком ID (від 4 знаків), №події або шматком тексту."
-          : TODO_VIEWS.includes(filters.view) ? "Тут усе розмічено. Оберіть інший вид або довший період." : "Записів за цим вибором немає. Оберіть інший вид або довший період."}</p>`
+        : !items.length ? html`<p class="muted small">Порожньо.</p>`
         : ordered.map(item => html`<${RecordingRow} key=${item.id} item=${item} state=${states[item.id]} active=${item.id === activeId}
             view=${filters.view} doubtful=${doubtful(item)} onOpen=${id => open(id, { scroll: false })} />`)}
       ${page.offset < page.total && html`<button type="button" class="ghost wide more-button" disabled=${loading} onClick=${() => load(false)}>Показати ще · ${page.total - page.offset}</button>`}
     </div>
   </nav>`;
+  // Порожній вид: одне зрозуміле повідомлення й переходи туди, де записи є (з кількістю).
+  const others = VIEWS.flatMap(([, options]) => options).filter(([value]) => value !== filters.view && page.views[value] > 0)
+    .sort((a, b) => (TODO_VIEWS.includes(b[0]) - TODO_VIEWS.includes(a[0])) || page.views[b[0]] - page.views[a[0]]).slice(0, 5);
+  const currentTitle = VIEWS.flatMap(([, options]) => options).find(([value]) => value === filters.view)?.[1] || VIEW_SHORT[filters.view] || filters.view;
+  const emptyState = html`<div class="archive-empty panel">
+    <p><b>${filters.q ? `За «${filters.q}» нічого не знайдено` : TODO_VIEWS.includes(filters.view) ? "Тут усе розмічено" : "Тут записів немає"}</b>
+      <span class="muted"> · ${currentTitle}${filters.period ? `, ${PERIODS.find(p => p[0] === filters.period)?.[1]}` : ""}</span></p>
+    ${filters.q ? html`<p class="muted small">Шукайте за початком ID (від 4 знаків), №події або шматком тексту.</p>` : ""}
+    <div class="empty-actions">
+      ${filters.period && html`<button type="button" class="ghost small-button" onClick=${() => change({ period: "" })}>За весь час</button>`}
+      ${others.map(([value, text]) => html`<button type="button" key=${value} class="ghost small-button" onClick=${() => change({ view: value, selection: "" })}>
+        ${VIEW_SHORT[value] || text} · ${page.views[value]}</button>`)}
+    </div>
+  </div>`;
   const editors = html`<div class="rec-editors" onClick=${blurButtons}>
     ${items.filter(i => opened.has(i.id)).map(item => html`<${Editor} key=${item.id} item=${item} active=${item.id === activeId} codes=${codes} api=${api} />`)}
-    ${page.loaded && !activeItem && html`<p class="muted empty-editor">Оберіть запис у переліку.</p>`}
+    ${page.loaded && !activeItem && (items.length ? html`<p class="muted empty-editor">Оберіть запис у переліку.</p>` : emptyState)}
   </div>`;
   const help = html`<details class="archive-help small"><summary>Як розмічати, клавіші й статистика</summary>
     <p class="muted keys">Клавіші: <kbd>Пробіл</kbd> грати / пауза · <kbd>1</kbd>–<kbd>3</kbd> тип (2 — одразу зберегти) · <kbd>Enter</kbd> до тексту ·
@@ -384,7 +391,9 @@ export default function Recordings({ params, active }) {
     <button type="button" class="undo-button" onClick=${undoLast} title="Повернути запис, як був до цієї розмітки (⌘Z / Ctrl+Z)">↶ Скасувати</button>
     <i class="undo-bar" key=${undo.length}></i>
   </div>`;
-  const summaryNode = html`<${Summary} summary=${summary} total=${page.total} filters=${filters} clearSearch=${() => { setSearch(""); change({ q: "" }); }} />`;
+  const summaryRaw = html`<${Summary} summary=${summary} total=${page.total} filters=${filters} clearSearch=${() => { setSearch(""); change({ q: "" }); }} />`;
+  // Підсумок і фільтри — одна картка, як у старому архіві.
+  const summaryNode = html`<div class="archive-top panel">${summaryRaw}${bar}</div>`;
   const selection = filters.selection && html`<p class="selection-note">Показано вибірку зі «Згадок».
     <button type="button" class="link-button small" onClick=${() => change({ selection: "" })}>✕ Показати все</button></p>`;
 
@@ -393,7 +402,7 @@ export default function Recordings({ params, active }) {
   if (narrow.value) {
     const showEditor = phoneOpen && activeItem;
     return html`<div class="archive-page phone">
-      <div hidden=${showEditor}>${summaryNode}${bar}${selection}${list}${help}</div>
+      <div hidden=${showEditor}>${summaryNode}${selection}${list}${help}</div>
       <div class="phone-editor" hidden=${!showEditor}>
         <div class="phone-editor-bar">
           <button type="button" class="ghost small-button" onClick=${() => { controllers.current.get(activeId)?.audio.current?.pause(); setPhoneOpen(false); }}>← Перелік</button>
@@ -408,7 +417,6 @@ export default function Recordings({ params, active }) {
   return html`<div class="archive-page">
     <div class="archive-main">
       ${summaryNode}
-      ${bar}
       ${selection}
       ${editors}
       ${help}

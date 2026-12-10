@@ -16,7 +16,6 @@ from shared.diagnostics import runtime
 from shared.paths import place
 
 VAD_KEYS = {"VAD_LEVEL": (0, 3), "SILENCE_END_MS": (100, 5000), "MIN_SPEECH_MS": (50, 5000), "MAX_SEGMENT_S": (1, 60)}
-MAX_HOLD_S = 130.0
 STATES = ("listening", "paused", "stopped")
 
 
@@ -48,9 +47,9 @@ def _deadline(value):
 class NodeControl:
     """Бік вузла."""
 
-    def __init__(self, folder, *, listening_hold=True, clock=time.time, monotonic=time.monotonic):
+    def __init__(self, folder, *, clock=time.time, monotonic=time.monotonic):
         self.path, self.state_path = Path(folder) / "control.json", Path(folder) / "state.json"
-        self.listening_hold, self.clock, self.monotonic = listening_hold, clock, monotonic
+        self.clock, self.monotonic = clock, monotonic
         self._checked, self._data = float("-inf"), {}
         self._state, self._gap = "stopped", None
 
@@ -63,13 +62,9 @@ class NodeControl:
         return self._data
 
     def request(self):
-        """"pause" | "listening" | False — як reception_request, без бази."""
+        """"pause" | False — як reception_request, без бази."""
         data, now = self._load(), self.clock()
-        if _deadline(data.get("pause_until")) > now:
-            return "pause"
-        hold = _deadline(data.get("hold_until"))
-        # Утримання для луни мікрофона; лінійному входу Pi воно не потрібне (RADIO_LISTENING_HOLD=0).
-        return "listening" if self.listening_hold and now < hold <= now + MAX_HOLD_S else False
+        return "pause" if _deadline(data.get("pause_until")) > now else False
 
     def live_min_rms(self):
         """Поріг «Наживо» з панелі, без перезапуску; 0 — вимкнено."""

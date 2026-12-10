@@ -200,7 +200,7 @@ def test_failing_notification_never_stops_reception():
     assert Stream.opened[0].closed, "цикл завершився штатно"
 
 
-@pytest.mark.parametrize("reason", ["pause", "listening"])
+@pytest.mark.parametrize("reason", ["pause"])
 @pytest.mark.parametrize("resume", [False, True])
 @pytest.mark.parametrize("jump_clock", ["wall", "monotonic", "both"])
 def test_gap_while_microphone_is_intentionally_closed_never_alerts(
@@ -221,7 +221,7 @@ def test_gap_while_microphone_is_intentionally_closed_never_alerts(
         if jump_clock in ("monotonic", "both"):
             mono[0] += 180
         if resume:
-            requested[0] = False  # строк паузи/hold сплив під час розриву
+            requested[0] = False  # строк паузи сплив під час розриву
 
     monkeypatch.setattr("server.supervisor.time.sleep", sleep)
     before = counter("receiver.suspensions")
@@ -241,8 +241,8 @@ def test_gap_while_microphone_is_intentionally_closed_never_alerts(
     assert snapshot["timings"][f"receiver.loop_gap.{reason}"]["max_s"] >= 180
     assert len(Stream.opened) == int(resume)
     assert all(stream.closed for stream in Stream.opened)
-    # Прослуховування не інвалідує завершені фрази; ручна пауза їх очищає.
-    assert segments.qsize() == int(reason == "listening")
+    # Ручна пауза очищає завершені фрази.
+    assert segments.qsize() == 0
     log.warning.assert_not_called()
 
 
@@ -327,36 +327,6 @@ def test_long_intentional_pause_with_a_responsive_loop_is_not_a_loop_gap(monkeyp
                wall_clock=lambda: clock[0], on_suspension=alerts).run()
     assert counter("receiver.loop_gaps") == before
     alerts.assert_not_called()
-
-
-def test_global_pause_with_playback_and_release_never_alerts_or_resumes_early(tmp_path, monkeypatch):
-    from shared.receiver_control import reception_request, set_listening_hold, set_pause_minutes
-
-    db_path = tmp_path / "events.db"
-    wall, sleeps = [1000.0], []
-    set_pause_minutes(db_path, 5, now=wall[0])
-    set_listening_hold(db_path, 120, now=wall[0])
-    alerts = Mock()
-    Stream.opened = []
-
-    def sleep(_):
-        sleeps.append(True)
-        assert not Stream.opened
-        if len(sleeps) == 1:
-            wall[0] += 180
-            set_listening_hold(db_path, 0, now=wall[0])
-            assert reception_request(db_path, now=wall[0]) == "pause"
-        elif len(sleeps) == 2:
-            wall[0] += 180
-            set_pause_minutes(db_path, 0, now=wall[0])
-        else:
-            raise AssertionError("приймач не відновився")
-
-    monkeypatch.setattr("server.supervisor.time.sleep", sleep)
-    supervisor(Frames([b"frame"]), Mock(), pause_checker=lambda: reception_request(db_path, now=wall[0]),
-               wall_clock=lambda: wall[0], on_suspension=alerts).run()
-    alerts.assert_not_called()
-    assert len(Stream.opened) == 1 and Stream.opened[0].closed
 
 
 def test_admin_alert_retries_until_delivered(monkeypatch):

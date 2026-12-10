@@ -181,15 +181,14 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  console.log('flows: Pi and Mac transcripts appear beside the same recording, and Pi text can replace the draft');
  await evaluate(`document.querySelector('[data-panel=recordings] audio').load()`);
  await until(()=>evaluate(`document.querySelector('[data-panel=recordings] audio').readyState>=1`));
- // Справжні slider/API/play/pause на синтетичному WAV; Chrome вимкнув звук,
- // тож аудіо тесту не може потрапити в мікрофон живого приймача.
- await evaluate(`{const original=window.fetch;window.__holdRequests=[];window.fetch=async(url,options)=>{const response=await original(url,options);if(String(url).endsWith('/api/listening-hold')&&options?.method==='PUT')window.__holdRequests.push({seconds:JSON.parse(options.body).seconds,ok:response.ok});return response;};const range=document.querySelector('#pause-range');range.value='5';range.dispatchEvent(new Event('input'));range.dispatchEvent(new Event('change'));}`);
+ // Справжні slider/API/play/pause на синтетичному WAV: відтворення не знімає паузу оператора.
+ await evaluate(`{const range=document.querySelector('#pause-range');range.value='5';range.dispatchEvent(new Event('input'));range.dispatchEvent(new Event('change'));}`);
  await until(()=>evaluate(`fetch('/api/receiver-pause').then(r=>r.json()).then(s=>s.pause_requested&&s.remaining_seconds>240)`));
  await evaluate(`{const audio=document.querySelector('[data-panel=recordings] audio');audio.muted=true;audio.play();}`);
- await until(()=>evaluate(`window.__holdRequests.some(r=>r.ok&&r.seconds>1)`));
+ await until(()=>evaluate(`!document.querySelector('[data-panel=recordings] audio').paused`));
  if(!await evaluate(`fetch('/api/receiver-pause').then(r=>r.json()).then(s=>s.pause_requested)`))throw Error('playback cleared global pause');
  await evaluate(`document.querySelector('[data-panel=recordings] audio').pause()`);
- await until(()=>evaluate(`window.__holdRequests.some(r=>r.ok&&r.seconds===1)`));
+ await until(()=>evaluate(`document.querySelector('[data-panel=recordings] audio').paused`));
  if(!await evaluate(`fetch('/api/receiver-pause').then(r=>r.json()).then(s=>s.pause_requested)`))throw Error('stopping playback cleared global pause');
  const marker=async time=>{await evaluate(`{const a=document.querySelector('[data-panel=recordings] audio');a.currentTime=${time};a.dispatchEvent(new Event('seeked'));}`);await sleep(80);return evaluate(`[...document.querySelectorAll('.transcript-playing')].map(n=>n.textContent).join('')`);};
  const first=await marker(.5), later=await marker(2.6), gap=await marker(1.7);

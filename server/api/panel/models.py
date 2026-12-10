@@ -55,10 +55,6 @@ class DailyCodesUpdate(BaseModel):
     codes: str = Field(max_length=500)
 
 
-class ListeningHold(BaseModel):
-    seconds: float = Field(ge=0, le=120)
-
-
 class RuntimeSettingsUpdate(BaseModel):
     values: dict[str, bool | int | float | str]   # межі й типи — shared.runtime_settings.validate
     expected_revision: int = Field(ge=0)

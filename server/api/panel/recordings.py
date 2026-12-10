@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from shared.sqlite_connection import get_db
-from server.api.panel.models import RecordingRestore, RecordingReview, RoleSuggestion, TextCheck, ListeningHold
+from server.api.panel.models import RecordingRestore, RecordingReview, RoleSuggestion, TextCheck
 
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)\Z")
 
@@ -237,14 +237,3 @@ def register(app, ctx):
         from shared.archive_learning import sync_archive_learning
         result['learning_sync']=sync_archive_learning(db_path,recordings,record_id,admin)
         return result
-
-
-
-    @app.put("/api/listening-hold")
-    def listening_hold(payload: ListeningHold, admin=Depends(actor)):
-        """Поки в панелі звучить запис, приймач не слухає мікрофон (без власної луни)."""
-        from shared.receiver_control import set_listening_hold
-        try:
-            return set_listening_hold(db_path, payload.seconds)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from None

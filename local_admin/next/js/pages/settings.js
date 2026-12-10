@@ -1,9 +1,9 @@
 // «Налаштування → Пороги»: одна сторінка, розділи в порядку обробки фрази, одна кнопка «Зберегти» вгорі.
 // Чернетка зберігається окремо від даних сервера: оновлення за таймером не скидає незбережене.
-import { html, useMemo, useState } from "../lib.js";
+import { html, useEffect, useMemo, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
-import { navigate } from "../router.js";
+import { navigate, route } from "../router.js";
 import { ActionButton, Chip, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { CHOICES, ELSEWHERE, FILTER_OF, SECTIONS, SLIDERS, fieldId, labelOf } from "../settings-meta.js";
@@ -71,6 +71,9 @@ export default function Settings() {
   const stats = useResource(STATS, 300000).data.value;
   const [draft, setDraft] = useState({});
   const [query, setQuery] = useState("");
+  // Один розділ на екрані — без довгої прокрутки; пошук показує збіги з усіх розділів.
+  const [current, setCurrent] = useState(() => { try { return localStorage.getItem("radio345:settings-section"); } catch (_) { return null; } });
+  const open = id => { setCurrent(id); setQuery(""); try { localStorage.setItem("radio345:settings-section", id); } catch (_) { /* сесія */ } };
   const restart = summary?.settings;
 
   // Специфікації всіх полів: [розділ, поля]; невідомі ключі — у «Інше».
@@ -122,15 +125,22 @@ export default function Settings() {
   const a = runtime?.applied || {}, live = a.receiver === "listening" || a.receiver === "paused";
   const applied = !runtime ? "" : !live ? "Приймач не працює — значення застосуються під час запуску."
     : a.revision === runtime.revision ? "Приймач уже використовує збережені значення." : "Приймач підхопить збережене за кілька секунд.";
-  const jump = section => document.getElementById(`settings-${section.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const shownId = sections.some(s => s.id === current) ? current : sections[0]?.id;
+  // Перехід із загального пошуку (#set-KEY) — відкрити розділ із цим параметром.
+  const anchor = route.value.anchor;
+  useEffect(() => {
+    const key = anchor?.startsWith("set-") ? anchor.slice(4) : null;
+    const owner = key && sections.find(s => s.specs.some(spec => spec.key === key));
+    if (owner && owner.id !== shownId) open(owner.id);
+  }, [anchor, sections.length]);
 
   return html`<div class="settings-page">
     <div class="settings-bar">
       <input type="search" class="settings-search" placeholder="Знайти параметр: тиша, RMS, позивний…" aria-label="Знайти параметр"
         value=${query} onInput=${e => setQuery(e.currentTarget.value)} />
       <nav class="settings-nav" aria-label="Розділи налаштувань">
-        ${sections.filter(s => s.specs.some(hit)).map(s => html`<button type="button" key=${s.id}
-          class=${`nav-chip${s.specs.some(isDirty) ? " dirty" : ""}`} onClick=${() => jump(s)}>${s.title}</button>`)}
+        ${sections.filter(s => s.specs.some(hit)).map(s => html`<button type="button" key=${s.id} aria-pressed=${!q && s.id === shownId}
+          class=${`nav-chip${!q && s.id === shownId ? " on" : ""}${s.specs.some(isDirty) ? " dirty" : ""}`} onClick=${() => open(s.id)}>${s.title}</button>`)}
       </nav>
       <span class="settings-save">
         ${dirty.length > 0 && html`<span class="dirty-count">Не збережено: ${dirty.length}</span>`}
@@ -141,7 +151,7 @@ export default function Settings() {
     <p class="muted small settings-status">${applied} Позначка ⟳ — діє лише після перезапуску приймача.${stats?.profile
       ? ` Цифри фільтрів — канал ${stats.profile}, ${stats.days} діб.` : ""}</p>
     ${!sections.length && html`<p class="muted">Завантаження…</p>`}
-    ${sections.map(section => {
+    ${sections.filter(section => q || section.id === shownId).map(section => {
       const shown = section.specs.filter(hit);
       if (!shown.length) return null;
       return html`<article class="panel settings-section" id=${`settings-${section.id}`} key=${section.id}>

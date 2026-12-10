@@ -6,7 +6,7 @@ import time
 import uuid
 
 from server.node_control import STATES, VAD_KEYS, read_json, write_json
-from shared.receiver_control import ensure_hold_table, ensure_table
+from shared.receiver_control import ensure_table
 from server.receiver_status import init_receiver_db, record_heartbeat
 from shared.diagnostics import runtime
 from shared.sqlite_connection import get_db
@@ -24,10 +24,8 @@ class NodeBridge:
     def _read(self):
         with get_db(self.db_path) as db:
             ensure_table(db)
-            ensure_hold_table(db)
             pause = db.execute("SELECT pause_until FROM receiver_control WHERE id=1").fetchone()
-            hold = db.execute("SELECT hold_until FROM receiver_listening_hold WHERE id=1").fetchone()
-        return {"pause_until": float(pause[0]) if pause else 0.0, "hold_until": float(hold[0]) if hold else 0.0}
+        return {"pause_until": float(pause[0]) if pause else 0.0}
 
     def _startup(self):
         from server.management.settings import read_settings

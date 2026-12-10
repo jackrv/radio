@@ -4,6 +4,7 @@ import { request } from "./api.js";
 import { refresh } from "./store.js";
 import { Shell } from "./shell.js";
 import { installAudio } from "./audio.js";
+import { prefetchPages } from "./page.js";
 
 // Де ця панель, видно з адреси: 127.0.0.1 — Mac, інакше — Pi через Tailscale. Текст у `…` — команда.
 function accessHelp(host, origin) {
@@ -55,6 +56,7 @@ async function start() {
     await refresh("/api/overview");
   } catch (failure) { error = failure; }
   installAudio();
+  prefetchPages();
   const root = document.getElementById("app");
   root.replaceChildren();
   render(html`<${App} initialError=${error} hadToken=${Boolean(token)} />`, root);

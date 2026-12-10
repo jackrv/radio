@@ -37,15 +37,14 @@ function Edge({ title, name, value, onChange, now }) {
     const d = new Date(`${value.date || local(Date.now()).date}T00:00`); d.setDate(d.getDate() + delta);
     onChange({ ...value, date: local(+d).date });
   }
-  return html`<fieldset class="edge">
-    <legend>${title}${now && html` · <button type="button" class="link-button" title="Поставити поточний час" onClick=${() => onChange(local(Date.now() + 60000))}>зараз</button>`}</legend>
-    <div class="edge-fields">
-      <button type="button" class="day-step" title="На день раніше" aria-label=${`${name}: на день раніше`} onClick=${() => step(-1)}>‹</button>
-      <input type="date" required lang="uk-UA" aria-label=${`${name}: дата`} value=${value.date} onInput=${e => onChange({ ...value, date: e.currentTarget.value })} />
-      <button type="button" class="day-step" title="На день пізніше" aria-label=${`${name}: на день пізніше`} onClick=${() => step(1)}>›</button>
-      <${TimeInput} name=${name} value=${value.time} onChange=${time => onChange({ ...value, time })} />
-    </div>
-  </fieldset>`;
+  return html`<span class="edge" role="group" aria-label=${name}>
+    <span class="edge-title">${title}</span>
+    <button type="button" class="day-step" title="На день раніше" aria-label=${`${name}: на день раніше`} onClick=${() => step(-1)}>‹</button>
+    <input type="date" required lang="uk-UA" aria-label=${`${name}: дата`} value=${value.date} onInput=${e => onChange({ ...value, date: e.currentTarget.value })} />
+    <button type="button" class="day-step" title="На день пізніше" aria-label=${`${name}: на день пізніше`} onClick=${() => step(1)}>›</button>
+    <${TimeInput} name=${name} value=${value.time} onChange=${time => onChange({ ...value, time })} />
+    ${now && html`<button type="button" class="link-button now-button" title="Поставити поточний час" onClick=${() => onChange(local(Date.now() + 60000))}>зараз</button>`}
+  </span>`;
 }
 
 export default function Mentions({ active }) {
@@ -117,11 +116,11 @@ export default function Mentions({ active }) {
 
   return html`<div class="mentions-page">
     <form class="panel mention-form" onSubmit=${e => { e.preventDefault(); search(); }}>
-      <div class="mention-terms">
-        <span class="field-title">Що шукаємо</span>
-        <div class="term-line" onClick=${e => { if (e.target === e.currentTarget) input.current?.focus(); }}>
+      <div class="mention-row">
+        <div class="term-line" title="Enter — знайти, кома — додати ще, × — прибрати. Список зберігається."
+          onClick=${e => { if (e.target === e.currentTarget) input.current?.focus(); }}>
           ${terms.map(t => html`<button type="button" key=${t} class="term-pill" title="Прибрати згадку" aria-label=${`Прибрати згадку: ${t}`} onClick=${() => remove(t)}>${t}<span aria-hidden="true">×</span></button>`)}
-          <input ref=${input} type="text" class="term-input" placeholder="＋ Слово або фраза" autocomplete="off" aria-label="Згадки" value=${typing}
+          <input ref=${input} type="text" class="term-input" placeholder=${terms.length ? "＋ ще" : "Що шукаємо: слово або позивний, кома — ще одне"} autocomplete="off" aria-label="Згадки" value=${typing}
             onInput=${e => { const v = e.currentTarget.value; if (/[,;\n]/.test(v)) commit(v); else setTyping(v); }}
             onKeyDown=${e => {
               if (!e.isComposing && [",", ";"].includes(e.key)) { e.preventDefault(); commit(); }
@@ -130,39 +129,30 @@ export default function Mentions({ active }) {
             onPaste=${e => { const t = e.clipboardData?.getData("text"); if (t && /[,;\n]/.test(t)) { e.preventDefault(); commit(typing + t); } }}
             onBlur=${() => typing.trim() && commit()} />
         </div>
-        <small class="muted">Enter — знайти, кома — додати ще, × — прибрати. Список зберігається.</small>
-      </div>
-      <div class="mention-period">
-        <span class="field-title">Період</span>
-        <div class="preset-row">
-          ${PRESETS.map(([kind, title]) => html`<button type="button" key=${kind} class=${`preset${preset === kind ? " on" : ""}`}
-            disabled=${kind === "last" && !last} onClick=${() => pick(kind)}
-            title=${kind !== "last" ? "Підставити період і знайти" : last ? `Від ${new Date(last).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} (кінець минулої вибірки) до зараз` : "Ще не було вибірки в цьому браузері"}>${title}</button>`)}
-        </div>
-        <${Timeline} since=${stamp(since)} until=${stamp(until)} terms=${terms.join(", ")} span=${span || autoSpan(stamp(since))} onSpan=${setSpan}
-          onChange=${([a, b]) => { setSince(local(a)); setUntil(local(b)); setPreset(null); }} onCommit=${r => { if (all().length) search(r); }} />
-        <div class="edges">
-          <${Edge} title="Від" name="Початок періоду" value=${since} onChange=${v => { setSince(v); setPreset(null); }} />
-          <span class="edge-dash" aria-hidden="true">→</span>
-          <${Edge} title="До" name="Кінець періоду" value=${until} now onChange=${v => { setUntil(v); setPreset(null); }} />
-        </div>
-      </div>
-      <div class="mention-submit">
         <select aria-label="Порядок часу" value=${order} onChange=${e => changeOrder(e.currentTarget.value)}>
           ${ORDERS.map(([v, t]) => html`<option key=${v} value=${v}>${t}</option>`)}</select>
-        <button type="submit" class="primary" disabled=${busy}>${busy ? "Шукаю…" : "Знайти"}</button>
+        <button type="submit" disabled=${busy}>${busy ? "Шукаю…" : "Знайти"}</button>
       </div>
+      <${Timeline} since=${stamp(since)} until=${stamp(until)} terms=${terms.join(", ")} span=${span || autoSpan(stamp(since))} onSpan=${setSpan}
+        onChange=${([a, b]) => { setSince(local(a)); setUntil(local(b)); setPreset(null); }} onCommit=${r => { if (all().length) search(r); }}
+        lead=${html`<span class="preset-row">
+        ${PRESETS.map(([kind, title]) => html`<button type="button" key=${kind} class=${`preset${preset === kind ? " on" : ""}`}
+          disabled=${kind === "last" && !last} onClick=${() => pick(kind)}
+          title=${kind !== "last" ? "Підставити період і знайти" : last ? `Від ${new Date(last).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} (кінець минулої вибірки) до зараз` : "Ще не було вибірки в цьому браузері"}>${title}</button>`)}
+</span>`}>
+        <span class="edges">
+          <${Edge} title="Від" name="Початок періоду" value=${since} onChange=${v => { setSince(v); setPreset(null); }} />
+          <${Edge} title="до" name="Кінець періоду" value=${until} now onChange=${v => { setUntil(v); setPreset(null); }} />
+        </span>
+      <//>
     </form>
 
     ${error && html`<p class="mention-error" role="alert">${error}</p>`}
-    ${!result ? html`<p class="muted mention-intro">Укажіть згадки й період. Знайдені записи можна відкрити разом в архіві для розмітки.</p>`
+    ${!result ? html`<p class="muted mention-intro">Додайте слова й виберіть період — кнопкою або протягнувши по шкалі. Знайдене можна відкрити разом в архіві.</p>`
       : html`<section class="panel mention-found">
         <header class="found-head">
-          <div>
-            <h2>Знайдено ${result.total}${items.length < result.total ? html` <span class="muted">· показано ${items.length}</span>` : ""}</h2>
-            <p class="muted small">${result.order === "unreviewed" ? "Спершу нерозмічені; у кожній групі — за часом." : "За вибраним порядком часу."}
-              Шум і кімнату виключено. Період зафіксовано на час пошуку.</p>
-          </div>
+          <h2 title=${`${result.order === "unreviewed" ? "Спершу нерозмічені; у кожній групі — за часом." : "За вибраним порядком часу."} Шум і кімнату виключено. Період зафіксовано на час пошуку.`}>
+            Знайдено ${result.total}${items.length < result.total ? html` <span class="muted">· показано ${items.length}</span>` : ""}</h2>
           <button type="button" class="primary" disabled=${!result.selection || !result.total}
             onClick=${() => navigate("recordings", { params: { selection: result.selection, kind: "all", period: "", order: result.order === "new" ? "new" : "old" } })}>
             Відкрити вибірку в архіві →</button>
@@ -172,8 +162,8 @@ export default function Mentions({ active }) {
           ${items.map(item => {
             const when = new Date(item.created * 1000);
             return html`<article key=${item.id} class=${`found-row${item.reviewed ? " reviewed" : ""}`}>
-              <time datetime=${when.toISOString()}><b>${when.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}</b>
-                <small>${pad(when.getSeconds())}</small><span>${when.toLocaleDateString("uk-UA", { day: "2-digit", month: "2-digit" })}</span></time>
+              <time datetime=${when.toISOString()}><b>${when.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}</b><small>:${pad(when.getSeconds())}</small>
+                <span>${when.toLocaleDateString("uk-UA", { day: "2-digit", month: "2-digit" })}</span></time>
               <div class="found-body">
                 <p>${item.text}</p>
                 <div class="found-tags">

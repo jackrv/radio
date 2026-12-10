@@ -89,16 +89,6 @@ function CodesApron({ codes, created }) {
   </button>`;
 }
 
-function RoleField({ title, role, onChange }) {
-  return html`<div class="recording-role">
-    <span class="role-title">${title}</span>
-    <input type="text" maxlength="300" value=${role.text} disabled=${role.absent} aria-label=${`${title}: позивний`}
-      placeholder=${role.absent ? "не вказано у фразі" : "невідомо"} onInput=${e => onChange({ absent: false, text: e.currentTarget.value })} />
-    <button type="button" class=${`ghost role-none${role.absent ? " on" : ""}`} aria-pressed=${role.absent}
-      title=${`«${title}» у фразі не вказано (порожнє поле — ще не перевірено)`}
-      onClick=${() => onChange(role.absent ? { absent: false, text: role.text } : { absent: true, text: "" })}>∅</button>
-  </div>`;
-}
 
 function initDraft(item) {
   const label = item.label || "speech";
@@ -328,6 +318,14 @@ function EditorImpl({ item: initial, active, codes, api }) {
   const role = key => (data[key] === undefined ? "немає збереженої оцінки" : data[key] || "не визначено");
   const drafts = archiveDrafts.value;
   return html`<article class=${`rec-editor${done ? " done" : ""}${dirty ? " dirty" : ""}${issues.length ? " has-remarks" : ""}`} hidden=${!active}>
+    <div class="rec-deck">
+      <audio ref=${audio} preload="none" src=${url}></audio>
+      <${Player} audio=${audio} url=${url} load=${active} onFrame=${onFrame}>
+        <button type="button" class=${`deck-drafts${drafts ? " pending" : ""}`} disabled=${!drafts} onClick=${() => api.jumpDraft()}
+          title=${drafts ? `Незбережених карток: ${drafts}. Клік — до першої з них` : "Незбережених змін немає"}>${drafts ? `● не збережено: ${drafts} →` : "✓ усе збережено"}</button>
+      <//>
+    </div>
+    <div class="rec-card">
     <header class="rec-head">
       <span class="rec-time">${at.toLocaleTimeString("uk-UA")}</span><span class="rec-date">${at.toLocaleDateString("uk-UA")}</span>
       <span class="chip" title=${STATUS_HELP[it.status] || "Що програма зробила із записом"}>${STATUS[it.status] || (it.status === "vad_short" ? "Закоротко (VAD)" : it.status)}</span>
@@ -337,13 +335,6 @@ function EditorImpl({ item: initial, active, codes, api }) {
       ${(signal.clipping_ratio || 0) >= 0.001 && html`<span class="chip bad" title=${`Частка звуку в стелі АЦП; пік ${fix(signal.peak, 2)}. Тихіше рацію чи далі мікрофон`}>перегруз ${pct(signal.clipping_ratio)}</span>`}
       <span class="rec-head-side"><${TelegramRecall} item=${it} onChange=${t => setItem(x => ({ ...x, telegram: t }))} /></span>
     </header>
-    <div class="rec-deck">
-      <audio ref=${audio} preload="none" src=${url}></audio>
-      <${Player} audio=${audio} url=${url} load=${active} onFrame=${onFrame}>
-        <button type="button" class=${`deck-drafts${drafts ? " pending" : ""}`} disabled=${!drafts} onClick=${() => api.jumpDraft()}
-          title=${drafts ? `Незбережених карток: ${drafts}. Клік — до першої з них` : "Незбережених змін немає"}>${drafts ? `● не збережено: ${drafts} →` : "✓ усе збережено"}</button>
-      <//>
-    </div>
     <form class="rec-form" onSubmit=${e => { e.preventDefault(); submit(); }}>
       <div class="rec-type">
         <span class="seg type-seg" role="group" aria-label="Тип запису">
@@ -368,6 +359,8 @@ function EditorImpl({ item: initial, active, codes, api }) {
             })}
           </div>`)}
       </div>
+      <div class="rec-body">
+      <div class="rec-fields">
       ${visible && html`<div class="rec-text">
         <div class="text-head"><span class="muted small">Почутий текст</span><${CodesApron} codes=${codes} created=${it.created} /></div>
         <div class="text-input-box">
@@ -390,19 +383,16 @@ function EditorImpl({ item: initial, active, codes, api }) {
           ${issue.dictionary_entry && html`<button type="button" class="ghost small-button" title=${`Додати рядок «${issue.dictionary_entry}» у словник позивних (перевірте на слух)`}
             onClick=${() => addCallsign(issue.dictionary_entry).then(() => { pending.current.clear(); setLint(null); update({ text: dRef.current.text + "" }); }, e => note(e.message))}>＋ У словник: ${issue.dictionary_entry.replace(":", "")}</button>`}
         </div>`)}</div>`}
-      ${visible && html`<div class="recording-roles">
-        <${RoleField} title="Кому" role=${d.rec} onChange=${v => update({ rec: v }, { touchRoles: true })} />
-        <${RoleField} title="Від" role=${d.snd} onChange=${v => update({ snd: v }, { touchRoles: true })} />
-      </div>`}
+      </div>
       <div class="rec-actions">
-        <span class=${`${status.tone} small save-status`} role="status">${status.text}</span>
-        ${dirty && html`<span class="dirty-badge">Незбережені зміни</span>`}
-        <button type="button" class=${`ghost autoplay-toggle${prefs.value.autoplay ? " on" : ""}`} aria-pressed=${prefs.value.autoplay}
-          title="Після збереження одразу грати наступний запис" onClick=${() => setPrefs({ autoplay: !prefs.value.autoplay })}>⏭ Далі одразу</button>
-        <button type="submit" class="save-primary" disabled=${saving} onPointerDown=${() => { savePressed.current = true; }}>
+        <button type="submit" class="save-primary" disabled=${saving} onPointerDown=${() => { savePressed.current = true; }}
+          title=${no ? `Зберегти й оновити подію №${no} і повідомлення в Telegram` : "Зберегти еталон (⌘/Ctrl+Enter)"}>
           ${it.reference === null ? "Зберегти еталон" : "Оновити еталон"}
-          ${no && html`<small>→ подія №${no} і Telegram</small>`}
+          <small class=${`save-status ${dirty ? "warn" : status.tone}`} role="status">${dirty ? "● незбережені зміни" : status.text}</small>
         </button>
+        <button type="button" class=${`ghost autoplay-toggle${prefs.value.autoplay ? " on" : ""}`} aria-pressed=${prefs.value.autoplay}
+          title="Після збереження одразу грати наступний запис" onClick=${() => setPrefs({ autoplay: !prefs.value.autoplay })}>⏭ Далі одразу${prefs.value.autoplay ? " ✓" : ""}</button>
+      </div>
       </div>
     </form>
     ${(it.corrections || []).map(c => html`<p class="recording-edit small" key=${c.ts}>${c.changed
@@ -415,6 +405,7 @@ function EditorImpl({ item: initial, active, codes, api }) {
         ${it.shadow.text?.trim() && html`<button type="button" class="ghost small-button" aria-label="Підставити текст із Pi"
           onClick=${() => { update({ label: "speech", text: it.shadow.text }); setTimeout(() => input.current?.focus()); }}>Підставити</button>`}</p>
     </div>`}
+    </div>
     <div class="rec-apron">
       <div class="apron-raw">
         <p class="recording-raw">Whisper: ${data.raw_text || "Текст відсутній / розпізнавання не виконувалось"}</p>

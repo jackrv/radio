@@ -145,8 +145,7 @@ def main():
         sink = lambda item: spool.put(item, config.SR, source())
     from server.node_control import NodeControl, directory
     from server.phrase_feed import PhraseInbox, feed_dir
-    hold = os.environ.get("RADIO_LISTENING_HOLD", "1").strip().lower() not in ("0", "false", "no", "off")
-    control = NodeControl(directory(config), listening_hold=hold)
+    control = NodeControl(directory(config))
     control.apply_startup(config)
     from shared import audio_choice
     audio_choice.apply(config.BASE_DIR, config)

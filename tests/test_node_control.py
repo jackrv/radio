@@ -13,7 +13,7 @@ from server.segment_timing import SegmentTiming, TimedSegment
 from shared.event_store import init_db
 from server.node_bridge import NodeBridge
 from server.node_control import NodeControl
-from shared.receiver_control import set_listening_hold, set_pause_minutes
+from shared.receiver_control import set_pause_minutes
 from server.receiver_status import init_receiver_db, read_receiver_status
 from server.segment_spool import SegmentSpool
 
@@ -48,19 +48,6 @@ def test_pause_ends_by_itself_when_recognition_service_is_dead(link):
     assert link.node.request() is False
 
 
-def test_listening_hold_and_its_opt_out(link):
-    set_listening_hold(link.db, 30)
-    link.bridge.step()
-    assert link.node.request() == "listening"
-    ticks = [0.0]
-    line_input = NodeControl(link.folder, listening_hold=False,
-                             monotonic=lambda: ticks.__setitem__(0, ticks[0] + 1) or ticks[0])
-    assert line_input.request() is False
-    set_pause_minutes(link.db, 5)
-    link.bridge.step()
-    assert line_input.request() == "pause", "пауза оператора діє завжди"
-
-
 def test_damaged_or_missing_file_keeps_last_request(link):
     set_pause_minutes(link.db, 10)
     link.bridge.step()
@@ -74,13 +61,7 @@ def test_damaged_or_missing_file_keeps_last_request(link):
 @pytest.mark.parametrize("value", ["x", None, True, float("nan"), [1]])
 def test_bad_deadlines_do_not_silence_the_air(link, value):
     link.folder.mkdir()
-    link.node.path.write_text(json.dumps({"pause_until": value, "hold_until": value}))
-    assert link.node.request() is False
-
-
-def test_far_listening_hold_is_ignored(link):
-    link.folder.mkdir()
-    link.node.path.write_text(json.dumps({"hold_until": time.time() + 9999}))
+    link.node.path.write_text(json.dumps({"pause_until": value}))
     assert link.node.request() is False
 
 

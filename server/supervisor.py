@@ -229,9 +229,6 @@ class ApplicationSupervisor:
 
         audio_stack = ExitStack()
         paused = None
-        # Мікрофон закрито лише на час прослуховування: уже записані фрази
-        # обробляються далі, відкидається тільки незавершений фрагмент.
-        listening_hold = False
         retry_at = 0.0
         last_frame_at = time.monotonic()
 
@@ -263,28 +260,11 @@ class ApplicationSupervisor:
             last_frame_at = time.monotonic()
 
         def transition(requested):
-            nonlocal paused, segmenter, retry_at, last_frame_at, listening_hold
+            nonlocal paused, segmenter, retry_at, last_frame_at
 
-            hold = requested == "listening"
             should_pause = bool(requested)
 
             if paused is should_pause:
-                if should_pause and listening_hold and not hold:
-                    # Під час прослуховування оператор поставив паузу: повне призупинення.
-                    clear_queue(self.frames)
-                    clear_queue(self.segments)
-                    listening_hold = False
-                    self.log.info("⏸ Приймання призупинено: мікрофон закрито")
-                return
-
-            if should_pause and hold:
-                audio_stack.close()
-                clear_queue(self.frames)
-                if self.runtime_state is not None:
-                    self.runtime_state.set("paused")
-                paused = True
-                listening_hold = True
-                self.log.info("🎧 Мікрофон закрито на час прослуховування; записані фрази обробляються")
                 return
 
             if should_pause:
@@ -309,10 +289,7 @@ class ApplicationSupervisor:
 
                 # При первом запуске очереди не очищаем.
                 # Очистка нужна только при выходе из паузы.
-                if paused is True and listening_hold:
-                    # Після прослуховування черга фраз лишається: це записане до нього.
-                    clear_queue(self.frames)
-                elif paused is True:
+                if paused is True:
                     clear_queue(self.frames)
                     clear_queue(self.segments)
 
@@ -349,7 +326,6 @@ class ApplicationSupervisor:
 
                 was_paused = paused is True
                 paused = False
-                listening_hold = False
 
                 if was_paused:
                     self.log.info(
@@ -390,7 +366,6 @@ class ApplicationSupervisor:
                         # paused=True також означає помилку відкриття/перезапуск потоку,
                         # тому намір паузи відрізняємо від недоступного мікрофона.
                         state = ("active" if paused is False else
-                                 "listening" if requested_pause == "listening" else
                                  "pause" if requested_pause else "unavailable")
                         runtime.count("receiver.loop_gaps")
                         runtime.count(f"receiver.loop_gaps.{state}")

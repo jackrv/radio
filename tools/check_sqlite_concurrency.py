@@ -1,4 +1,4 @@
-"""Синтетичний стрес паузи/hold/запису/розмітки; виключно тимчасові SQLite.
+"""Синтетичний стрес паузи/запису/розмітки; виключно тимчасові SQLite.
 
 Коротко: .venv/bin/python -m tools.check_sqlite_concurrency
 Тривало: .venv/bin/python -m tools.check_sqlite_concurrency --seconds 120 --interval .02
@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from shared.receiver_control import reception_request, set_listening_hold, set_pause_minutes
+from shared.receiver_control import reception_request, set_pause_minutes
 from server.receiver_status import init_receiver_db, record_heartbeat
 from shared.recordings import RecordingStore
 from shared.sqlite_connection import get_db
@@ -57,9 +57,6 @@ def worker(role, root, iterations, seconds, interval, results):
                 raise failures[0]
             if role == "hold":
                 set_pause_minutes(path, 5, now=1100)
-                set_listening_hold(path, 10, now=1100)
-                assert reception_request(path, now=1100) == "pause"
-                set_listening_hold(path, 0, now=1100)
                 assert reception_request(path, now=1100) == "pause"
                 set_pause_minutes(path, 0, now=1100)
                 assert reception_request(path, now=1100) is None

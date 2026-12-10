@@ -44,7 +44,7 @@ export function autoSpan(since, now = Date.now()) {
   return SPANS.find(s => hourCeil(now) - s.ms - H <= since) || SPANS.at(-1);
 }
 
-export function Timeline({ since, until, terms, span, onSpan, onChange, onCommit }) {
+export function Timeline({ since, until, terms, span, onSpan, onChange, onCommit, children, lead }) {
   const [end, setEnd] = useState(() => hourCeil(Date.now()));
   const start = end - span.ms;
   const [data, setData] = useState(null);
@@ -122,12 +122,9 @@ export function Timeline({ since, until, terms, span, onSpan, onChange, onCommit
 
   return html`<div class="timeline">
     <div class="timeline-top">
+      ${lead}
       <span class="seg timeline-span" role="group" aria-label="Межі шкали">
         ${SPANS.map(s => html`<button type="button" key=${s.key} class=${s.key === span.key ? "on" : ""} aria-pressed=${s.key === span.key} onClick=${() => onSpan(s)}>${s.title}</button>`)}
-      </span>
-      <span class="timeline-legend">
-        <span><i class="lg-speech"></i>мовлення ${total ? `· ${total}` : ""}</span>
-        ${hits && html`<span><i class="lg-hit"></i>згадки · ${found}</span>`}
       </span>
     </div>
     <div class=${`timeline-track${drag ? " dragging" : ""}`} ref=${box} tabindex="0" role="slider" aria-label="Період на шкалі: тягніть, щоб вибрати; стрілки — зсунути"
@@ -142,7 +139,13 @@ export function Timeline({ since, until, terms, span, onSpan, onChange, onCommit
       </div>
     </div>
     <div class="timeline-axis">${ticks.map(t => html`<span key=${t} style=${{ left: `${pos(t)}%` }}>${tickLabel(t, span)}</span>`)}</div>
-    <p class="timeline-readout"><b>${stamp(a)}</b> → <b>${stamp(b)}</b>
-      ${inSel && html`<span class="muted"> · мовлення ${inSel.s}${hits ? ` · згадки ${inSel.h}` : ""}</span>`}</p>
+    <div class="timeline-foot">
+      ${children}
+      <span class="timeline-legend" title=${`На всій шкалі: мовлення ${total}${hits ? `, згадки ${found}` : ""}`}>
+        <span><i class="lg-speech"></i>мовлення ${inSel ? inSel.s : "—"}</span>
+        ${hits && html`<span><i class="lg-hit"></i>згадки ${inSel ? inSel.h : "—"}</span>`}
+        <span class="muted">у виділенні</span>
+      </span>
+    </div>
   </div>`;
 }

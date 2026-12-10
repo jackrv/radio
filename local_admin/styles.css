@@ -729,17 +729,6 @@ table.compact tr.total td { font-weight: 600; border-bottom: 2px solid var(--bor
 /* Шапка архіву: праворуч квадратна кнопка «мікрофон на паузі» на всю висоту; пошук — лише коли задано */
 .archive-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
 .archive-bar > * { grid-column: 1; }
-.archive-bar > .mic-square { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; }
-.mic-square { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 96px; min-height: 72px;
-  border: 1px solid var(--border); border-radius: 10px; cursor: pointer; user-select: none; color: var(--muted); text-align: center;
-  transition: background .12s, border-color .12s; }
-.mic-square input { position: absolute; opacity: 0; pointer-events: none; }
-.mic-square .mic-icon { font-size: 24px; line-height: 1; filter: grayscale(1); opacity: .6; }
-.mic-square .mic-text { font-size: 10px; line-height: 1.25; }
-.mic-square:hover { border-color: var(--lime2); }
-.mic-square:has(input:checked) { background: rgba(184, 239, 134, .13); border-color: var(--lime2); color: #d9f3c8; }
-.mic-square:has(input:checked) .mic-icon { filter: none; opacity: 1; }
-.mic-square:has(input:focus-visible) { outline: 2px solid var(--lime2); outline-offset: 2px; }
 /* Екран без входу */
 .access-screen { height: 100dvh; min-height: 0; overflow: auto; display: grid; place-items: safe center; padding: 24px 16px; background: var(--bg); }
 .access-screen[hidden] { display: none; }
@@ -870,24 +859,8 @@ table.compact tr.total td { font-weight: 600; border-bottom: 2px solid var(--bor
 @keyframes drafts-glow { 50% { box-shadow: 0 0 0 3px rgba(240, 190, 90, .22), 0 0 18px rgba(240, 190, 90, .25); } }
 
 /* ===== Мікрофон: справді квадрат; видно, коли мікрофон закрито ===== */
-.archive-bar > .mic-square { align-self: center; }
-.mic-square { position: relative; width: 92px; height: 92px; min-height: 0; aspect-ratio: 1; padding: 6px; gap: 5px;
-  transition: background .15s, border-color .15s, transform .15s, box-shadow .15s; }
-.mic-square:hover { transform: translateY(-1px); }
-.mic-square .mic-icon { font-size: 26px; transition: transform .2s; }
-.mic-square:hover .mic-icon { transform: scale(1.08); }
 /* Увімкнено — зелена крапка в кутку; вимкнено (навушники) — перекреслений значок */
-.mic-square::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--border); }
-.mic-square:has(input:checked)::after { background: var(--lime); box-shadow: 0 0 6px var(--lime); }
-.mic-square:not(:has(input:checked)) .mic-icon { opacity: .35; text-decoration: line-through; }
-.mic-square .mic-live { display: none; }
 /* Грає запис — мікрофон закрито: червонувате кільце пульсує, текст міняється */
-.mic-square.holding { border-color: rgba(255, 120, 100, .8); background: rgba(255, 110, 90, .12); color: #ffd2c8;
-  animation: mic-pulse 1.4s ease-out infinite; }
-.mic-square.holding .mic-idle { display: none; }
-.mic-square.holding .mic-live { display: block; font-weight: 700; }
-.mic-square.holding::after { background: #ff7a64; box-shadow: 0 0 8px #ff7a64; }
-@keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 120, 100, .45); } 100% { box-shadow: 0 0 0 12px rgba(255, 120, 100, 0); } }
 
 /* ===== Плеєр — «фартушок» над карткою ===== */
 #recordings .recording-deck { position: relative; margin: 0 18px -11px; padding: 7px 12px 18px; border: 1px dashed rgba(184, 239, 134, .45);
@@ -899,7 +872,6 @@ table.compact tr.total td { font-weight: 600; border-bottom: 2px solid var(--bor
   #recordings .recording-deck:has(+ .recording-card:not(.active)) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mic-square.holding { animation: none; }
 }
 
 /* Вкладка «Аудіоархів»: блакитна цифра — ефір за 24 год без розмітки, жовта — незбережені картки */
@@ -908,7 +880,6 @@ table.compact tr.total td { font-weight: 600; border-bottom: 2px solid var(--bor
 .todo-count:not([hidden]) + .draft-count { margin-left: 4px; }
 
 /* ===== Шапка: мікрофон — квадрат на всю висоту блоку; фільтри — на всю ширину ===== */
-.archive-bar > .mic-square { align-self: stretch; height: auto; min-height: 84px; aspect-ratio: auto; }
 .archive-filters { display: flex; flex-wrap: wrap; }
 .archive-filters > select { flex: 1 1 0; min-width: 150px; max-width: none !important; }
 .archive-filters > #recording-view { flex-grow: 1.6; }
@@ -1698,11 +1669,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus
   .archive-split, .archive-main { min-width: 0; max-width: 100%; }
   /* Шапка: плитки у дві колонки, WER — на всю ширину; пауза мікрофона — смуга над фільтрами. */
   .archive-bar { display: flex; flex-direction: column; gap: 8px; }
-  .archive-bar > .mic-square { order: 1; align-self: stretch; width: 100% !important; max-width: none; height: auto; min-height: 0; aspect-ratio: auto;
-    flex-direction: row; justify-content: flex-start; gap: 8px; padding: 7px 28px 7px 12px; }
-  .mic-square .mic-text { font-size: 12px; text-align: left; }
   .archive-bar > .archive-filters { order: 2; }
-  .mic-square .mic-icon { font-size: 18px; }
   .archive-stats { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; margin-top: 0; }
   .stat-tile { min-width: 0; }
   .stat-tile.goal, .stat-tile.wide, .stat-tile.search { grid-column: 1 / -1; }
@@ -1912,7 +1879,6 @@ button.armed { background: #4b2427; color: var(--bad); border: 1px solid #6b3b3b
 @media (max-width: 700px) {
   #nav button:is([data-group="mentions"], [data-group="signals"], [data-group="analysis"]):not(.active),
   .tabs .tab:is([data-view="preview"], [data-view="experiments"], [data-view="sessions"], [data-view="checks"]):not(.active),
-  .archive-bar > .mic-square, .archive-bar .archive-stats, .overview-tech, .overview-left .panel:has(#events-chart),
   .recording-type .segmented kbd, .highlight-legend, [data-panel="users"] .panel-head + p { display: none !important; }
   #nav button { flex-direction: column; gap: 1px; }
   #nav { gap: 0; }

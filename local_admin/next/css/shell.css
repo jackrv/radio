@@ -153,3 +153,8 @@
 .access-card h1 { margin: 0 0 8px; font-size: 20px; }
 .access-reason { color: var(--warn); margin: 0 0 12px; }
 .access-steps { padding-left: 20px; line-height: 1.5; display: grid; gap: 6px; }
+
+/* Переключення вкладок: сторінка м'яко проявляється (анімація перезапускається, коли знімається hidden). */
+.page:not([hidden]) { animation: page-in .16s ease-out; }
+@keyframes page-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .page:not([hidden]) { animation: none; } }

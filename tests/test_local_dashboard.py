@@ -364,17 +364,6 @@ def test_current_archive_views_refresh_without_rewriting_samples(setup, tmp_path
 
 
 
-def test_listening_hold_endpoint_requires_origin_and_bounds(local):
-    client,path,_=local
-    from shared.receiver_control import reception_request
-    assert client.put("/api/listening-hold",json={"seconds":10}).status_code==403
-    assert client.put("/api/listening-hold",json={"seconds":10},headers={"Origin":ORIGIN}).json()["active"] is True
-    assert reception_request(path)=="listening"
-    assert client.put("/api/listening-hold",json={"seconds":0},headers={"Origin":ORIGIN}).status_code==200
-    assert reception_request(path) is None
-    assert client.put("/api/listening-hold",json={"seconds":500},headers={"Origin":ORIGIN}).status_code==422
-
-
 def test_callsign_suggestions_and_roles_for_two_callsigns(local):
     client,path,_=local
     import sqlite3

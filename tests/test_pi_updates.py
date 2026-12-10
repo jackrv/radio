@@ -139,3 +139,44 @@ def test_mac_push_refuses_git_checkout(tmp_path):
                           capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
     assert done.returncode and done.stderr.strip().splitlines()[-1] == "github"
     assert "GitHub" in pi_update.ERRORS["github"]
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
+
+
+def test_git_setup_removes_stale_files_outside_profile(tmp_path):
+    """10.12 на Pi: старі копії docs/ і tools/ з передач Mac git показував «зміненими», оновлення відмовляло."""
+    root = pi_updates.Path(__file__).resolve().parent.parent
+    src = tmp_path / "src"
+    (src / "deploy/hub").mkdir(parents=True)
+    (src / "deploy/profiles").mkdir(parents=True)
+    (src / "docs").mkdir()
+    for name in ("git-setup.sh", "git-clean-stale.sh"):
+        (src / "deploy/hub" / name).write_text((root / "deploy/hub" / name).read_text())
+    (src / "deploy/profiles/pi.files").write_text("# профіль\n/app.py\n/deploy/hub/git-setup.sh\n/deploy/hub/git-clean-stale.sh\n/deploy/profiles/pi.files\n")
+    (src / "app.py").write_text("new\n")
+    (src / "docs/notes.md").write_text("new docs\n")
+    git(tmp_path, "init", "-q", "-b", "main", str(src))
+    git(src, "add", "-A")
+    git(src, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "synthetic")
+    hub = tmp_path / "hub"
+    (hub / "deploy/hub").mkdir(parents=True)
+    (hub / "docs").mkdir()
+    (hub / "deploy/hub/git-setup.sh").write_text((src / "deploy/hub/git-setup.sh").read_text())
+    (hub / "app.py").write_text("old\n")
+    (hub / "docs/notes.md").write_text("stale copy\n")
+    (hub / ".env").write_text("SECRET=synthetic\n")
+    done = subprocess.run(["sh", "deploy/hub/git-setup.sh", str(src)], cwd=hub, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert git(hub, "status", "--porcelain", "--untracked-files=no") == ""
+    assert (hub / "app.py").read_text() == "new\n" and not (hub / "docs/notes.md").exists()
+    assert (hub / ".env").read_text() == "SECRET=synthetic\n"
+
+
+def test_dirty_checkout_points_to_cleanup(tmp_path, monkeypatch):
+    (tmp_path / ".git").mkdir()
+    code = pi_updates.PiCodeUpdate(tmp_path)
+    monkeypatch.setattr(code, "git", lambda *a, **k: "main" if "--abbrev-ref" in a else " M docs/notes.md")
+    with pytest.raises(UpdateError, match="git-clean-stale.sh"):
+        code.precheck()

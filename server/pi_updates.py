@@ -42,7 +42,12 @@ class PiCodeUpdate(MacUpdate):
     def precheck(self):
         if not self.is_git():
             raise UpdateError("Pi ще не під'єднано до GitHub: на Pi один раз sh deploy/hub/git-setup.sh")
-        super().precheck()
+        try:
+            super().precheck()
+        except UpdateError as exc:
+            if "незакомічені" not in str(exc):
+                raise
+            raise UpdateError("На Pi змінено файли git-копії (старі копії поза профілем?): на Pi sh deploy/hub/git-clean-stale.sh") from None
 
     def requirements(self):
         return "deploy/requirements/hub.txt"

@@ -15,6 +15,7 @@
 /apps/miniapp/styles.css
 /config.py
 /deploy/hub/control.sh
+/deploy/hub/git-clean-stale.sh
 /deploy/hub/git-setup.sh
 /deploy/hub/import.sh
 /deploy/hub/install-shadow.sh

@@ -15,6 +15,8 @@ git fetch -q origin main
 git config core.sparseCheckout true
 git show FETCH_HEAD:deploy/profiles/pi.files | grep -v '^#' > .git/info/sparse-checkout
 git checkout -q -f -B main FETCH_HEAD     # файли профілю — з GitHub; інше лишається як є
+# Старі копії файлів поза профілем (від колишніх передач коду з Mac) git бачить «зміненими» — прибрати.
+sh deploy/hub/git-clean-stale.sh
 git branch -q -u origin/main 2>/dev/null || true
 git rev-parse HEAD > "$(.venv/bin/python -c 'from shared.paths import place; print(place(".", ".local-commit"))' 2>/dev/null || echo .local-commit)"
 ok=1

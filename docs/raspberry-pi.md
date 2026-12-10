@@ -3,6 +3,7 @@
 [← Вікі](README.md) · [Рація на iPhone](iphone-radio.md)
 
 Pi — дім системи: ефір і передача для iPhone, розпізнавання через Whisper на Mac, бот, панель, API Mini App.
+Карта — USB-аудіо AB17X (профіль запису `pi-usb-audio`); з 09.12 на її вхід MIC іде вихід прийому DM4600e ([кабель](radio-cable.md)).
 Без USB-карти ефір не запускається, решта працює. Вузол ефіру: [server/radio_node.py](../server/radio_node.py).
 
 ## Що потрапляє на Pi
@@ -102,12 +103,15 @@ sudo sh deploy/hub/install.sh            # і після оновлення ко
 22.11.2026, без USB-карти, через `snd-aloop`: навантаження мале, без троттлінгу; на Linux — лише змінний блок
 захоплення, бо фіксований втрачав ~60 % звуку ([звіт](reports/2026-11-22-pi-asr-bench.md)).
 
+09.12.2026, з USB-картою: `arecord -l` бачить `USB Audio Device` (карта 0, пристрій 0), `radio345-node` читає
+S16_LE, моно, 48 кГц; MIC Capture 89 % (+25,5 дБ), AGC вимкнено ([заміри](reports/2026-12-09-dm4600e-rx-idle.md)).
+Того ж дня розмічено 186 записів ефіру з цієї карти ([WER](reports/2026-12-09-usb-audio-day-wer.md)).
+
 Пробний ефір без карти: `sudo modprobe snd-aloop`, у `.env` `RADIO_INPUT_DEVICE=hw:2,1`
 (номер — з `shared.audio_devices`), перезапуск служби, `aplay -D plughw:2,0 запис.wav`.
 
 ## Ще не перевірено на Pi
 
-- USB-карта на 16 кГц під ALSA; можливо, знадобиться пристрій `plughw`/`default` з перетворенням частоти.
 - gpiod v2 і номер чипа GPIO на Pi 5.
 - Скидання лінії PTT при падінні процесу.
 - PTT підключайте лише через оптопару чи транзистор, з увімкненим TOT рації.

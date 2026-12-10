@@ -35,7 +35,7 @@
 
 | Команда | Що робить |
 | --- | --- |
-| `./r345 update` | Mac — з GitHub, потім служба Whisper і Pi — напряму з цієї папки; `update mac` (папка + служба) / `update pi` — окремо. Для служби й Pi потрібен лише commit, без push. Те саме в панелі |
+| `./r345 update` | Mac — з GitHub, потім служба Whisper (з цієї папки) і Pi (сама з GitHub); `update mac` (папка + служба) / `update pi` — окремо. Для служби досить commit; для Pi — commit і push. Те саме в панелі |
 | `./r345 doctor` | усе одним поглядом: служби, база, Pi, підпис iPhone, копії |
 | `./r345 service on` / `off` / `status` | на Mac: служба замість вікна термінала; проєкт має лежати не в `~/Documents` |
 | `./r345 pause-model` / `resume-model` | віддати модель лабораторії / повернути |

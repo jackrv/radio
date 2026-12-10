@@ -7,6 +7,7 @@ root-служби radio345-upgrade(-check) через polkit і читає їх�
 from __future__ import annotations
 
 import getpass
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -141,3 +142,24 @@ class SystemUpdates:
         if done.returncode:
             denied = any(w in (done.stderr or "").lower() for w in DENIED)
             raise UpdateError(f"Немає дозволу: {SETUP_HINT}" if denied else "Дію не виконано; перевірте стан")
+
+
+def main(argv) -> int:
+    """`python -m server.pi_updates update`: те саме, що кнопка «Оновити» панелі Pi, синхронно; ./r345 update pi з Mac кличе по SSH.
+    Останній рядок виводу — JSON стану."""
+    if argv[1:] != ["update"]:
+        print("Використання: python -m server.pi_updates update", file=sys.stderr)
+        return 2
+    code = PiCodeUpdate(Path(__file__).resolve().parent.parent)
+    try:
+        code.precheck()
+    except UpdateError as exc:
+        code.state = {"phase": "failed", "error": str(exc)}
+    else:
+        code.update()
+    print(json.dumps(code.state, ensure_ascii=False))
+    return 0 if code.state.get("phase") == "done" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

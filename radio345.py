@@ -487,7 +487,7 @@ def service(switch):
     return 0
 
 
-UPDATE_PHASES = {"copying": "беру код", "sending": "передаю код на Pi", "checking": "перевіряю", "restarting": "перезапускаю служби"}
+UPDATE_PHASES = {"copying": "беру код", "updating": "Pi бере код з GitHub", "checking": "перевіряю", "restarting": "перезапускаю служби"}
 
 
 def follow(updater, refused):
@@ -571,7 +571,7 @@ def update_service(updater=None):
 
 
 def update_pi(updater=None):
-    """Код Pi = коміт Mac, напряму по SSH. Те саме, що кнопка «Оновити код Pi»."""
+    """Pi сама бере main із GitHub (коміт Mac має бути запушений). Те саме, що кнопка «Оновити код Pi»."""
     from server import devices, pi_update
     if not (ROOT / "deploy/profiles/pi.files").is_file():
         print("Pi: оновлення недоступне в папці служби Whisper; запустіть ./r345 update pi з повного репозиторію на Mac")
@@ -591,11 +591,11 @@ def update_pi(updater=None):
         if current is not None:
             print(f"  не оновлено: {current.get('error', 'невідома помилка')}")
         return 1
-    print("  оновлено")
+    print("  оновлено, служби перезапускаються" if current.get("changed") else "  вже найновіший код з GitHub")
     if current.get("units"):
         print("  на Pi один раз: sudo sh deploy/hub/install.sh --units")
-    if current.get("unpushed"):
-        print(f"  комітів ще не на GitHub: {current['unpushed']} (git push)")
+    if current.get("restart_failed"):
+        print(f"  не перезапустилися: {', '.join(current['restart_failed'])}")
     return 0
 
 

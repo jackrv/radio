@@ -417,10 +417,12 @@ def run_update(monkeypatch, updater, code="old"):
 
 
 def test_update_shows_phases_and_result(monkeypatch, capsys):
-    updater = Updater({"phase": "copying"}, {"phase": "sending"}, {"phase": "checking"}, {"phase": "restarting"}, {"phase": "done", "units": ["api"], "unpushed": 2})
+    updater = Updater({"phase": "copying"}, {"phase": "updating"}, {"phase": "checking"}, {"phase": "restarting"},
+                      {"phase": "done", "changed": True, "units": ["api"], "restart_failed": ["tunnel"]})
     assert run_update(monkeypatch, updater) == 0
     out = capsys.readouterr().out
-    assert all(text in out for text in radio345.UPDATE_PHASES.values()) and "install.sh --units" in out and "ще не на GitHub: 2" in out
+    assert all(text in out for text in radio345.UPDATE_PHASES.values()) and "install.sh --units" in out
+    assert "служби перезапускаються" in out and "не перезапустилися: tunnel" in out
 
 
 def test_update_failure_and_refusal_are_explained(monkeypatch, capsys):

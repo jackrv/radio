@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 
@@ -130,15 +131,19 @@ def test_code_restart_order_and_changed_units(tmp_path, monkeypatch):
     assert pi_updates.Path(pi_updates.place(tmp_path, ".local-commit")).read_text() == "abc123\n"
 
 
-def test_mac_push_refuses_git_checkout(tmp_path):
-    """Після git-setup.sh старий шлях із Mac не псує git-копію Pi."""
-    from server import pi_update
-    hub = tmp_path / pi_update.FOLDER
-    (hub / ".git").mkdir(parents=True)
-    done = subprocess.run([sys.executable, "-I", "-", pi_update.FOLDER, "prepare"], input=pi_update.REMOTE,
-                          capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
-    assert done.returncode and done.stderr.strip().splitlines()[-1] == "github"
-    assert "GitHub" in pi_update.ERRORS["github"]
+def test_cli_prints_state_as_last_line(tmp_path, monkeypatch, capsys):
+    """./r345 update pi з Mac читає останній рядок: стан оновлення Pi."""
+    monkeypatch.setattr(pi_updates.PiCodeUpdate, "precheck", lambda self: None)
+    monkeypatch.setattr(pi_updates.PiCodeUpdate, "update", lambda self: setattr(self, "state", {"phase": "done", "changed": False}))
+    assert pi_updates.main(["x", "update"]) == 0
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"phase": "done", "changed": False}
+
+    def refuse(self):
+        raise UpdateError("Pi не на гілці main")
+    monkeypatch.setattr(pi_updates.PiCodeUpdate, "precheck", refuse)
+    assert pi_updates.main(["x", "update"]) == 1
+    assert "main" in json.loads(capsys.readouterr().out.strip().splitlines()[-1])["error"]
+    assert pi_updates.main(["x"]) == 2
 
 
 def git(cwd, *args):

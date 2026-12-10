@@ -6,7 +6,8 @@ import { html, signal, useEffect, useState } from "../lib.js";
 import { request } from "../api.js";
 import { put, refresh, resource, useResource } from "../store.js";
 import { navigate } from "../router.js";
-import { ActionButton, ArmedButton, KV, Panel, Pill, StateRow, note } from "../ui.js";
+import { ActionButton, ArmedButton, Chip, Dot, Meter, Panel, Row, StatTile, note } from "../ui.js";
+import { Icon } from "../icons.js";
 import { ago, fix, now, num, sleep, stamp, storageSize } from "../format.js";
 
 const DEVICES = "/api/devices";
@@ -15,7 +16,7 @@ const CONTROLLED = { mac: ["worker", "node", "asr", "api", "tunnel"], pi: ["node
 const VERB_TEXT = { start: "Запустити", stop: "Зупинити", restart: "Перезапустити" };
 const VERB_ICON = { start: "▶", stop: "■", restart: "↻" };
 const PENDING_TEXT = { start: "запускається…", stop: "зупиняється…", restart: "перезапускається…" };
-const UPDATE_PHASE = { copying: "беру з GitHub", sending: "передаю на Pi", checking: "перевіряю", restarting: "перезапускаю служби" };
+const UPDATE_PHASE = { copying: "беру з GitHub", updating: "Pi бере код з GitHub", checking: "перевіряю", restarting: "перезапускаю служби" };
 const SYSTEM_PHASE = { checking: "перевіряю оновлення…", upgrading: "оновлюю систему, кілька хвилин…" };
 const SERVICE_MODE = { r345: "r345", systemd: "systemd (Pi)", none: "запущено окремо" };
 const SERVICE_WAIT_S = 40;
@@ -71,66 +72,78 @@ function serviceNeed(process, p) {
   return p.alive ? "працює" : "зупинено";
 }
 
-// ---------- Картка пристрою ----------
+// ---------- Пристрій і служби ----------
+const PROCESS_HINT = { node: "прийом і передача звуку", asr: "Whisper, текст, Telegram-бот", panel: "ця сторінка",
+  api: "дані для Mini App", tunnel: "публічна адреса Mini App", worker: "модель розпізнавання" };
+// Головні служби: без них прийом не працює повністю.
+const CORE = ["node", "asr", "api"];
+const MODEL_STATE = { ready: "готова", loading: "завантажується", waiting: "чекає модель", paused: "віддано лабораторії", disabled: "вимкнено" };
+const modelState = model => { const state = typeof model === "object" && model ? model.state : model; return state ? MODEL_STATE[state] || state : ""; };
+
 function ServiceRow({ name, process, p, d, canControl }) {
   const waiting = pending.value[`${name}/${process}`];
   const state = waiting ? PENDING_TEXT[waiting] : serviceNeed(process, p);
+  const tone = waiting ? "busy" : p.alive ? "ok" : process === "tunnel" ? "" : "bad";
   const verbs = !canControl ? [] : p.alive ? (d.self === "pi" && process === "panel" ? ["restart"] : ["restart", "stop"]) : ["start"];
   const run = verb => runService(name, process, verb).catch(error => note(error.message));
-  return html`<div class="service-row">
-    <span class=${`service-dot${waiting ? " wait" : p.alive ? " on" : ""}`}></span>
-    <span>${PROCESS_NAMES[process] || process}</span>
-    <span class="muted small">${state}</span>
-    <span class="service-buttons">
-      ${verbs.map(verb => {
-        const label = `${VERB_TEXT[verb]}: ${PROCESS_NAMES[process]} на ${deviceTitle(name)}`;
-        const title = VERB_TEXT[verb] + (d.self === "pi" && verb === "stop" ? " (до перезавантаження Pi)" : "");
-        const props = { key: verb, class: "ghost icon-button", title, "aria-label": label, disabled: Boolean(waiting) };
-        // Запуск і перезапуск — одразу; зупинка й відкриття публічної адреси — другим натисканням.
-        if (verb === "stop") return html`<${ArmedButton} ...${props} question="Точно?" onConfirm=${() => run(verb)}>${VERB_ICON[verb]}<//>`;
-        if (process === "tunnel") return html`<${ArmedButton} ...${props} question="Відкрити?" onConfirm=${() => run(verb)}>${VERB_ICON[verb]}<//>`;
-        return html`<button type="button" ...${props} onClick=${() => run(verb)}>${VERB_ICON[verb]}</button>`;
-      })}
-    </span>
-  </div>`;
+  return html`<${Row} tone=${tone} icon=${html`<${Icon} name=${process} size=${18} />`} title=${PROCESS_NAMES[process] || process} text=${PROCESS_HINT[process]}>
+    <${Chip} tone=${tone === "busy" ? "new" : tone}>${state}<//>
+    ${verbs.length > 0 && html`<span class="seg">${verbs.map(verb => {
+      const label = `${VERB_TEXT[verb]}: ${PROCESS_NAMES[process]}`;
+      const title = VERB_TEXT[verb] + (d.self === "pi" && verb === "stop" ? " (до перезавантаження Pi)" : "");
+      const props = { key: verb, class: verb === "stop" ? "danger-seg" : "", title, "aria-label": label, disabled: Boolean(waiting) };
+      // Запуск і перезапуск — одразу; зупинка й відкриття публічної адреси — другим натисканням.
+      if (verb === "stop") return html`<${ArmedButton} ...${props} question="Точно?" onConfirm=${() => run(verb)}>${VERB_ICON[verb]}<//>`;
+      if (process === "tunnel") return html`<${ArmedButton} ...${props} question="Відкрити?" onConfirm=${() => run(verb)}>${VERB_ICON[verb]}<//>`;
+      return html`<button type="button" ...${props} onClick=${() => run(verb)}>${VERB_ICON[verb]}</button>`;
+    })}</span>`}
+  <//>`;
 }
 
-
-// Модель Whisper на пристрої: рядок або { state }.
-const MODEL_STATE = { ready: "готова", loading: "завантажується", waiting: "чекає модель", paused: "віддано лабораторії" };
-function modelText(model) {
-  const state = typeof model === "object" && model ? model.state : model;
-  return state ? `модель: ${MODEL_STATE[state] || state}` : "";
-}
-
-
-// Головні служби: без них прийом не працює повністю.
-const CORE = ["node", "asr", "api"];
-
-function DeviceCard({ name, d, canControl, actions }) {
-  const device = d[name];
-  if (!device) return html`<article id="devices" class="panel device"><p class="muted small">Стан пристрою недоступний.</p></article>`;
-  const busy = CORE.some(n => pending.value[`${name}/${n}`]);
-  const missing = CORE.some(n => device.processes?.[n] && !device.processes[n].alive);
-  const badge = !device.reachable ? html`<${Pill} tone="bad">недоступний<//>`
-    : busy ? html`<${Pill} tone="warn">зміна стану…<//>`
-    : html`<${Pill} tone=${missing ? "warn" : "ok"}>${missing ? "не все працює" : "працює"}<//>`;
+// Верх сторінки: який пристрій, чи все працює, і три головні показники.
+function DeviceHero({ name, device, session, actions }) {
   const processes = Object.entries(device.processes || {});
   const on = processes.filter(([, p]) => p.alive).length;
-  const facts = [`вільно ${storageSize(device.disk_free)}`, device.temp_c == null ? "" : `${fix(device.temp_c, 1)} °C`,
-    modelText(device.model)].filter(Boolean).join(" · ");
-  return html`<article id="devices" class="panel device">
-    <div class="device-head"><h2>${deviceTitle(name)}</h2>${badge}<span class="device-tools">${actions}</span></div>
-    ${!device.reachable ? html`<p class="muted small">${device.error || ""}</p>` : html`
-      <p class="device-line">Служб працює: ${on} з ${processes.length}</p>
-      <p class="muted small">Подій ${device.events == null ? "—" : num(device.events)} · остання ${device.last_event ? ago(now() - device.last_event) : "—"}${device.queue ? ` · у черзі ${num(device.queue)}` : ""}</p>
-      <div class="service-list">
+  const busy = CORE.some(n => pending.value[`${name}/${n}`]);
+  const missing = CORE.some(n => device.processes?.[n] && !device.processes[n].alive);
+  const tone = !device.reachable ? "bad" : busy ? "warn" : missing ? "warn" : "ok";
+  const status = !device.reachable ? "недоступний" : busy ? "зміна стану…" : missing ? "не все працює" : "усе працює";
+  const temp = device.temp_c;
+  return html`<article id="devices" class=${`panel device-hero ${tone}`}>
+    <div class="hero-id">
+      <span class="hero-mark"><${Icon} name="system" size=${26} /></span>
+      <div class="hero-title">
+        <span class="eyebrow">Пристрій</span>
+        <h2>${deviceTitle(name)} <span class=${`hero-status ${tone}`}><${Dot} tone=${tone} />${status}</span></h2>
+        <span class="muted small">${device.reachable
+          ? `${on} з ${processes.length} служб · подій ${device.events == null ? "—" : num(device.events)} · остання ${device.last_event ? ago(now() - device.last_event) : "—"}${device.queue ? ` · у черзі ${num(device.queue)}` : ""}`
+          : device.error || ""}</span>
+      </div>
+      <span class="hero-tools">${actions}</span>
+    </div>
+    ${device.reachable && html`<div class="hero-meters">
+      ${temp != null && html`<${Meter} label="Температура" text=${`${fix(temp, 1)} °C`} share=${temp / 85}
+        tone=${temp >= 80 ? "bad" : temp >= 70 ? "warn" : ""} title="Шкала до 85 °C: вище Pi сама знижує частоту" />`}
+      <div class="meter"><div class="meter-head"><span class="eyebrow">Вільно на диску</span><b>${storageSize(device.disk_free)}</b></div></div>
+      <div class="meter"><div class="meter-head"><span class="eyebrow">Сесія приймача</span><b>${session ? ago(now() - session) : "—"}</b></div></div>
+      ${modelState(device.model) && html`<div class="meter"><div class="meter-head"><span class="eyebrow">Модель</span><b>${modelState(device.model)}</b></div></div>`}
+    </div>`}
+  </article>`;
+}
+
+function ServicesPanel({ name, device, d, canControl }) {
+  const processes = Object.entries(device.processes || {});
+  const on = processes.filter(([, p]) => p.alive).length;
+  return html`<div class="services-block">
+    <article class="panel with-apron" id="services">
+      <div class="panel-head"><h2><${Icon} name="worker" size=${18} />Служби</h2><span class="head-note">${on} з ${processes.length} працюють</span></div>
+      <div class="rows">
         ${processes.map(([process, p]) => html`<${ServiceRow} key=${process} name=${name} process=${process} p=${p} d=${d}
           canControl=${canControl && CONTROLLED[name].includes(process)} />`)}
       </div>
-      <p class="muted small">${facts}</p>
-      <${AudioSection} name=${name} alive=${Boolean(device.processes?.node?.alive)} canControl=${canControl} />`}
-  </article>`;
+    </article>
+    <div class="apron"><${AudioSection} name=${name} alive=${Boolean(device.processes?.node?.alive)} canControl=${canControl} /></div>
+  </div>`;
 }
 
 // ---------- Звук пристрою: вантажиться, коли блок розкривають ----------

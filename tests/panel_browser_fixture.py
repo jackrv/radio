@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path.cwd()))
 import uvicorn
 import sqlite3
+from contextlib import closing
 from shared.dictionary_store import init_db
 from shared.event_store import init_db as init_events
 from shared.user_store import init_users_db,bootstrap_admin,create_user
@@ -11,6 +12,7 @@ from shared import android_enrollment
 from shared.recordings import RecordingStore
 from server.api.local_dashboard import create_dashboard
 from server.management import users as user_management
+from server.shadow_asr import open_results
 user_management._tailnet_profiles = lambda: {"9007199254740999": ("listener@example.invalid", "Синтетичний слухач", False)}
 root=Path(sys.argv[1]);db=root/'events.db'
 init_db(db);init_events(db);init_users_db(db);bootstrap_admin(db,1001)
@@ -32,12 +34,20 @@ for token in ('3','4'):
  save_word_feedback(db,'archive:'+token*32,'стежко','стежка')
 save_word_feedback(db,'db:77','стежко','стежку')
 store=RecordingStore(root/'recordings')
+shadow_dir=root/'experiments'/'shadow-tiny'
+shadow_dir.mkdir(parents=True)
+shadow_ids=[]
 for text in ['Клен 12, прийом','Клен 12, я Дуб 34','Без збігу']:
  data={'status':'ready','raw_text':text,'final_text':text,'signal':{'duration_s':4},'predicted_recipient':'Клен 12' if 'Клен' in text else ''}
  if text=='Клен 12, прийом':
   data['fix_id']='mem:'+'f'*32
   remember_delivery(db,data['fix_id'],{'chat':{'id':1001},'message_id':88},'voice')
- store.save(b''.join(struct.pack('<h',int(8000*math.sin(i*.1))) if .2 <= i/16000 < 1.4 or 2 <= i/16000 < 3.7 else b'\0\0' for i in range(64000)),16000,data)
+ ident=store.save(b''.join(struct.pack('<h',int(8000*math.sin(i*.1))) if .2 <= i/16000 < 1.4 or 2 <= i/16000 < 3.7 else b'\0\0' for i in range(64000)),16000,data)
+ if text.startswith('Клен'):
+  shadow_ids.append((ident,))
+with closing(open_results(shadow_dir/'results.sqlite3',0)) as shadow, shadow:
+ shadow.executemany("""INSERT INTO clips(id,captured_at,seen_at,finished_at,status,raw_text,text)
+                       VALUES (?,0,0,1,'done','Синтетика <em>','Синтетика <em>')""",shadow_ids)
 sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
 app=create_dashboard(db,'x'*43,port=port,diagnostics_path=root/'diagnostics.json',
  recordings_dir=store.root,launcher_root=root,experiments_dir=root/'experiments',backup_dir=root/'backups')

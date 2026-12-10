@@ -170,6 +170,10 @@ textarea.list-editor { width: 100%; min-height: 190px; resize: vertical; backgro
 .recording-header h3 { font-size:13px; line-height:1.3; margin:0; font-weight:600; }
 [data-panel="recordings"] .recording-header audio { height:30px; width:260px; flex-shrink:0; max-width:45%; }
 .recording-raw { font-size:12px; color:var(--muted); margin:5px 0; overflow-wrap:anywhere; }
+.recording-comparison { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 4px; }
+.recording-comparison .recording-raw { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 6px; color: var(--text); }
+.recording-comparison .recording-raw:has(.recording-use-shadow) { grid-template-columns: 5rem minmax(0, 1fr) auto; align-items: start; }
+.recording-comparison strong { color: var(--muted); }
 .recording-shadow { font-size:12px; color:var(--warn); margin:4px 0; overflow-wrap:anywhere; }
 .recording-text { display:grid; gap:2px; }
 [data-panel="recordings"] textarea, .recording-role input { font:inherit; color:var(--text); background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:5px 8px; min-width:0; }

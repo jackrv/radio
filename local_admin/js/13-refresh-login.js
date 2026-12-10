@@ -11,7 +11,8 @@
     if (typeof archiveSelection !== 'undefined' && archiveSelection) params.set('selection', archiveSelection);
     const page = await request(`/api/recordings?${params}`);
     if (view !== "recordings" || query !== JSON.stringify(recordingFilterIds.map(id => $(id).value))) return;
-    const changed = archiveBaseline.query !== query || page.total !== archiveBaseline.total || page.items[0]?.id !== archiveBaseline.first;
+    const changed = archiveBaseline.query !== query || page.total !== archiveBaseline.total ||
+      page.items[0]?.id !== archiveBaseline.first || page.items[0]?.shadow?.finished_at !== archiveBaseline.shadowFinished;
     showArchiveFresh(changed);
   }
   async function refreshPanel() {

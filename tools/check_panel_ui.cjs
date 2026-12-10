@@ -153,6 +153,32 @@ async function until(fn,timeout=15000){const at=Date.now();while(Date.now()-at<t
  await evaluate(`document.querySelector('#mention-open-archive').click()`);
  await until(()=>evaluate(`!document.querySelector('[data-panel="recordings"]').hidden && document.querySelector('#recordings').children.length>0`));
  await until(()=>evaluate(`document.querySelector('.transcript-callsign')!==null`));
+ for(const width of [1440,390]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+  if(!await evaluate(`{
+   const card=document.querySelector('#recordings .recording-card.active');
+   const panel=card?.querySelector('.recording-comparison');
+   Boolean(panel && panel.checkVisibility() && panel.textContent.includes('Mac') &&
+     panel.textContent.includes('Pi · tiny') && panel.textContent.includes('Синтетика <em>') &&
+     !panel.querySelector('em') && card.querySelector('textarea').value.includes('Клен 12') &&
+     panel.scrollWidth<=panel.clientWidth)
+  }`))throw Error('shadow comparison unavailable or overflowing at '+width);
+ }
+ await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+ const adoptedShadow=await evaluate(`{
+   const card=document.querySelector('#recordings .recording-card.active');
+   const field=card.querySelector('textarea');
+   const original=field.value;
+   card.querySelector('button[aria-label="Підставити текст із Pi"]').click();
+   const result=field.value==='Синтетика <em>' && document.activeElement===field &&
+     card.classList.contains('dirty') && !card.classList.contains('done') &&
+     card.querySelector('.save-status').textContent==='';
+   field.value=original;
+   field.dispatchEvent(new Event('input',{bubbles:true}));
+   result
+ }`);
+ if(!adoptedShadow)throw Error('Pi transcript did not become an editable, unsaved draft');
+ console.log('flows: Pi and Mac transcripts appear beside the same recording, and Pi text can replace the draft');
  await evaluate(`document.querySelector('[data-panel=recordings] audio').load()`);
  await until(()=>evaluate(`document.querySelector('[data-panel=recordings] audio').readyState>=1`));
  // Справжні slider/API/play/pause на синтетичному WAV; Chrome вимкнув звук,

@@ -119,6 +119,13 @@ def register(app, ctx):
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from None
         page = recordings.listing(offset, limit, search=q, edits=selected, view=view, since=since, until=until, order=order, selected_ids=selected_ids, selection_terms=selection_terms)
+        from server.shadow_asr import completed_outputs
+        shadow = completed_outputs(ctx.experiments_dir / "shadow-tiny" / "results.sqlite3",
+                                   [item["id"] for item in page["items"]])
+        for item in page["items"]:
+            match = shadow.get(item["id"])
+            if match is not None:
+                item["shadow"] = match
         page["views"] = recordings.view_counts(since, until)
         page["confidence_low"] = recordings.confidence_threshold()   # нижче — «сумнівно» (найменш упевнені 25 %)
         # Хто й коли правив запис у Mini App (журнал дій з 16.11.2026).

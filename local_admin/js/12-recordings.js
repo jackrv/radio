@@ -497,7 +497,8 @@
     ]);
     archiveCodes = codes;
     confidenceLow = page.confidence_low ?? null;
-    if (reset) archiveBaseline = {query: JSON.stringify(recordingFilterIds.map(id => $(id).value)), total: page.total, first: page.items[0]?.id};
+    if (reset) archiveBaseline = {query: JSON.stringify(recordingFilterIds.map(id => $(id).value)), total: page.total,
+      first: page.items[0]?.id, shadowFinished: page.items[0]?.shadow?.finished_at};
     showArchiveFresh(false);
     loadedRecordingFilters = Object.fromEntries(recordingFilterIds.map(id => [id, $(id).value]));
     // Люди з правками в Mini App — пунктами виду (обраний лишається обраним).
@@ -1115,7 +1116,34 @@
       }
       details.append(el("pre", "", JSON.stringify(d, null, 2)));
       apron.append(rawRow, details);
-      card.append(form); $("recordings").append(deck, card, apron);
+      card.append(form);
+      if (item.shadow) {
+        const comparison = el("div", "recording-comparison");
+        const row = (label, output) => {
+          const line = el("p", "recording-raw");
+          line.append(el("strong", "", label), el("span", "", ` ${output || "Текст відсутній"}`));
+          return line;
+        };
+        const pi = row("Pi · tiny", item.shadow.text);
+        if (item.shadow.text?.trim()) {
+          const use = el("button", "ghost small-button recording-use-shadow", "Підставити");
+          use.type = "button";
+          use.setAttribute("aria-label", "Підставити текст із Pi");
+          use.addEventListener("click", () => {
+            if (textField.hidden) setCategory("speech", false);
+            input.value = item.shadow.text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.focus();
+          });
+          pi.append(use);
+        }
+        comparison.append(row("Mac", d.final_text), pi);
+        card.append(comparison);
+        if (item.shadow.raw_text && item.shadow.raw_text !== item.shadow.text) {
+          details.append(row("Сирий текст tiny", item.shadow.raw_text));
+        }
+      }
+      $("recordings").append(deck, card, apron);
     }
     recordingOffset += page.items.length;
     $("recording-more").hidden = recordingOffset >= page.total;

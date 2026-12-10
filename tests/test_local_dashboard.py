@@ -719,6 +719,7 @@ def test_live_feed_quality_experiments_and_pause_for_the_panel(setup, tmp_path):
         feed = client.get('/api/live').json()
         assert [i['id'] for i in feed['items']] == [heard] and feed['skipped_quiet'] == 1
         assert feed['items'][0]['fix_id'] == 'db:3' and feed['items'][0]['reference'] == 'Вишня 12, прийом'
+        assert feed['items'][0]['text'] == 'Вишня 12, прийом' and isinstance(feed['items'][0]['spans'], list)   # стрічка показує еталон
         days = client.get('/api/quality').json()['days']
         assert len(days) == 1 and days[0]['records'] == 1 and days[0]['wer_final'] == 0 and days[0]['numbers'] == 1
         listed = client.get('/api/experiments').json()['items']

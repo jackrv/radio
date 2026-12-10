@@ -144,13 +144,18 @@ export default function Recordings({ params, active }) {
   pageRef.current = page; activeRef.current = activeId; filtersRef.current = filters;
 
   const dirtyIds = () => Object.entries(rowStates.peek()).filter(([, s]) => s.dirty).map(([id]) => id);
-  async function load(reset, f = filtersRef.current) {
-    if (reset && dirtyIds().length && !confirm("Є незбережені зміни. Оновити список і відкинути їх?")) return false;
-    setLoading(true);
+  const seq = useRef(0);
+  const loadSummary = () => request("/api/recordings/summary").then(setSummary, () => {});
+  // asked — підтвердження відкинути чернетки вже отримано; summary — зведення від фільтра не залежить.
+  async function load(reset, f = filtersRef.current, { asked = false, summary = true } = {}) {
+    if (reset && !asked && dirtyIds().length && !confirm("Є незбережені зміни. Оновити список і відкинути їх?")) return false;
+    const mine = ++seq.current;
+    setLoading(reset ? "reset" : "more");
+    if (summary) loadSummary();
     try {
       const offset = reset ? 0 : pageRef.current.offset;
-      const [list, sum] = await Promise.all([request(query(f, offset)), request("/api/recordings/summary")]);
-      setSummary(sum);
+      const list = await request(query(f, offset));
+      if (mine !== seq.current) return false;   // фільтр уже змінили — відповідь застаріла
       if (reset) {
         controllers.current.clear(); rowStates.value = {}; archiveDrafts.value = 0;
         baseline.current = { key: JSON.stringify(f), total: list.total, first: list.items[0]?.id, shadow: list.items[0]?.shadow?.finished_at };
@@ -161,7 +166,7 @@ export default function Recordings({ params, active }) {
       setPage(prev => ({ items: reset ? list.items : [...prev.items, ...list.items.filter(i => !prev.items.some(p => p.id === i.id))], total: list.total,
         views: list.views || {}, editors: list.editors || [], confidence: list.confidence_low ?? null, offset: offset + list.items.length, loaded: true }));
       return true;
-    } catch (error) { note(error.message); return false; } finally { setLoading(false); }
+    } catch (error) { if (mine === seq.current) note(error.message); return false; } finally { if (mine === seq.current) setLoading(false); }
   }
   useEffect(() => { load(true); }, []);
   // Перехід з інших сторінок (пошук, «Огляд», «Люди») — нові фільтри.
@@ -174,13 +179,14 @@ export default function Recordings({ params, active }) {
       order: ORDER_OK(params.order) || filtersRef.current.order, q: params.q || "", selection: params.selection || "" };
     setSearch(next.q); setFilters(next); load(true, next);
   }, [paramsKey]);
+  // Фільтр застосовується одразу, список підтягується слідом (старий приглушено).
   function change(patch) {
+    if (dirtyIds().length && !confirm("Є незбережені зміни. Оновити список і відкинути їх?")) return;
     const next = { ...filtersRef.current, ...patch };
-    load(true, next).then(ok => {
-      if (!ok) return;
-      setFilters(next);
-      try { localStorage.setItem(VIEW_KEY, JSON.stringify({ view: next.view, period: next.period, order: next.order })); } catch (_) { /* сесія */ }
-    });
+    filtersRef.current = next;
+    setFilters(next);
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify({ view: next.view, period: next.period, order: next.order })); } catch (_) { /* сесія */ }
+    load(true, next, { asked: true, summary: false });
   }
   // Нові записи — на кнопці «Оновити», без перемальовування переліку.
   useEffect(() => {
@@ -190,6 +196,9 @@ export default function Recordings({ params, active }) {
       if (!b || document.visibilityState !== "visible") return;
       try {
         const p = await request(query(filtersRef.current, 0, 1));
+        // Лічильники видів — щоб списки, де з’явилися записи, стали видимі без оновлення сторінки.
+        setPage(prev => ({ ...prev, views: p.views || prev.views, editors: p.editors || prev.editors }));
+        loadSummary();
         setFresh(p.total !== b.total || p.items[0]?.id !== b.first || p.items[0]?.shadow?.finished_at !== b.shadow);
       } catch (_) { /* наступного разу */ }
     }, 20000);
@@ -340,7 +349,7 @@ export default function Recordings({ params, active }) {
         aria-pressed=${mark === key} title=${`${title}. Клік — ці записи першими`} onClick=${() => setMark(m => (m === key ? null : key))}>${sym} ${text}</button>`)}</span>
       ${refreshButton}
     </div>
-    <div class="rec-rows">
+    <div class=${`rec-rows${loading === "reset" ? " stale" : ""}`} aria-busy=${loading}>
       ${!page.loaded ? html`<p class="muted small">Завантаження…</p>`
         : !items.length ? html`<p class="muted small">Порожньо.</p>`
         : ordered.map(item => html`<${RecordingRow} key=${item.id} item=${item} state=${states[item.id]} active=${item.id === activeId}

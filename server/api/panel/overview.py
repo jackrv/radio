@@ -44,8 +44,20 @@ def register(app, ctx):
 
     @app.get("/api/live")
     def live(limit: int = 15, admin=Depends(actor)):
-        """Стрічка «Ефір зараз»: останні фрази з тим, що з ними сталося."""
-        return recordings.recent(max(1, min(limit, 50)))
+        """Стрічка ефіру: останні фрази з тим, що з ними сталося.
+
+        ``text`` — що показати: еталон, якщо запис уже розмічено, інакше підсумковий текст програми;
+        ``spans`` — позивні й команди в ньому (межі UTF-16).
+        """
+        page = recordings.recent(max(1, min(limit, 50)))
+        from shared.text_check import dictionaries_from_db, highlight_spans
+        with get_db(db_path) as db:
+            callsigns, commands, _ = dictionaries_from_db(db, recordings.root)
+        for item in page["items"]:
+            text = item["reference"] if item["reference"] is not None else item["final_text"]
+            item["text"] = text
+            item["spans"] = [s for s in highlight_spans(text, callsigns, commands) if s["kind"] in ("callsign", "command")] if text else []
+        return page
 
     @app.get("/api/quality/errors")
     def quality_errors(days: int = 0, admin=Depends(actor)):

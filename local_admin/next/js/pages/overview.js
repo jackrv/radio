@@ -1,11 +1,11 @@
-// «Огляд»: що потребує уваги, робочий стіл (якість сьогодні, черги розмітки, коди доби), стан служб,
-// якість по днях, події за добу й «Ефір зараз». Рядки стрічки мають ключі: оновлення не зупиняє програвання.
-import { html, useState } from "../lib.js";
+// «Огляд» — старт розмітки: стрічка останніх фраз (субтитри), скільки чекає розмітки, «без правок» сьогодні й за тиждень,
+// коди доби; проблеми служб і «Потребує уваги» — лише коли є; події за добу й «Технічне» (згорнуто).
+import { html, useEffect, useRef } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { useServerJob } from "../jobs.js";
-import { ArmedButton, Chip, Dot, Empty, Panel, Row, StatTile, note } from "../ui.js";
+import { ArmedButton, Chip, Dot, Panel, Row, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { ago, fix, now, num } from "../format.js";
 import { LATENCY, STATUS, handoff } from "../labels.js";
@@ -74,10 +74,7 @@ function Attention() {
   const go = (label, fn, cls = "ghost small-button") => html`<button type="button" class=${cls} onClick=${safe(fn)}>${label}</button>`;
   if (a.lab_running) item("lab", "warn", "power", "Іде черга тестів лабораторії", "приймач на цей час зупинено, ефір не слухається",
     go("Переглянути", () => navigate("experiments")));
-  if (a.codes_missing) item("codes", "warn", "code", `Не внесено коди доби ${a.codes_day.split("-").reverse().slice(0, 2).join(".")}`,
-    "діють з 20:00 попереднього дня", go("Внести", () => navigate("codes"), "small-button accent-button"));
-  if (a.telegram_failed) item("tg", "bad", "telegram", "Правки не дійшли в Telegram", `після всіх спроб: ${a.telegram_failed}`,
-    go("Служби", () => navigate("system", { anchor: "telegram" })));
+  // Коди доби й недоставлені правки Telegram — на картці кодів і в рядку проблем вище, тут не дублюються.
   for (const g of a.suggestions || []) {
     const options = reviewOptions(g);
     const learning = { approval: "needs_approval", conflict: "conflict" }[g.kind];
@@ -109,75 +106,106 @@ function Attention() {
   </article>`;
 }
 
-// ---------- Робочий стіл ----------
-function Workdesk() {
+// ---------- Розмітка, якість, коди доби ----------
+const QUEUES = [["no_roles", "Без ролей", "Розмічене мовлення без «Кому / Від»"], ["false_text", "Хибний текст", "Програма дала текст там, де мовлення немає"],
+  ["missed", "Пропущене", "Мовлення, з якого тексту не вийшло"]];
+function Desk() {
   const w = useResource("/api/workdesk", 60000).data.value;
-  if (!w) return html`<div class="ov-desk loading"></div>`;
+  if (!w) return html`<div class="ov-hero loading"></div>`;
+  const q = w.queue || {}, waiting = q.radio_24h || 0, more = QUEUES.filter(([key]) => q[key] > 0);
   const byDay = Object.fromEntries((w.quality || []).map(d => [d.day, d]));
   const today = byDay[localDay()], yesterday = byDay[localDay(-1)];
-  const q = w.queue || {};
-  const queue = (label, count, extra, view, period, title) => html`<${StatTile} label=${label} value=${num(count ?? 0)} extra=${extra}
-    tone=${count ? "queue" : "quiet"} title=${title} onClick=${() => openRecordings({ view, period })} />`;
-  const day = w.codes?.day || "", dayText = day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : "";
-  const codes = w.codes?.codes?.length;
-  return html`<div class="ov-desk">
-    <${StatTile} main label="Без правок сьогодні" value=${share(today?.no_edits_share)} bar=${today ? today.no_edits_share : null}
-      extra=${[today ? `${num(today.no_edits)} з ${num(today.records)}` : "ще не розмічено", yesterday ? `вчора ${share(yesterday.no_edits_share)}` : ""].filter(Boolean).join(" · ")}
-      title="Фрази сьогоднішнього ефіру, де текст збігся з еталоном слово в слово. Клік — якість по днях" onClick=${() => navigate("quality")} />
-    ${queue("Ефір без розмітки", q.radio_24h, "за 24 год", "radio", "24", "Записи з позивним чи подією за добу, ще не розмічені")}
-    ${queue("Без ролей", q.no_roles, "мовлення", "no_roles", "", "Розмічене мовлення без «Кому / Від»")}
-    ${queue("Хибний текст", q.false_text, "на шумі", "false_text", "", "Програма дала текст там, де мовлення немає")}
-    ${queue("Пропущене", q.missed, "мовлення", "missed", "", "Мовлення, з якого тексту не вийшло")}
-    <${StatTile} label=${`Коди доби ${dayText}`} value=${codes ? w.codes.codes.join(" · ") : "не внесено"}
-      extra=${codes ? `до ${w.codes.period?.[1] || ""}` : "внести →"} tone=${codes ? "codes" : "warn"}
-      title="Коди поточної доби (змінюються о 20:00). Клік — сторінка кодів" onClick=${() => navigate("codes")} />
+  const week = Array.from({ length: 7 }, (_, i) => byDay[localDay(i - 6)] || { day: localDay(i - 6) });
+  const day = w.codes?.day || "", codes = w.codes?.codes || [];
+  return html`<div class="ov-hero">
+    <section class="ov-card ov-label">
+      <span class="stat-label">Ефір за добу</span>
+      ${waiting ? html`<div class="ov-label-main"><b class="ov-big">${num(waiting)}</b><span class="ov-label-what">чекають<br />розмітки</span>
+          <button type="button" class="accent-button" title="Записи з позивним чи подією за добу, ще не розмічені"
+            onClick=${() => openRecordings({ view: "radio", period: "24" })}>Розмітити →</button></div>`
+        : html`<div class="ov-label-main"><b class="ov-done">✓ Усе розмічено</b></div>`}
+      ${more.length > 0 && html`<div class="ov-more">${more.map(([key, label, title]) => html`<button type="button" key=${key} class="link-button small"
+        title=${title} onClick=${() => openRecordings({ view: key })}>${label} · ${num(q[key])}</button>`)}</div>`}
+    </section>
+    <button type="button" class="ov-card ov-quality" title="Фрази, де текст збігся з еталоном слово в слово. Клік — аналіз якості" onClick=${() => navigate("quality")}>
+      <span class="stat-label">Без правок сьогодні</span>
+      <span class="ov-q-row"><b class="ov-big">${share(today?.no_edits_share)}</b>
+        <span class="ov-spark" aria-label="Без правок за 7 днів">${week.map(d => html`<i key=${d.day} class=${d.day === localDay() ? "today" : d.records ? "" : "none"}
+          title=${`${dayLabel(d.day)}: ${d.records ? `${share(d.no_edits_share)} (${num(d.no_edits)} з ${num(d.records)})` : "немає розмітки"}`}
+          style=${{ height: d.records ? `${Math.max(8, d.no_edits_share * 100)}%` : "2px" }}></i>`)}</span></span>
+      <span class="stat-extra">${[today ? `${num(today.no_edits)} з ${num(today.records)}` : "сьогодні ще не розмічено",
+        yesterday ? `вчора ${share(yesterday.no_edits_share)}` : ""].filter(Boolean).join(" · ")}</span>
+    </button>
+    <button type="button" class=${`ov-card ov-codes${codes.length ? "" : " warn"}`} title="Коди поточної доби (змінюються о 20:00). Клік — сторінка кодів" onClick=${() => navigate("codes")}>
+      <span class="stat-label">Коди доби ${day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : ""}</span>
+      ${codes.length ? html`<b class="ov-codes-list">${codes.join(" · ")}</b><span class="stat-extra">до ${w.codes.period?.[1] || ""}</span>`
+        : html`<b class="ov-codes-missing">Не внесено</b><span class="stat-extra">Внести →</span>`}
+    </button>
   </div>`;
 }
 
-// ---------- Стан служб одним рядком ----------
-const RECEIVER = { listening: ["ok", "слухає"], paused: ["warn", "пауза"], stopped: ["bad", "зупинено"], offline: ["bad", "не працює"] };
-function Health({ data }) {
+// ---------- Лише проблеми служб (приймач і так видно у шапці) ----------
+function Problems({ data }) {
   const d = data.diagnostics || {}, g = d.gauges || {}, state = data.receiver;
   const age = d.updated_at ? now() - d.updated_at : null;
   const fresh = age !== null && age <= 120 && (state === "listening" || state === "paused");
   const health = !fresh ? "unknown" : g["asr.health"] || (g["workers.transcriber_alive"] === false ? "failing" : "ok");
   const sync = data.telegram_sync || {};
   const backup = data.backups?.[0], backupAge = backup ? now() - backup.created : null;
-  const tg = !fresh ? (sync.exhausted ? "bad" : "") : g["workers.telegram_alive"] === false || sync.exhausted ? "bad" : sync.pending ? "warn" : "ok";
-  const items = [
-    ["Приймач", (RECEIVER[state] || ["", state || "—"])[1], RECEIVER[state]?.[0] || "", d.started_at ? `сесія ${ago(now() - d.started_at)}` : "немає даних сесії", () => navigate("system")],
-    ["Розпізнавання", { ok: "працює", stuck: "зависло", failing: "помилки", unknown: "немає даних" }[health] || health,
-      health === "ok" ? "ok" : health === "unknown" ? "" : "bad", fresh ? "" : "приймач не надсилає свіжих метрик", () => navigate("system", { anchor: "workers" })],
-    ["Метрики", age === null ? "—" : `${ago(age)} тому`, age === null ? "" : age > 120 ? "warn" : "ok", "оновлюються кожні ~30 с", () => navigate("sessions")],
-    ["Telegram", !fresh ? "немає даних" : g["workers.telegram_alive"] === false ? "потік зупинено" : "працює", tg,
-      `правок у черзі: ${num(sync.pending)}${sync.exhausted ? ` · не вдалося: ${sync.exhausted}` : ""}`, () => navigate("system", { anchor: "telegram" })],
-    ["Копія бази", backupAge === null ? "немає" : `${ago(backupAge)} тому`, backupAge === null ? "bad" : backupAge > 30 * 3600 ? "warn" : "ok",
-      `${data.backups?.length || 0} автоматичних`, () => navigate("backups")],
-  ];
-  const problems = items.filter(i => i[2] === "warn" || i[2] === "bad").map(i => i[0]);
-  return html`<div class=${`ov-health ${problems.length ? "warn" : "ok"}`} role="status">
-    <span class="ov-health-sum" title=${problems.join(", ")}>${problems.length ? `Не все гаразд: ${problems.length}` : "Усі служби працюють"}</span>
-    ${items.map(([label, value, tone, detail, go]) => html`<button type="button" key=${label} class=${`ov-health-item ${tone}`} title=${detail} onClick=${go}>
+  const items = [];
+  if (health !== "ok" && health !== "unknown") items.push(["Розпізнавання", { stuck: "зависло", failing: "помилки" }[health] || health, "bad", () => navigate("system", { anchor: "workers" })]);
+  if (state === "listening" && age !== null && age > 120) items.push(["Метрики", `не оновлювались ${ago(age)}`, "warn", () => navigate("sessions")]);
+  if (fresh && g["workers.telegram_alive"] === false) items.push(["Telegram", "потік зупинено", "bad", () => navigate("system", { anchor: "telegram" })]);
+  else if (sync.exhausted) items.push(["Telegram", `не дійшло правок: ${sync.exhausted}`, "bad", () => navigate("system", { anchor: "telegram" })]);
+  if (backupAge === null || backupAge > 30 * 3600) items.push(["Копія бази", backupAge === null ? "немає" : `${ago(backupAge)} тому`, backupAge === null ? "bad" : "warn", () => navigate("backups")]);
+  if (!items.length) return null;
+  return html`<div class="ov-health warn" role="status">
+    <span class="ov-health-sum">Не все гаразд</span>
+    ${items.map(([label, value, tone, go]) => html`<button type="button" key=${label} class=${`ov-health-item ${tone}`} onClick=${go}>
       <${Dot} tone=${tone} /><span>${label}</span><b>${value}</b></button>`)}
   </div>`;
 }
 
-// ---------- Якість по днях і події за добу ----------
-function QualityDays() {
-  const days = useResource("/api/workdesk", 60000).data.value?.quality;
-  return html`<${Panel} title=${html`<${Icon} name="quality" size=${18} />Без правок по днях`}
-    actions=${html`<button type="button" class="link-button small" onClick=${() => navigate("quality")}>Аналіз →</button>`}>
-    ${!days ? html`<p class="muted small">Завантаження…</p>` : !days.length ? html`<p class="muted">Розмічених записів мовлення за тиждень немає.</p>`
-      : html`<div class="ov-days">${[...days].reverse().map(d => html`<div key=${d.day} class=${`ov-day${d.day === localDay() ? " today" : ""}`}
-          title=${`Без правок: ${num(d.no_edits)} з ${num(d.records)}`}>
-          <span class="ov-day-name">${dayLabel(d.day)}</span>
-          <span class="ov-day-track"><i style=${`width:${Math.max(2, d.no_edits_share * 100)}%`}></i></span>
-          <b>${share(d.no_edits_share)}</b>
-          <span class="ov-day-meta">${num(d.records)} фраз · пропущено ${share(d.missed_share)} · WER ${share(d.wer_final)}</span>
-        </div>`)}</div>`}
-  <//>`;
+// ---------- Стрічка ефіру: останні фрази субтитрами ----------
+const pad2 = n => String(n).padStart(2, "0");
+const isPhrase = i => i.text && (["ready", "ready_fallback"].includes(i.status) || i.fix_id || i.reference !== null);
+function marked(text, spans) {
+  const out = []; let at = 0;
+  for (const s of spans || []) {
+    if (s.start < at) continue;
+    out.push(text.slice(at, s.start), html`<b class=${`tk-${s.kind}`}>${text.slice(s.start, s.end)}</b>`);
+    at = s.end;
+  }
+  out.push(text.slice(at));
+  return out;
+}
+function Ticker({ active }) {
+  const r = useResource("/api/live?limit=40", 5000).data.value;
+  const track = useRef(null), follow = useRef(true), hover = useRef(false), placed = useRef(false);
+  const items = r ? r.items.filter(isPhrase).reverse() : null;   // старіші ліворуч, нова фраза з'являється справа
+  const last = items?.length ? `${items.at(-1).id}:${items.length}` : "";
+  // Нова фраза — стрічка плавно зсувається; якщо гортаєте назад чи тримаєте курсор — стоїть.
+  useEffect(() => {
+    const el = track.current;
+    if (!el || !active || !items?.length || hover.current || !follow.current) return;
+    el.scrollTo({ left: el.scrollWidth, behavior: placed.current ? "smooth" : "instant" });
+    placed.current = true;
+  }, [last, active]);
+  const scrolled = e => { const el = e.currentTarget; follow.current = el.scrollLeft + el.clientWidth >= el.scrollWidth - 30; };
+  const wheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } };
+  return html`<div class="ov-ticker" onMouseEnter=${() => { hover.current = true; }} onMouseLeave=${() => { hover.current = false; }}>
+    <span class="live-beacon" title="Ефір: останні фрази. Розмічене показано з правками"></span>
+    <div class="ov-tick-track" ref=${track} onScroll=${scrolled} onWheel=${wheel}>
+      ${!items ? html`<span class="muted small">Завантаження…</span>`
+        : !items.length ? html`<span class="muted small">Фраз ще немає — щойно приймач щось почує, вони з’являться тут.</span>`
+        : items.map(i => { const at = new Date(i.created * 1000);
+          return html`<button type="button" key=${i.id} class=${`ov-tick${i.reference !== null ? " done" : ""}`} title=${i.reference !== null ? "Розмічено. Клік — відкрити в архіві" : "Клік — відкрити в архіві"}
+            onClick=${() => openRecordings({ search: i.id.slice(0, 8) })}><time>${pad2(at.getHours())}:${pad2(at.getMinutes())}</time><span>${marked(i.text, i.spans)}</span></button>`; })}
+    </div>
+  </div>`;
 }
 
+// ---------- Події за добу ----------
 function Events({ series }) {
   if (!series?.counts) return null;
   const counts = series.counts, max = Math.max(1, ...counts);
@@ -239,71 +267,14 @@ function Tech({ data }) {
   </details>`;
 }
 
-// ---------- Ефір зараз ----------
-const LIVE_TONE = { ready: "ok", ready_fallback: "ok", low_confidence: "warn", blacklist: "warn",
-  garbage: "warn", short_garbage: "warn", bare_callsign: "warn", dictionary_echo: "warn", empty_text: "", whisper_error: "bad" };
-const PHRASES_KEY = "radio345:live-phrases";
-const pad2 = n => String(n).padStart(2, "0");
-
-function LiveRow({ item }) {
-  const [playing, setPlaying] = useState(false);
-  const at = new Date(item.created * 1000), text = item.final_text || item.rejected_text || item.raw_text;
-  const tone = LIVE_TONE[item.status] ?? "";
-  return html`<div class=${`live-row ${tone}`}>
-    <span class="live-time"><b>${pad2(at.getHours())}:${pad2(at.getMinutes())}</b><small>:${pad2(at.getSeconds())}</small></span>
-    <div class="live-body">
-      <p class=${text ? "live-phrase" : "live-phrase empty"}>${text || "тексту немає"}</p>
-      <div class="live-meta">
-        <${Chip} tone=${tone}>${STATUS[item.status] || item.status}<//>
-        ${item.fix_id && html`<span class="live-sent" title="Надіслано в Telegram">✈ ${item.fix_id.startsWith("db:") ? `№${item.fix_id.slice(3)}` : ""}</span>`}
-        ${item.reference !== null && html`<span class="live-done" title="Розмічено">✓ розмічено</span>`}
-      </div>
-      ${playing && html`<audio controls autoplay src=${`/api/recordings/${item.id}/audio`}></audio>`}
-    </div>
-    <span class="live-actions">
-      ${!playing && html`<button type="button" class="icon-button ghost" title="Прослухати" aria-label="Прослухати" onClick=${() => setPlaying(true)}>▶</button>`}
-      <button type="button" class="ghost small-button" title="Відкрити запис в архіві" aria-label="Розмітити" onClick=${() => openRecordings({ search: item.id.slice(0, 8) })}><span class="open-text">Розмітити </span>→</button>
-    </span>
-  </div>`;
-}
-
-function Live() {
-  const [phrases, setPhrases] = useState(() => { try { return localStorage.getItem(PHRASES_KEY) === "on"; } catch (_) { return false; } });
-  const r = useResource(`/api/live?limit=${phrases ? 50 : 30}`, 5000).data.value;
-  const toggle = e => {
-    const on = e.currentTarget.checked;
-    setPhrases(on);
-    try { localStorage.setItem(PHRASES_KEY, on ? "on" : "off"); } catch (_) { /* лише сесія */ }
-  };
-  // «Лише фрази» — без «Кхм», коротких хибних фрагментів тощо.
-  const items = !r ? null : phrases ? r.items.filter(i => ["ready", "ready_fallback"].includes(i.status) || i.fix_id || i.reference !== null) : r.items;
-  return html`<article class="panel ov-live">
-    <div class="panel-head"><h2><span class="live-beacon"></span>Ефір зараз</h2>
-      <label class="live-filter" title="Ховати «Кхм», короткі хибні фрагменти й інше, з чого не вийшло фрази">
-        <input type="checkbox" checked=${phrases} onChange=${toggle} /> лише фрази</label></div>
-    ${r?.skipped_quiet > 0 && html`<p class="muted small live-note">ще ${r.skipped_quiet} тихих чи закоротких не показано</p>`}
-    <div class="live-feed">
-      ${!items ? html`<p class="muted small">Завантаження…</p>`
-        : !items.length ? html`<${Empty}>${phrases ? "Серед останніх записів фраз немає — зніміть «лише фрази», щоб побачити все."
-          : "Записів ще немає. Щойно приймач щось почує, фраза з’явиться тут."}<//>`
-        : items.map(item => html`<${LiveRow} key=${item.id} item=${item} />`)}
-    </div>
-  </article>`;
-}
-
-export default function Overview() {
+export default function Overview({ active }) {
   const data = useResource("/api/overview", 10000).data.value;
   return html`<div class="overview-page">
+    <${Ticker} active=${active} />
+    <${Desk} />
+    ${data && html`<${Problems} data=${data} />`}
     <${Attention} />
-    <${Workdesk} />
-    ${data && html`<${Health} data=${data} />`}
-    <div class="ov-split">
-      <div class="ov-left">
-        <${QualityDays} />
-        ${data && html`<${Events} series=${data.events_by_hour} />`}
-        ${data && html`<${Tech} data=${data} />`}
-      </div>
-      <${Live} />
-    </div>
+    ${data && html`<${Events} series=${data.events_by_hour} />`}
+    ${data && html`<${Tech} data=${data} />`}
   </div>`;
 }

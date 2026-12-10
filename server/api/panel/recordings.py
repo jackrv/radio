@@ -138,15 +138,17 @@ def register(app, ctx):
         page["editors"] = user_activity.editors(db_path)
         # Зауваження до оформлення еталонів — щоб картки з ними було видно одразу.
         from shared import daily_codes
-        from shared.text_check import check_with_db
-        with get_db(db_path) as db:
-            codes_by_day = {}
-            for item in page["items"]:
-                if item.get("reference") and item.get("label") in ("speech", "unclear"):
+        from shared.text_check import check_text, dictionaries_from_db
+        checked = [item for item in page["items"] if item.get("reference") and item.get("label") in ("speech", "unclear")]
+        if checked:
+            with get_db(db_path) as db:
+                dictionaries = dictionaries_from_db(db, recordings.root)   # один раз на сторінку, не на кожен запис
+                codes_by_day = {}
+                for item in checked:
                     day = daily_codes.local_day(item["created"])
                     if day not in codes_by_day:
                         codes_by_day[day] = daily_codes.read(db, day)
-                    item["text_check"] = check_with_db(db, item["reference"], codes_by_day[day], archive=recordings.root)
+                    item["text_check"] = check_text(item["reference"], *dictionaries, codes=codes_by_day[day])
         # Скільки копій фрази лишилося в чатах і чи ще можна видалити їх у всіх.
         from shared import telegram_recall
         sent = telegram_recall.state(db_path, linked)

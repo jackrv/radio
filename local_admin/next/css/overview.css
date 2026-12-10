@@ -1,6 +1,6 @@
-/* «Огляд»: увага, робочий стіл, стан служб, якість, події, «Ефір зараз». */
+/* «Огляд»: стрічка ефіру, розмітка/якість/коди, проблеми, увага, події, технічне. */
 .overview-page { display: grid; gap: 10px; }
-.overview-page > .panel, .ov-left > .panel { margin-bottom: 0; }
+.overview-page > .panel { margin-bottom: 0; }
 
 /* Потребує уваги */
 .attention-panel { border-color: rgba(240, 196, 108, .35);
@@ -11,18 +11,6 @@
 /* Рядок уваги — в одну лінію: назва й пояснення поруч. */
 .attention-panel .row-main { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
 .attention-panel .rows, .attention-panel .row + .row { margin-top: 4px; }
-
-/* Робочий стіл: велика плитка «Без правок» і черги */
-.ov-desk { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr); gap: 10px; }
-.ov-desk.loading { min-height: 78px; }
-.ov-desk .stat-tile { min-width: 0; padding: 7px 12px 8px; }
-.ov-desk .stat-tile .stat-value { font-size: 21px; }
-.ov-desk .stat-tile.lead .stat-value { font-size: 24px; }
-.stat-tile.queue { border-color: rgba(184, 239, 134, .3); }
-.stat-tile.queue .stat-value { color: #fff; }
-.stat-tile.quiet .stat-value { color: #6f8091; }
-.stat-tile.codes .stat-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; letter-spacing: .02em; color: var(--cyan); }
-.ov-desk .stat-tile.codes .stat-value { font-size: 18px; padding-top: 4px; }
 
 /* Стан служб */
 .ov-health { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 8px; border-radius: 12px;
@@ -36,22 +24,8 @@
 .ov-health-item.warn b { color: var(--warn); } .ov-health-item.bad b { color: var(--bad); }
 .ov-health-item.warn { border-color: rgba(240, 196, 108, .4); } .ov-health-item.bad { border-color: rgba(255, 143, 143, .4); }
 
-/* Ліворуч графіки, праворуч стрічка на висоту вікна */
-.ov-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, .9fr); gap: 10px; align-items: start; }
-.ov-left { display: grid; gap: 10px; min-width: 0; }
-
-.ov-days { display: grid; gap: 1px; }
-.ov-day { display: grid; grid-template-columns: 74px minmax(80px, 1fr) 48px minmax(0, 1.3fr); gap: 12px; align-items: center; padding: 2px 8px; border-radius: 7px; font-size: 12.5px; }
-.ov-day.today { background: var(--lime-tint); }
-.ov-day.today .ov-day-name { color: var(--lime); font-weight: 700; }
-.ov-day-name { color: var(--muted); }
-.ov-day-track { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .06); overflow: hidden; }
-.ov-day-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #86c890, var(--lime)); }
-.ov-day b { text-align: right; font-variant-numeric: tabular-nums; }
-.ov-day-meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 .ov-events { display: grid; gap: 3px; }
-.ov-ev-bars { display: flex; align-items: flex-end; gap: 3px; height: 84px; }
+.ov-ev-bars { display: flex; align-items: flex-end; gap: 3px; height: 52px; }
 .ov-ev-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; }
 .ov-ev-bar i { width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #b8ef86, #5e9a63); transition: opacity .15s; }
 .ov-ev-bar i.zero { background: rgba(255, 255, 255, .06); border-radius: 1px; }
@@ -72,62 +46,58 @@
 .st-blacklist, .st-garbage, .st-empty_text, .st-low_confidence, .st-short_garbage { background: var(--warn) !important; }
 .st-whisper_error, .st-error { background: var(--bad) !important; } .st-stale, .st-discarded { background: #8a7aa8 !important; }
 
-/* Ефір зараз */
-/* Сторінка — рівно у висоту вікна: верх за вмістом, нижня частина ділить решту; стрічка гортається всередині. */
-@media (min-width: 1001px) {
-  .overview-page { height: calc(100dvh - 110px); grid-template-rows: auto auto auto minmax(0, 1fr); }
-  .ov-split { min-height: 0; height: 100%; align-items: stretch; }
-  .ov-left { min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: thin; }
-  .ov-live { min-height: 0; margin-bottom: 0; }
-}
-.ov-live { display: flex; flex-direction: column; }
-.ov-live .panel-head { margin-bottom: 6px; }
-.live-beacon { width: 10px; height: 10px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 0 rgba(184, 239, 134, .6); animation: beacon 2s infinite; }
-@keyframes beacon { 0% { box-shadow: 0 0 0 0 rgba(184, 239, 134, .55); } 70% { box-shadow: 0 0 0 9px rgba(184, 239, 134, 0); } 100% { box-shadow: 0 0 0 0 rgba(184, 239, 134, 0); } }
-.live-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
-.live-note { margin: 0 0 6px; }
-.live-feed { overflow-y: auto; display: grid; gap: 4px; align-content: start; margin: 0 -6px; padding: 0 6px; min-height: 0; }
-.live-row { position: relative; display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; align-items: start;
-  padding: 8px 8px 8px 12px; border-radius: 10px; transition: background .12s; }
-.live-row::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--off); }
-.live-row.ok::before { background: var(--lime); } .live-row.warn::before { background: var(--warn); } .live-row.bad::before { background: var(--bad); }
-.live-row:hover { background: rgba(255, 255, 255, .035); }
-.live-time { font-variant-numeric: tabular-nums; padding-top: 1px; }
-.live-time b { font-size: 15px; } .live-time small { color: var(--muted); font-size: 11px; }
-.live-body { min-width: 0; display: grid; gap: 4px; }
-.live-phrase { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
-.live-phrase.empty { color: var(--muted); font-style: italic; }
-.live-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; }
-.live-sent { color: var(--cyan); } .live-done { color: var(--ok); }
-.live-body audio { width: 100%; height: 34px; }
-.live-actions { display: flex; align-items: center; gap: 4px; opacity: .55; transition: opacity .12s; }
-.live-row:hover .live-actions, .live-actions:focus-within { opacity: 1; }
 
-@media (max-width: 1300px) {
-  .ov-desk { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 6px; }
-  .ov-desk .stat-tile { padding: 6px 9px 7px; }
-  .ov-desk .stat-tile .stat-value { font-size: 18px; } .ov-desk .stat-tile.lead .stat-value { font-size: 21px; }
-  .ov-desk .stat-tile .stat-label { font-size: 9px; letter-spacing: .05em; }
-}
+/* Стрічка ефіру — субтитри: старіші ліворуч, нова фраза під’їжджає справа */
+.ov-ticker { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 0 0 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: rgba(19, 29, 40, .7); }
+.live-beacon { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--lime); animation: beacon 2s infinite; }
+@keyframes beacon { 0% { box-shadow: 0 0 0 0 rgba(184, 239, 134, .55); } 70% { box-shadow: 0 0 0 8px rgba(184, 239, 134, 0); } 100% { box-shadow: 0 0 0 0 rgba(184, 239, 134, 0); } }
+.ov-tick-track { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px 6px 0; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px); mask-image: linear-gradient(90deg, transparent, #000 40px); }
+.ov-tick-track::-webkit-scrollbar { display: none; }
+.ov-tick { flex: none; display: inline-flex; align-items: baseline; gap: 8px; max-width: 520px; min-height: 30px; padding: 4px 12px; border-radius: 9px;
+  border: 1px solid transparent; background: rgba(255, 255, 255, .03); color: var(--text); font-weight: 400; font-size: 14px; text-align: left; }
+.ov-tick:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
+.ov-tick time { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.ov-tick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-tick.done time::after { content: " ✓"; color: var(--ok); }
+.ov-tick:last-child { background: rgba(184, 239, 134, .08); }
+.tk-callsign { color: var(--lime); font-weight: 600; } .tk-command { color: var(--cyan); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .live-beacon { animation: none; } }
+
+/* Розмітка · без правок · коди доби — один ряд */
+.ov-hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; }
+.ov-hero.loading { min-height: 96px; }
+.ov-card { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-weight: 400; text-align: left; justify-items: start; justify-content: stretch; }
+button.ov-card:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
+.ov-big { font-size: 30px; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+.ov-label { border-color: rgba(184, 239, 134, .35); background: radial-gradient(120% 140% at 0% 0%, rgba(184, 239, 134, .08), transparent 55%), var(--surface); }
+.ov-label-main { display: flex; align-items: center; gap: 12px; }
+.ov-label-what { color: var(--muted); font-size: 12.5px; line-height: 1.25; }
+.ov-label-main .accent-button { margin-left: auto; }
+.ov-done { font-size: 18px; color: var(--ok); padding: 6px 0; }
+.ov-more { display: flex; gap: 4px 14px; flex-wrap: wrap; }
+.ov-q-row { justify-self: stretch; display: flex; align-items: flex-end; gap: 14px; }
+.ov-spark { flex: 1; display: flex; align-items: flex-end; gap: 4px; height: 34px; max-width: 160px; margin-left: auto; }
+.ov-spark { background: linear-gradient(transparent calc(100% - 1px), rgba(255, 255, 255, .12) 0); }
+.ov-spark i { flex: 1; border-radius: 3px 3px 1px 1px; background: #5e8a66; }
+.ov-spark i.today { background: var(--lime); } .ov-spark i.none { background: rgba(255, 255, 255, .08); }
+.ov-codes-list { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; color: var(--cyan); letter-spacing: .02em; padding: 4px 0; }
+.ov-codes.warn { border-color: rgba(240, 196, 108, .45); }
+.ov-codes-missing { font-size: 20px; color: var(--warn); padding: 4px 0; }
+.ov-codes.warn .stat-extra { color: var(--warn); }
+
 @media (max-width: 1000px) {
-  .ov-split { grid-template-columns: 1fr; }
-  .ov-live { max-height: 70vh; }
-  .ov-split .ov-live { order: -1; }
+  .ov-hero { grid-template-columns: 1fr 1fr; }
+  .ov-label { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
-  .ov-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .ov-desk .stat-tile.lead { grid-column: 1 / -1; }
-  .ov-desk .stat-tile .stat-value { font-size: 20px; }
-  .ov-desk .stat-tile.codes, .ov-desk .stat-tile.warn:last-child { grid-column: 1 / -1; }
-  .ov-health { flex-wrap: nowrap; overflow-x: auto; padding: 8px; gap: 6px; scrollbar-width: none; margin: 0 -2px; }
+  .ov-health { flex-wrap: nowrap; overflow-x: auto; padding: 8px; scrollbar-width: none; }
   .ov-health::-webkit-scrollbar { display: none; }
   .ov-health-sum { white-space: nowrap; padding: 0 4px; }
   .ov-health-item { min-height: 40px; flex: none; white-space: nowrap; }
-  .ov-day { grid-template-columns: 64px minmax(0, 1fr) 44px; }
-  .ov-day-meta { grid-column: 1 / -1; padding-left: 76px; margin-top: -4px; }
-  .live-row { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; }
-  .live-actions { opacity: 1; gap: 4px; }
-  .live-actions .icon-button, .live-actions .small-button { width: 40px; min-width: 40px; height: 36px; min-height: 36px; padding: 0; font-size: 14px; }
-  .live-actions .open-text { display: none; }
+  .ov-tick { max-width: 80vw; min-height: 40px; }
+  .ov-label-main .accent-button { min-height: 44px; }
   .attention-panel .row-actions { justify-content: flex-start; }
 }

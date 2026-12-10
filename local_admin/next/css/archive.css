@@ -304,3 +304,6 @@ input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.75); curso
   .roles-table { max-width: 260px; }
   .archive-top .stat-tile { min-width: 0; padding: 6px 10px; }
 }
+
+/* Новий фільтр уже застосовано — старий перелік приглушено до відповіді. */
+.rec-rows.stale { opacity: .55; transition: opacity .12s .08s; pointer-events: none; }

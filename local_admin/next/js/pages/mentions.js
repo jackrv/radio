@@ -2,7 +2,7 @@
 import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { navigate } from "../router.js";
-import { TimeField, timeValue } from "../time-dial.js";
+import { TimeInput, Timeline, autoSpan, timeValue } from "../timeline.js";
 
 const TERMS_KEY = "radio345:mention-terms", LAST_KEY = "radio345:mention-last-until", HOUR = 3600000;
 const ORDERS = [["old", "Від давніх до нових"], ["new", "Від нових до давніх"], ["unreviewed", "Спершу нерозмічені"]];
@@ -31,7 +31,7 @@ function unique(list) {
   return list.filter(t => { const k = t.toLocaleLowerCase("uk"); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-// Дата й час одного краю періоду: день назад/вперед кліком, час — циферблатом.
+// Дата й час одного краю періоду: день назад/вперед кліком, час — полем з розумним введенням.
 function Edge({ title, name, value, onChange, now }) {
   function step(delta) {
     const d = new Date(`${value.date || local(Date.now()).date}T00:00`); d.setDate(d.getDate() + delta);
@@ -43,7 +43,7 @@ function Edge({ title, name, value, onChange, now }) {
       <button type="button" class="day-step" title="На день раніше" aria-label=${`${name}: на день раніше`} onClick=${() => step(-1)}>‹</button>
       <input type="date" required lang="uk-UA" aria-label=${`${name}: дата`} value=${value.date} onInput=${e => onChange({ ...value, date: e.currentTarget.value })} />
       <button type="button" class="day-step" title="На день пізніше" aria-label=${`${name}: на день пізніше`} onClick=${() => step(1)}>›</button>
-      <${TimeField} name=${name} value=${value.time} onChange=${time => onChange({ ...value, time })} />
+      <${TimeInput} name=${name} value=${value.time} onChange=${time => onChange({ ...value, time })} />
     </div>
   </fieldset>`;
 }
@@ -55,6 +55,7 @@ export default function Mentions({ active }) {
   const [until, setUntil] = useState(() => local(Date.now() + 60000));
   const [preset, setPreset] = useState(null);
   const [order, setOrder] = useState("old");
+  const [span, setSpan] = useState(null);   // null — межі шкали за початком періоду
   const [result, setResult] = useState(null);   // { selection, total, items }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -103,7 +104,7 @@ export default function Mentions({ active }) {
 
   function pick(kind) {
     const r = range(kind); if (!r) return;
-    setSince(local(r[0])); setUntil(local(r[1])); setPreset(kind);
+    setSince(local(r[0])); setUntil(local(r[1])); setPreset(kind); setSpan(null);
     if (all().length) search(r);
   }
   function changeOrder(value) {
@@ -138,6 +139,8 @@ export default function Mentions({ active }) {
             disabled=${kind === "last" && !last} onClick=${() => pick(kind)}
             title=${kind !== "last" ? "Підставити період і знайти" : last ? `Від ${new Date(last).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} (кінець минулої вибірки) до зараз` : "Ще не було вибірки в цьому браузері"}>${title}</button>`)}
         </div>
+        <${Timeline} since=${stamp(since)} until=${stamp(until)} terms=${terms.join(", ")} span=${span || autoSpan(stamp(since))} onSpan=${setSpan}
+          onChange=${([a, b]) => { setSince(local(a)); setUntil(local(b)); setPreset(null); }} onCommit=${r => { if (all().length) search(r); }} />
         <div class="edges">
           <${Edge} title="Від" name="Початок періоду" value=${since} onChange=${v => { setSince(v); setPreset(null); }} />
           <span class="edge-dash" aria-hidden="true">→</span>

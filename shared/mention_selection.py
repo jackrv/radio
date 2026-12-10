@@ -127,3 +127,24 @@ def page_selection(root, saved, offset, limit, *, order=None):
         hits = matching_terms(text, saved['terms'])
         items.append({'id':record_id,'created':created,'text':text,'label':label,'reviewed':reference is not None,'mentions':hits})
     return {'items':items,'total':total,'order':order}
+
+
+def activity(root, since, until, buckets, terms=''):
+    """Мовлення й збіги зі згадками за рівними проміжками — для шкали періоду у «Вибірках»."""
+    terms = list(dict.fromkeys(t.strip() for t in re.split(r'[,;\n]', terms or '') if t.strip()))
+    if not (0 <= since < until <= 4e9) or not 1 <= buckets <= 400 or until - since > 40 * 86400:
+        raise ValueError('Перевірте період шкали')
+    if len(terms) > 30 or any(len(t) > 100 for t in terms):
+        raise ValueError('Укажіть 1–30 згадок, кожну до 100 символів')
+    needles = [' ' + ' '.join(metric_words(t)) + ' ' for t in terms if metric_words(t)]
+    step = (until - since) / buckets
+    speech, hits = [0] * buckets, [0] * buckets
+    with closing(read_only(Path(root)/'index.sqlite3')) as db:
+        for created, reference, data in db.execute(
+                f'SELECT created,reference,data FROM recordings WHERE created>=? AND created<? AND {SPEECH_FILTER}', (since, until)):
+            i = min(buckets - 1, int((created - since) / step))
+            speech[i] += 1
+            if needles:
+                text = ' ' + ' '.join(metric_words(effective_text(reference, json.loads(data)))) + ' '
+                if any(n in text for n in needles): hits[i] += 1
+    return {'since': since, 'until': until, 'step': step, 'speech': speech, 'hits': hits if needles else None}

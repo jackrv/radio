@@ -189,3 +189,13 @@ def test_mentions_skip_unreviewed_records_filtered_by_program(tmp_path):
     saved = load_selection(tmp_path/'events.db', save_selection(tmp_path/'events.db', found))
     assert [item['id'] for item in page_selection(store.root, saved, 0, 100)['items']] == [a, d]
     assert {item['id'] for item in store.listing(limit=100, selected_ids=[a, c, d])['items']} == {a, d}
+
+
+def test_mention_activity_counts_speech_and_hits_per_bucket(tmp_path):
+    from shared.mention_selection import activity
+    store,a,b=corpus(tmp_path)
+    r=activity(store.root,0,400,4,'Клен')
+    assert r['speech']==[0,1,1,0] and r['hits']==[0,1,0,0]
+    assert activity(store.root,0,400,4)['hits'] is None
+    with pytest.raises(ValueError): activity(store.root,0,400,0)
+    with pytest.raises(ValueError): activity(store.root,0,41*86400,10)

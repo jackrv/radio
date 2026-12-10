@@ -22,6 +22,14 @@ def register(app, ctx):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
+    @app.get('/api/mentions/activity')
+    def mention_activity(since: float, until: float, buckets: int=96, terms: str='', admin=Depends(ctx.actor)):
+        from shared.mention_selection import activity
+        try:
+            return activity(ctx.recordings.root, since, until, buckets, terms)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
     @app.get('/api/mentions')
     def mention_page(selection: str, offset: int=0, limit: int=100,
                      order: Literal['old','new','unreviewed'] | None=None, admin=Depends(ctx.actor)):

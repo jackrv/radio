@@ -242,31 +242,37 @@ input.term-input { flex: 1 1 160px; min-width: 120px; min-height: 30px; padding:
 .mention-error { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: rgba(255, 143, 143, .08); color: var(--bad); }
 .mention-intro { margin: 4px 2px; }
 
-/* Поле часу з циферблатом */
-.time-field { position: relative; display: inline-flex; align-items: center; }
-.time-field input { width: 6.4em; padding-right: 34px; font-variant-numeric: tabular-nums; }
-.time-field input.invalid { border-color: rgba(255, 143, 143, .6); }
-.time-toggle { position: absolute; right: 3px; min-height: 30px; width: 30px; padding: 0; background: transparent; color: var(--muted); font-size: 16px; border: 0; }
-.time-toggle:hover, .time-toggle[aria-expanded=true] { color: var(--lime); filter: none; }
-.time-popover { position: fixed; inset: auto; margin: 0; width: 272px; max-width: calc(100vw - 24px); padding: 14px; border: 1px solid var(--border);
-  border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
-.time-popover p { margin: 6px 0 0; text-align: center; }
-.time-heading { display: flex; align-items: center; justify-content: space-between; }
-.dial-time { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 24px; font-variant-numeric: tabular-nums; }
-.dial-time button { min-height: 0; padding: 2px 6px; background: transparent; color: var(--muted); font-size: 26px; font-weight: 700; border-radius: 7px; }
-.dial-time button.on { background: rgba(184, 239, 134, .15); color: var(--lime); }
-.dial { position: relative; width: 224px; max-width: 100%; aspect-ratio: 1; margin: 8px auto 0; border-radius: 50%; background: var(--surface2);
-  touch-action: none; cursor: crosshair; user-select: none; }
-.dial:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
-.dial-number { position: absolute; width: 26px; line-height: 26px; transform: translate(-50%, -50%); text-align: center; font-size: 13px;
-  font-variant-numeric: tabular-nums; pointer-events: none; z-index: 1; }
-.dial-number.inner { color: var(--muted); font-size: 11px; }
-.dial-number.on { color: #0b111a; font-weight: 800; }
-.dial-hand { position: absolute; bottom: 50%; left: calc(50% - 1px); width: 2px; background: var(--lime2); transform-origin: bottom; pointer-events: none; }
-.dial-hand::before { content: ""; position: absolute; left: 50%; top: 0; width: 28px; height: 28px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--lime); }
-.dial-center { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--lime2); }
-.dial-ticks i { position: absolute; left: calc(50% - .5px); top: 4%; width: 1px; height: 46%; transform-origin: bottom; pointer-events: none; }
-.dial-ticks i::before { content: ""; display: block; height: 5px; background: rgba(160, 175, 190, .35); }
+/* Шкала періоду: стовпчики мовлення й згадок, виділення тягнуть. */
+.timeline { margin-bottom: 14px; }
+.timeline-top { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.timeline-span > button { min-height: 30px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.timeline-span > button.on { background: rgba(184, 239, 134, .16); color: var(--lime); }
+.timeline-legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
+.timeline-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; }
+.lg-speech { background: rgba(140, 196, 255, .45); } .lg-hit { background: var(--lime); }
+.timeline-track { position: relative; height: 92px; border-radius: 10px; background: #0e1722; border: 1px solid var(--border-soft);
+  cursor: crosshair; touch-action: none; user-select: none; }
+.timeline-track:focus-visible { outline: 2px solid rgba(184, 239, 134, .5); outline-offset: 2px; }
+.timeline-bars { position: absolute; inset: 10px 0 0; display: flex; align-items: flex-end; gap: 1px; pointer-events: none; }
+.timeline-bars .bar { position: relative; flex: 1; height: 100%; }
+.bar-speech, .bar-hit { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px 2px 0 0; }
+.bar-speech { background: rgba(140, 196, 255, .3); }
+.bar-hit { background: var(--lime); box-shadow: 0 0 8px rgba(184, 239, 134, .5); }
+.tick { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, .05); pointer-events: none; }
+.timeline-sel { position: absolute; top: 0; bottom: 0; background: rgba(184, 239, 134, .1); border-left: 2px solid var(--lime); border-right: 2px solid var(--lime);
+  pointer-events: none; }
+.timeline-track.dragging .timeline-sel { background: rgba(184, 239, 134, .16); }
+.grip { position: absolute; top: 50%; width: 10px; height: 30px; margin-top: -15px; border-radius: 5px; background: var(--lime); box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+.grip::after { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: rgba(11, 17, 26, .45); }
+.grip-a { left: -6px; } .grip-b { right: -6px; }
+.timeline-axis { position: relative; height: 18px; margin-top: 3px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.timeline-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.timeline-axis span:first-child { transform: none; }
+.timeline-readout { margin: 6px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.timeline-readout b { color: var(--text); }
+.time-input { width: 6.4em; font-variant-numeric: tabular-nums; }
+input.time-input.invalid { border-color: rgba(255, 143, 143, .6); }
+@media (max-width: 700px) { .timeline-track { height: 104px; } .timeline-axis span:nth-child(even) { display: none; } }
 
 /* Знайдене */
 .mention-found { display: grid; gap: 12px; }

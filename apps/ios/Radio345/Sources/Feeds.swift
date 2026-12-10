@@ -30,6 +30,7 @@ struct EventsResponse: Decodable {
     let at_home: Bool?
     let transmit: Bool?
     let session: String?
+    let radio_messages: [String]?
 }
 
 /// Звідки тексти: звідти ж, звідки ефір (типово), або з іншого вузла.

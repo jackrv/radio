@@ -136,8 +136,10 @@ class FeedsTest {
     }
 
     @Test fun responseFields() {
-        val r = EventsResponse.parse("""{"clips":[],"at_home":true,"transmit":false,"mode":"watch"}""")!!
+        val r = EventsResponse.parse("""{"clips":[],"at_home":true,"transmit":false,"mode":"watch","radio_messages":["synthetic-message"]}""")!!
         assertEquals(true, r.atHome)
+        assertEquals(listOf("synthetic-message"), r.radioMessages)
+        assertEquals(emptyList<String>(), EventsResponse.parse("""{"clips":[]}""")!!.radioMessages)
         assertEquals(false, r.transmit)
         assertNull(r.session)
         assertNull(EventsResponse.parse("not json"))

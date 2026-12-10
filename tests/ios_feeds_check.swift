@@ -11,6 +11,10 @@ func check(_ ok: Bool, _ name: String) { print(ok ? "ok \(name)" : "FAIL \(name)
 
 @main struct Main {
     static func main() {
+        let messages = Data(#"{"clips":[],"radio_messages":["synthetic-message"]}"#.utf8)
+        let decoded = try! JSONDecoder().decode(EventsResponse.self, from: messages)
+        check(decoded.radio_messages == ["synthetic-message"], "radio message event")
+        check(response(nil, []).radio_messages == nil, "older server without radio messages")
         check(TextSource.same.resolve(air: .pi) == .pi && TextSource.mac.resolve(air: .pi) == .mac
               && TextSource.pi.resolve(air: .mac) == .pi, "resolve")
 

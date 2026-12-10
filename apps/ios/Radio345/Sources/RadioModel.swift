@@ -35,7 +35,6 @@ final class RadioModel {
     private(set) var state: PlayerState = .idle
     private var feed = ClipFeed()
     var clips: [Clip] { settings.isGuest ? [] : feed.clips }
-    private var homeMuted: Bool { !settings.isGuest && atHome }
     private(set) var airState: SourceState = .unknown
     private(set) var textState: SourceState = .unknown
     private(set) var replayingId: String?
@@ -50,7 +49,7 @@ final class RadioModel {
     var atHome = UserDefaults.standard.bool(forKey: "radio345.atHome") {
         didSet {
             UserDefaults.standard.set(atHome, forKey: "radio345.atHome")
-            streamPlayer?.muted = homeMuted || transmitter.isTransmitting
+            streamPlayer?.muted = atHome || transmitter.isTransmitting
             updateNowPlaying()
         }
     }
@@ -63,6 +62,15 @@ final class RadioModel {
             if notifyInBackground { requestNotificationPermission() }
         }
     }
+    var notifyRadioMessages = UserDefaults.standard.bool(forKey: "radio345.notifyRadioMessages") {
+        didSet {
+            UserDefaults.standard.set(notifyRadioMessages, forKey: "radio345.notifyRadioMessages")
+            if notifyRadioMessages {
+                requestNotificationPermission()
+            }
+        }
+    }
+    private var seenRadioMessages = UserDefaults.standard.stringArray(forKey: "radio345.seenRadioMessages") ?? []
 
     private var streamPlayer: StreamPlayer?
     private let replayPlayer = AVPlayer()
@@ -147,7 +155,7 @@ final class RadioModel {
         let player = StreamPlayer(url: url, maxQueuedSeconds: settings.activeChannel == .live ? 2.5 : 6) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }
-        player.muted = homeMuted || transmitter.isTransmitting
+        player.muted = atHome || transmitter.isTransmitting
         player.onLevel = { [weak self] level in
             guard let self else { return }
             self.levels.removeFirst()
@@ -295,11 +303,13 @@ final class RadioModel {
             return
         }
         if settings.isGuest {
+            acceptRadioMessages(response.radio_messages ?? [])
             reconnectNow()
             transmitter.serverEnabled = response.transmit ?? false
             return
         }
         updateHome(response.at_home)
+        acceptRadioMessages(response.radio_messages ?? [])
         transmitter.serverEnabled = response.transmit ?? false
         if settings.streamReceiver == source { reconnectNow() }
         if shared { await accept(response, from: source) }
@@ -350,7 +360,7 @@ final class RadioModel {
 
     /// Наскільки зараз «світиться» інтерфейс: рівень звуку, що реально грає.
     var glow: Double {
-        guard isListening, !homeMuted, state == .playing else { return 0 }
+        guard isListening, !atHome, state == .playing else { return 0 }
         let recent = levels.suffix(4)
         return recent.reduce(0, +) / Double(recent.count)
     }
@@ -361,12 +371,12 @@ final class RadioModel {
         guard transmitter.serverEnabled else { return }
         streamPlayer?.muted = true  // не чути себе й не заважати
         await transmitter.begin(url: receiverURL("/transmit", from: settings.receiver))
-        if !transmitter.isTransmitting { streamPlayer?.muted = homeMuted }
+        if !transmitter.isTransmitting { streamPlayer?.muted = atHome }
     }
 
     func endTransmit() async {
         transmitter.end()
-        streamPlayer?.muted = homeMuted
+        streamPlayer?.muted = atHome
     }
 
     func setGuestHost(_ input: String) -> Bool {
@@ -490,7 +500,7 @@ final class RadioModel {
             return
         }
         var info: [String: Any] = [
-            MPMediaItemPropertyArtist: "Рація 345 · \(settings.activeChannel.title)\(homeMuted ? " · вдома, без звуку" : "")",
+            MPMediaItemPropertyArtist: "Рація 345 · \(settings.activeChannel.title)\(atHome ? " · вдома, без звуку" : "")",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: 1.0,
         ]
@@ -500,7 +510,7 @@ final class RadioModel {
     }
 
     private func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     private func postLocalNotification(_ clip: Clip) {
@@ -510,5 +520,21 @@ final class RadioModel {
         content.threadIdentifier = "radio345.clips"
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "clip-\(clip.id)", content: content, trigger: nil))
+    }
+
+    private func acceptRadioMessages(_ messages: [String]) {
+        for id in messages where !seenRadioMessages.contains(id) {
+            seenRadioMessages.append(id)
+            if seenRadioMessages.count > 32 { seenRadioMessages.removeFirst() }
+            UserDefaults.standard.set(seenRadioMessages, forKey: "radio345.seenRadioMessages")
+            guard notifyRadioMessages else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "Повідомлення на рації"
+            content.body = "На рацію надійшло нове повідомлення."
+            content.threadIdentifier = "radio345.radio-messages"
+            if !atHome { content.sound = .default }
+            UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: "radio-message-\(id)", content: content, trigger: nil))
+        }
     }
 }

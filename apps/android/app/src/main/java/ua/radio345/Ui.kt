@@ -243,11 +243,9 @@ private fun TopBar(model: RadioModel, openSettings: () -> Unit) {
             ChannelMenu(model)
         }
         Spacer(Modifier.weight(1f))
-        if (!model.settings.isGuest) {
-            RoundIcon(if (model.atHome) Icons.Filled.Home else Icons.Outlined.Home, model.atHome,
-                if (model.atHome) "Вдома, звук вимкнено" else "Вдома") { model.atHome = !model.atHome }
-            Spacer(Modifier.width(10.dp))
-        }
+        RoundIcon(if (model.atHome) Icons.Filled.Home else Icons.Outlined.Home, model.atHome,
+            if (model.atHome) "Вдома, звук вимкнено" else "Вдома") { model.atHome = !model.atHome }
+        Spacer(Modifier.width(10.dp))
         RoundIcon(Icons.Outlined.Settings, false, "Налаштування", openSettings)
     }
 }
@@ -584,6 +582,9 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.notifyInBackground = granted
     }
+    val askRadioNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        model.setRadioMessageNotifications(granted)
+    }
 
     fun close() { focus.clearFocus(); onClose() }
     if (isSheet) BackHandler { close() }
@@ -630,6 +631,15 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                         if (on && !model.canNotify() && Build.VERSION.SDK_INT >= 33) {
                             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else model.notifyInBackground = on
+                    }
+                }
+            }
+            if (isSheet) {
+                Section(footer = "Працює у відкритому застосунку або під час прослуховування у фоні. У режимі «Вдома» — без звуку.") {
+                    ToggleRow("Сповіщати про повідомлення на рації", model.notifyRadioMessages) { on ->
+                        if (on && !model.canNotify() && Build.VERSION.SDK_INT >= 33) {
+                            askRadioNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else model.setRadioMessageNotifications(on)
                     }
                 }
             }

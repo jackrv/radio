@@ -556,6 +556,7 @@ class RadioStream:
         self.mixer = self.channels["selected"].mixer
         self._history = collections.deque(maxlen=HISTORY)
         self._history_lock = threading.Lock()
+        self._radio_messages = collections.deque(maxlen=8)
         self._ids = itertools.count(1)
         self.session = os.urandom(6).hex()   # нумерація фраз починається знову з кожним запуском
         self._stop = threading.Event()
@@ -567,6 +568,15 @@ class RadioStream:
     def wants(self, wants):
         """``wants(mode)`` — той самий предикат, що для режимів Telegram."""
         return bool(wants(self.mode))
+
+    def publish_radio_message(self):
+        with self._history_lock:
+            self._radio_messages.append((time.monotonic(), os.urandom(8).hex()))
+
+    def recent_radio_messages(self):
+        with self._history_lock:
+            cutoff = time.monotonic() - 15
+            return [key for at, key in self._radio_messages if at >= cutoff]
 
     def publish(self, pcm, caption, *, clip_id=None, at=None, play=True):
         if self._stop.is_set():
@@ -783,8 +793,10 @@ def _handler_for(stream):
             if url.path == "/transmit":
                 return self._transmit()
             if url.path == "/events":
+                radio_messages = stream.recent_radio_messages() if owner or listener_allowed else []
                 if not owner:
                     return self._send(200, json.dumps({"clips": [], "transmit": stream.transmit_enabled and tx_allowed,
+                                                      "radio_messages": radio_messages,
                                                       "listener_only": True}).encode(), "application/json")
                 try:
                     after = int((query.get("after") or ["0"])[0])
@@ -792,6 +804,7 @@ def _handler_for(stream):
                     after = 0
                 body = json.dumps({
                     "clips": stream.history(after),
+                    "radio_messages": radio_messages,
                     "session": stream.session,
                     "listeners": stream.listeners,
                     "live_listeners": stream.channels["live"].listeners,

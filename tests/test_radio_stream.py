@@ -105,8 +105,11 @@ def test_http_stream_events_and_clip_on_loopback():
             urllib.request.urlopen(base + "/live-clean.mp3", timeout=5)
         assert removed.value.code == 404
 
+        stream.publish_radio_message()
         clip_id = stream.publish(tone(0.5), "Подія: Ефір\n\nсинтетична фраза")
         events = json.load(urllib.request.urlopen(base + "/events", timeout=5))
+        assert len(events["radio_messages"]) == 1
+        assert json.load(urllib.request.urlopen(base + "/events?after=999", timeout=5))["radio_messages"] == events["radio_messages"]
         assert [c["caption"] for c in events["clips"]] == ["Подія: Ефір\n\nсинтетична фраза"]
         assert "pcm" not in events["clips"][0]
         clip = urllib.request.urlopen(base + f"/clip/{clip_id}.mp3", timeout=10).read()

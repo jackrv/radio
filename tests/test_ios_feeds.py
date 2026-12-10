@@ -15,4 +15,4 @@ def test_feeds_logic(tmp_path):
                             str(ROOT / "tests/ios_feeds_check.swift")], capture_output=True, text=True, timeout=300)
     assert built.returncode == 0, built.stderr[-1500:]
     done = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0 and "FAIL" not in done.stdout and done.stdout.count("ok ") == 20, done.stdout
+    assert done.returncode == 0 and "FAIL" not in done.stdout and done.stdout.count("ok ") == 22, done.stdout

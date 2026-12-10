@@ -85,11 +85,9 @@ struct TopBar: View {
                 channelMenu
             }
             Spacer()
-            if !model.settings.isGuest {
-                RoundIcon(systemName: model.atHome ? "house.fill" : "house",
-                          active: model.atHome, label: model.atHome ? "Вдома, звук вимкнено" : "Вдома") {
-                    withAnimation(.snappy) { model.atHome.toggle() }
-                }
+            RoundIcon(systemName: model.atHome ? "house.fill" : "house",
+                      active: model.atHome, label: model.atHome ? "Вдома, звук вимкнено" : "Вдома") {
+                withAnimation(.snappy) { model.atHome.toggle() }
             }
             RoundIcon(systemName: "gearshape", active: false, label: "Налаштування") { showSettings = true }
         }
@@ -548,6 +546,13 @@ struct SettingsView: View {
                 }
             }
 
+            if isSheet {
+                Section {
+                    Toggle("Сповіщати про повідомлення на рації", isOn: $bindable.notifyRadioMessages)
+                } footer: {
+                    Text("Працює у відкритому застосунку або під час прослуховування у фоні. У режимі «Вдома» — без звуку.")
+                }
+            }
             if !settings.isGuest {
                 Section {
                     TextEditor(text: $settings.selectionTerms)

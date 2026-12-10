@@ -83,6 +83,7 @@ class ApplicationSupervisor:
         on_recognition_problem=None,
         on_vad_discard=None,
         on_live_audio=None,
+        on_received_audio=None,
         input_muted=None,
         transcriber_stop=None,
         transcriber_abandon=None,
@@ -94,6 +95,7 @@ class ApplicationSupervisor:
         self.on_vad_discard = on_vad_discard
         # Мовлення наживо (потік для iPhone): кадри від початку VAD-сегмента до його кінця.
         self.on_live_audio = on_live_audio
+        self.on_received_audio = on_received_audio
         # Напівдуплекс: поки iPhone передає (PTT), мікрофон Mac чує власні динаміки —
         # такий вхід не розпізнається й не йде в потік; незавершений сегмент відкидається.
         self.input_muted = input_muted
@@ -520,6 +522,12 @@ class ApplicationSupervisor:
                             segmenter = new_segmenter()
                             runtime.count("radio_stream.segment_cut_by_transmit")
                         continue
+
+                    if self.on_received_audio is not None:
+                        try:
+                            self.on_received_audio(frame)
+                        except Exception:
+                            runtime.count("radio_stream.received_audio_error")
 
                     was_speech = getattr(segmenter, "in_speech", False)
                     segment = segmenter.process(frame)

@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -98,13 +99,12 @@ class RadioModel(private val context: Context) {
      * Сам знімається, коли телефон виходить із мережі Mac; вмикається сам при поверненні, якщо так налаштовано.
      */
     private var _atHome by mutableStateOf(prefs.getBoolean("radio345.atHome", false))
-    private val homeMuted: Boolean get() = !settings.isGuest && atHome
     var atHome: Boolean
         get() = _atHome
         set(v) {
             _atHome = v
             prefs.edit().putBoolean("radio345.atHome", v).apply()
-            streamPlayer?.muted = homeMuted || transmitter.isTransmitting
+            streamPlayer?.muted = atHome || transmitter.isTransmitting
             updateNowPlaying()
         }
     /** Що бачить Mac: телефон у тій самій мережі (Tailscale напряму, приватна адреса). */
@@ -116,6 +116,16 @@ class RadioModel(private val context: Context) {
     var notifyInBackground: Boolean
         get() = _notify
         set(v) { _notify = v; prefs.edit().putBoolean("radio345.notify", v).apply() }
+
+    var notifyRadioMessages by mutableStateOf(prefs.getBoolean("radio345.notifyRadioMessages", false))
+        private set
+    private val seenRadioMessages = prefs.getString("radio345.seenRadioMessages", null)
+        ?.split(",")?.toCollection(linkedSetOf()) ?: linkedSetOf()
+
+    fun setRadioMessageNotifications(enabled: Boolean) {
+        notifyRadioMessages = enabled
+        prefs.edit().putBoolean("radio345.notifyRadioMessages", enabled).apply()
+    }
 
     private var streamPlayer: StreamPlayer? = null
     private var replayPlayer: MediaPlayer? = null
@@ -199,7 +209,7 @@ class RadioModel(private val context: Context) {
         val maxQueued = if (settings.activeChannel == StreamChannel.LIVE) 2.5 else 6.0
         lateinit var player: StreamPlayer
         player = StreamPlayer(url, maxQueued) { event -> if (streamPlayer === player) handle(event) }
-        player.muted = homeMuted || transmitter.isTransmitting
+        player.muted = atHome || transmitter.isTransmitting
         player.onLevel = { level -> if (streamPlayer === player) levels = levels.drop(1) + level }
         streamPlayer = player
         state = PlayerState.Connecting
@@ -342,15 +352,17 @@ class RadioModel(private val context: Context) {
             resetFeed()
             if (settings.isGuest) stopRestrictedPlayback()
             if (previousChannel != settings.activeChannel) settingsChanged()
-            streamPlayer?.muted = homeMuted || transmitter.isTransmitting
+            streamPlayer?.muted = atHome || transmitter.isTransmitting
             updateNowPlaying()
         }
         if (settings.isGuest) {
+            acceptRadioMessages(response.radioMessages)
             transmitter.serverEnabled = response.transmit ?: false
             reconnectNow()
             return
         }
         updateHome(response.atHome)
+        acceptRadioMessages(response.radioMessages)
         transmitter.serverEnabled = response.transmit ?: false
         if (settings.streamReceiver == source) reconnectNow()
         if (shared) accept(response, source)
@@ -402,7 +414,7 @@ class RadioModel(private val context: Context) {
     /** Наскільки зараз «світиться» інтерфейс: рівень звуку, що реально грає. */
     val glow: Double
         get() {
-            if (!isListening || homeMuted || state != PlayerState.Playing) return 0.0
+            if (!isListening || atHome || state != PlayerState.Playing) return 0.0
             return levels.takeLast(4).average()
         }
 
@@ -412,12 +424,12 @@ class RadioModel(private val context: Context) {
         if (!transmitter.serverEnabled) return
         streamPlayer?.muted = true  // не чути себе й не заважати
         transmitter.begin(receiverUrl("/transmit", settings.receiver))
-        if (!transmitter.isTransmitting) streamPlayer?.muted = homeMuted
+        if (!transmitter.isTransmitting) streamPlayer?.muted = atHome
     }
 
     fun endTransmit() {
         transmitter.end()
-        streamPlayer?.muted = homeMuted
+        streamPlayer?.muted = atHome
     }
 
     fun setEmbeddedTailscale(enabled: Boolean) {
@@ -553,7 +565,7 @@ class RadioModel(private val context: Context) {
 
     val nowPlayingTitle: String get() = if (settings.isGuest) "Ефір" else clips.firstOrNull()?.text ?: "Ефір"
     val nowPlayingSubtitle: String
-        get() = "Рація 345 · ${settings.activeChannel.title}${if (homeMuted) " · вдома, без звуку" else ""}"
+        get() = "Рація 345 · ${settings.activeChannel.title}${if (atHome) " · вдома, без звуку" else ""}"
 
     private fun updateNowPlaying() {
         val playing = isListening
@@ -577,10 +589,35 @@ class RadioModel(private val context: Context) {
             NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         manager.createNotificationChannel(NotificationChannel(CHANNEL_CLIPS, "Фрази з ефіру",
             NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_RADIO_MESSAGES, "Повідомлення на рації",
+            NotificationManager.IMPORTANCE_DEFAULT).apply {
+            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+        })
     }
 
     fun canNotify(): Boolean = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun acceptRadioMessages(messages: List<String>) {
+        for (id in messages) {
+            if (!seenRadioMessages.add(id)) continue
+            if (seenRadioMessages.size > 32) seenRadioMessages.remove(seenRadioMessages.first())
+            prefs.edit().putString("radio345.seenRadioMessages", seenRadioMessages.joinToString(",")).apply()
+            if (!notifyRadioMessages || !canNotify()) continue
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+            val notification = NotificationCompat.Builder(context, CHANNEL_RADIO_MESSAGES)
+                .setSmallIcon(R.drawable.ic_radio)
+                .setContentTitle("Повідомлення на рації")
+                .setContentText("На рацію надійшло нове повідомлення.")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setSilent(atHome)
+                .build()
+            context.getSystemService(NotificationManager::class.java).notify("radio-message-$id", 0, notification)
+        }
+    }
 
     private fun postClipNotification(clip: Clip) {
         if (!canNotify()) return
@@ -603,5 +640,6 @@ class RadioModel(private val context: Context) {
     companion object {
         const val CHANNEL_LISTEN = "listen"
         const val CHANNEL_CLIPS = "clips"
+        private const val CHANNEL_RADIO_MESSAGES = "radio_messages"
     }
 }

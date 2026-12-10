@@ -27,6 +27,7 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
     from shared.audio_devices import configured, input_stream_factory
     from shared.radio_stream import start_radio_stream
     from server.level_meter import LevelMeter
+    from server.radio_message import RadioMessageDetector
 
     if supervisor_cls is None:
         from server.supervisor import ApplicationSupervisor as supervisor_cls
@@ -44,6 +45,11 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
     frames = DropOldestQueue(100)
     segments = DropOldestQueue(5)
     stop = threading.Event()
+    messages = RadioMessageDetector(config.SR)
+
+    def on_received_audio(frame):
+        if messages.feed(frame, frame.captured_at):
+            stream.publish_radio_message()
 
     def on_audio(indata, frame_count, time_info, status):
         if status:
@@ -89,6 +95,7 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
         stream_factory=input_stream_factory(configured("RADIO_INPUT_DEVICE", config), log,
                                             highpass=getattr(config, "RADIO_HIGHPASS", False)),
         on_live_audio=live_audio,
+        on_received_audio=on_received_audio,
         input_muted=stream.input_muted,
         transcriber_stop=stop.set,
         transcriber_abandon=stop.set,

@@ -67,6 +67,7 @@ data class EventsResponse(
     val transmit: Boolean?,
     val session: String?,
     val listenerOnly: Boolean,
+    val radioMessages: List<String>,
 ) {
     data class Item(val id: Int, val at: Double, val caption: String, val durationS: Double)
 
@@ -86,6 +87,9 @@ data class EventsResponse(
                 if (json.has("transmit") && !json.isNull("transmit")) json.getBoolean("transmit") else null,
                 json.optStringOrNull("session"),
                 json.optBoolean("listener_only"),
+                json.optJSONArray("radio_messages")?.let { messages ->
+                    (0 until messages.length()).mapNotNull { messages.opt(it) as? String }
+                }.orEmpty(),
             )
         } catch (e: Exception) {
             null

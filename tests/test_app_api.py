@@ -21,6 +21,7 @@ def base():
         listeners=0, channels={"live": channel, "selected": channel}, history=lambda after: [],
         peers=SimpleNamespace(is_home=lambda ip: True, can_transmit=lambda ip: stream.allow), gate=SimpleNamespace(dropped=0), log=None,
         listener_sessions=r.ListenerSessions(),
+        recent_radio_messages=lambda: ["synthetic-message"],
         mixer=SimpleNamespace(pending_s=0.0), clip_pcm=lambda i: None, on_air=lambda: False)
     stream.features = lambda: r.RadioStream.features(stream)
     server = ThreadingHTTPServer(("127.0.0.1", 0), r._handler_for(stream))
@@ -79,7 +80,9 @@ def test_listener_can_only_read_live_and_minimal_events(base):
     base.stream.allow_listener = True
     base.stream.transmit_enabled = True
     base.stream.history = lambda after: [{"caption": "синтетична фраза"}]
-    assert get(base.url + "/events?api=1")[2] == {"clips": [], "transmit": False, "listener_only": True}
+    assert get(base.url + "/events?api=1")[2] == {
+        "clips": [], "transmit": False, "listener_only": True, "radio_messages": ["synthetic-message"],
+    }
     request = urllib.request.Request(base.url + "/live.mp3", method="HEAD")
     with urllib.request.urlopen(request, timeout=5) as response:
         assert response.status == 200 and response.headers["Content-Type"] == "audio/mpeg"

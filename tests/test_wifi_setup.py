@@ -25,11 +25,12 @@ class FakeNm:
             out = "Station 00:00:00:00:00:01\n" if self.clients else ""
         elif "UUID" in args:
             out = "\n".join(sorted(self.uuids))
-        elif "connect" in args:
+        elif args[:3] == ["nmcli", "connection", "add"] and ws.AP_NAME not in args:
+            self.uuids.add("u-new")
+        elif args[-4:-2] == ["uuid", "u-new"] and "up" in args:
             if self.connect_ok:
                 self.online = True
             else:
-                self.uuids.add("u-new")
                 code = 4
                 out = "Error: Secrets were required, but not provided."
         return subprocess.CompletedProcess(args, code, out, "")
@@ -54,7 +55,13 @@ def make(nm, tmp_path, password="synthetic-pass"):
 def test_terse_parsing_and_scan_order():
     assert ws.split_terse(r"a\:b:c\\d:") == ["a:b", "c\\d", ""]
     nets = ws.parse_scan("TestNet:70:WPA2\nOpen\\:Cafe:40:\nTestNet:30:WPA2\n:50:WPA2\n" + ws.AP_SSID + ":99:\n")
-    assert nets == [ws.Network("TestNet", 70, True), ws.Network("Open:Cafe", 40, False)]
+    assert nets == [ws.Network("TestNet", 70, "WPA2"), ws.Network("Open:Cafe", 40, "")]
+    assert nets[0].secure and not nets[1].secure
+
+
+def test_key_mgmt():
+    assert ws.key_mgmt("WPA2") == "wpa-psk" and ws.key_mgmt("WPA2 WPA3") == "wpa-psk"
+    assert ws.key_mgmt("WPA3") == "sae" and ws.key_mgmt("") == "wpa-psk"
 
 
 def test_online_ignores_own_hotspot():
@@ -118,9 +125,11 @@ def test_idle_hotspot_retries_known_networks_then_returns(tmp_path):
 def test_connect_success_and_failure_cleanup(tmp_path):
     nm = FakeNm()
     setup, _ = make(nm, tmp_path)
+    setup.networks = [ws.Network("TestNet", 70, "WPA3")]
     assert setup.connect("TestNet", "12345678", hidden=False)
-    cmd = next(c for c in nm.calls if "connect" in c)
-    assert cmd[cmd.index("connect") + 1] == "TestNet" and "hidden" not in cmd
+    add = next(c for c in nm.calls if c[:3] == ["nmcli", "connection", "add"] and ws.AP_NAME not in c)
+    assert add[add.index("ssid") + 1] == "TestNet" and "802-11-wireless.hidden" not in add
+    assert add[add.index("wifi-sec.key-mgmt") + 1] == "sae"
 
     nm = FakeNm(connect_ok=False)
     setup, _ = make(nm, tmp_path)
@@ -128,13 +137,22 @@ def test_connect_success_and_failure_cleanup(tmp_path):
     assert ["nmcli", "connection", "delete", "uuid", "u-new"] in nm.calls
     assert ["nmcli", "connection", "delete", "uuid", "u-old"] not in nm.calls
     assert setup.ap_active and "TestNet" in setup.message
-    assert "hidden" in next(c for c in nm.calls if "connect" in c)
+    add = next(c for c in nm.calls if c[:3] == ["nmcli", "connection", "add"] and ws.AP_NAME not in c)
+    assert "802-11-wireless.hidden" in add and add[add.index("wifi-sec.key-mgmt") + 1] == "wpa-psk"
+
+
+def test_open_network_has_no_security():
+    nm = FakeNm()
+    setup = ws.WifiSetup(run=nm, sleep=lambda s: None)
+    assert setup.connect("Open:Cafe", "", hidden=False)
+    add = next(c for c in nm.calls if c[:3] == ["nmcli", "connection", "add"] and ws.AP_NAME not in c)
+    assert not any(a.startswith("wifi-sec") for a in add)
 
 
 def test_portal_redirects_and_form(tmp_path):
     nm = FakeNm()
     setup, _ = make(nm, tmp_path)
-    setup.networks = [ws.Network("Test<Net>", 80, True)]
+    setup.networks = [ws.Network("Test<Net>", 80, "WPA2")]
     started = []
     setup.request_connect = lambda ssid, pw, hidden: started.append((ssid, pw, hidden))
     server = ThreadingHTTPServer(("127.0.0.1", 0), ws.make_handler(setup))

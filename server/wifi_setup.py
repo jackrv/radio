@@ -58,7 +58,11 @@ def split_terse(line: str) -> list[str]:
 class Network:
     ssid: str
     signal: int
-    secure: bool
+    security: str = ""                # SECURITY з nmcli, напр. "WPA2", "WPA2 WPA3", "WPA3"
+
+    @property
+    def secure(self) -> bool:
+        return self.security not in ("", "--")
 
 
 def parse_scan(text: str) -> list[Network]:
@@ -72,7 +76,7 @@ def parse_scan(text: str) -> list[Network]:
             signal = int(parts[1])
         except ValueError:
             signal = 0
-        net = Network(parts[0], signal, parts[2] not in ("", "--"))
+        net = Network(parts[0], signal, parts[2])
         if net.ssid not in best or best[net.ssid].signal < signal:
             best[net.ssid] = net
     return sorted(best.values(), key=lambda n: (-n.signal, n.ssid.lower()))
@@ -85,6 +89,12 @@ def is_online(device_text: str) -> bool:
         if len(parts) >= 3 and parts[0] in ("ethernet", "wifi") and parts[1] == "connected" and parts[2] != AP_NAME:
             return True
     return False
+
+
+def key_mgmt(security: str) -> str:
+    """Лише WPA3 → sae; WPA2, змішаний режим чи невідомо (прихована мережа) → wpa-psk."""
+    words = security.split()
+    return "sae" if "WPA3" in words and not {"WPA1", "WPA2"} & set(words) else "wpa-psk"
 
 
 def validate(ssid: str, password: str) -> str | None:
@@ -187,30 +197,44 @@ class WifiSetup:
         self.run(["nmcli", "connection", "down", AP_NAME], timeout=20)
         self.ap_active = False
 
+    def uuids(self) -> set[str]:
+        return set(self.run(["nmcli", "-t", "-f", "UUID", "connection", "show"]).stdout.split())
+
     def connect(self, ssid: str, password: str, hidden: bool) -> bool:
-        """Гасить точку, пробує мережу; при невдачі прибирає новий профіль і піднімає точку знову."""
-        before = set(self.run(["nmcli", "-t", "-f", "UUID", "connection", "show"]).stdout.split())
+        """Гасить точку, пробує мережу; при невдачі прибирає новий профіль і піднімає точку знову.
+
+        Профіль створюється явно з типом захисту зі скану: `nmcli device wifi connect`
+        без мережі у свіжому скані лишає профіль без key-mgmt (перевірено на Pi 10.12).
+        """
+        before = self.uuids()
         self.stop_ap()
         self.run(["nmcli", "device", "wifi", "rescan", "ifname", IFACE])
-        self.sleep(3)
-        cmd = ["nmcli", "--wait", str(CONNECT_WAIT), "device", "wifi", "connect", ssid, "ifname", IFACE]
-        if password:
-            cmd += ["password", password]
+        self.sleep(5)
+        add = ["nmcli", "connection", "add", "type", "wifi", "ifname", IFACE, "con-name", ssid, "ssid", ssid]
         if hidden:
-            cmd += ["hidden", "yes"]
-        result = self.run(cmd, timeout=CONNECT_WAIT + 15)
+            add += ["802-11-wireless.hidden", "yes"]
+        if password:
+            add += ["wifi-sec.key-mgmt", key_mgmt(self.security_of(ssid)), "wifi-sec.psk", password]
+        result = self.run(add)
+        new = self.uuids() - before
+        if result.returncode == 0 and new:
+            result = self.run(["nmcli", "--wait", str(CONNECT_WAIT), "connection", "up", "uuid", sorted(new)[0],
+                               "ifname", IFACE], timeout=CONNECT_WAIT + 15)
         if result.returncode == 0 and self.online():
             LOG.info("Під'єднано до Wi-Fi «%s»", ssid)
             self.message = f"Під'єднано до «{ssid}»."
             self.offline_since = None
             return True
-        for uuid in set(self.run(["nmcli", "-t", "-f", "UUID", "connection", "show"]).stdout.split()) - before:
+        for uuid in self.uuids() - before:
             self.run(["nmcli", "connection", "delete", "uuid", uuid])
         reason = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["немає відповіді"]
         LOG.warning("Не вдалося під'єднатися до «%s»: %s", ssid, reason[0])
         self.message = f"Не вдалося під'єднатися до «{ssid}»: перевірте пароль і відстань до роутера."
         self.start_ap()
         return False
+
+    def security_of(self, ssid: str) -> str:
+        return next((n.security for n in self.networks if n.ssid == ssid), "")
 
     def request_connect(self, ssid: str, password: str, hidden: bool) -> str | None:
         error = validate(ssid, password)
@@ -267,54 +291,115 @@ class WifiSetup:
                 self.start_ap()
 
 
-STYLE = """body{font:16px/1.4 -apple-system,system-ui,sans-serif;margin:0;background:#f4f4f2;color:#1d1d1b}
-main{max-width:460px;margin:0 auto;padding:20px}h1{font-size:22px;margin:0 0 4px}p{margin:6px 0 14px;color:#555}
-.box{background:#fff;border:1px solid #ddd;border-radius:10px;padding:4px 12px;margin-bottom:14px}
-label.net{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
-label.net:last-child{border:0}.net span{flex:1}.sig{color:#888;font-size:14px}
-input[type=text],input[type=password]{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #ccc;border-radius:8px;margin:4px 0 12px}
-button{width:100%;font:inherit;padding:12px;border:0;border-radius:8px;background:#1d1d1b;color:#fff}
-.msg{background:#fff3d6;border-radius:8px;padding:10px;color:#1d1d1b}a{color:#555}"""
+STYLE = """:root{--bg:#0b111a;--surface:#121c29;--surface2:#192737;--border:#273544;--text:#f4f7fb;--muted:#91a0b1;
+--lime:#b8ef86;--warn:#f0c46c;--tint:linear-gradient(160deg,rgba(184,239,134,.15),rgba(184,239,134,.04) 70%)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(120% 60% at 50% -10%,#16263a,var(--bg) 60%);
+color:var(--text);font:16px/1.45 -apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:440px;margin:0 auto;padding:28px 18px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.mark{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--bg);
+background:var(--lime);box-shadow:0 0 18px rgba(184,239,134,.35)}
+h1{font-size:20px;margin:0;line-height:1.2}.sub{color:var(--muted);font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);border:1px solid var(--border);
+border-radius:99px;padding:3px 10px;margin-bottom:16px}.pill i{width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.msg{border:1px solid rgba(240,196,108,.45);background:rgba(240,196,108,.08);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+.msg.ok{border-color:rgba(184,239,134,.45);background:var(--tint)}
+.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 2px 6px;display:flex;justify-content:space-between}
+.label a{color:var(--lime);text-decoration:none;text-transform:none;letter-spacing:0;font-size:13px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.net{display:flex;align-items:center;gap:12px;padding:13px 14px;border-top:1px solid var(--border);cursor:pointer;
+border-left:3px solid transparent;transition:background .15s}
+.net:first-child{border-top:0}.net input{position:absolute;opacity:0;pointer-events:none}
+.net:has(input:checked){background:var(--tint);border-left-color:var(--lime)}
+.net:has(input:focus-visible){outline:2px solid var(--lime);outline-offset:-2px}
+.name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.lock{color:var(--muted);font-size:12px}
+.sig{display:inline-flex;align-items:flex-end;gap:2px;height:14px}.sig b{width:4px;border-radius:1px;background:var(--border)}
+.sig b:nth-child(1){height:5px}.sig b:nth-child(2){height:8px}.sig b:nth-child(3){height:11px}.sig b:nth-child(4){height:14px}
+.s1 b:nth-child(-n+1),.s2 b:nth-child(-n+2),.s3 b:nth-child(-n+3),.s4 b{background:var(--lime)}
+.empty{padding:16px 14px;color:var(--muted);font-size:14px}
+.fields{margin-top:14px;display:grid;gap:10px}
+input[type=text],input[type=password]{width:100%;font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);
+border-radius:12px;padding:12px 14px;outline:none}input::placeholder{color:#6c7e8e}
+input[type=text]:focus,input[type=password]:focus{border-color:var(--lime)}
+.pw{position:relative}.pw input{padding-right:84px}
+.pw button{position:absolute;right:6px;top:6px;bottom:6px;width:auto;margin:0;padding:0 10px;background:none;color:var(--muted);
+font-size:13px;border:0;box-shadow:none}
+button{width:100%;margin-top:4px;font:inherit;font-weight:700;padding:14px;border:0;border-radius:12px;cursor:pointer;
+background:var(--lime);color:var(--bg);box-shadow:0 0 14px rgba(184,239,134,.22)}
+details{margin-top:22px;border:1px dashed var(--border);border-radius:12px;padding:0 14px}
+summary{cursor:pointer;padding:12px 0;color:var(--muted);font-size:14px;list-style:none}summary::-webkit-details-marker{display:none}
+summary:before{content:'›';display:inline-block;margin-right:8px;transition:transform .15s}details[open] summary:before{transform:rotate(90deg)}
+details p{margin:0 0 10px;font-size:13px;color:var(--muted)}details form{padding-bottom:14px;display:grid;gap:10px}
+details button{background:var(--surface2);color:var(--text);border:1px solid var(--border);box-shadow:none}
+.wait{text-align:center;padding-top:40px}.ring{width:64px;height:64px;margin:0 auto 22px;border-radius:50%;
+border:3px solid var(--border);border-top-color:var(--lime);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.steps{text-align:left;margin-top:24px;display:grid;gap:10px}
+.step{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--muted)}
+.step b{color:var(--text)}"""
 
 
 def page(body: str) -> bytes:
     return ("<!doctype html><html lang=uk><meta charset=utf-8>"
-            "<meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<meta name=viewport content='width=device-width,initial-scale=1'><meta name=color-scheme content=dark>"
             f"<title>Radio 345 — Wi-Fi</title><style>{STYLE}</style><main>{body}</main></html>").encode()
 
 
-def bars(signal: int) -> str:
-    return "▂▄▆█"[: max(1, min(4, signal // 25 + 1))]
+def level(signal: int) -> int:
+    return max(1, min(4, signal // 25 + 1))
 
 
-def form_page(setup: WifiSetup) -> bytes:
+def header(subtitle: str) -> str:
+    return (f"<header><div class=mark>345</div><div><h1>Radio 345</h1><div class=sub>{subtitle}</div></div></header>")
+
+
+SHOW_PASSWORD = ("<script>document.querySelectorAll('.pw button').forEach(b=>b.onclick=()=>{"
+                 "const i=b.previousElementSibling;i.type=i.type=='password'?'text':'password';"
+                 "b.textContent=i.type=='password'?'показати':'сховати'})</script>")
+
+
+def password_field(name: str, placeholder: str, auto: str) -> str:
+    return (f"<div class=pw><input type=password name={name} placeholder='{placeholder}' autocomplete={auto}>"
+            "<button type=button>показати</button></div>")
+
+
+def form_page(setup) -> bytes:
     esc = html.escape
     rows = "".join(
         f"<label class=net><input type=radio name=ssid value='{esc(n.ssid, True)}'{' checked' if i == 0 else ''}>"
-        f"<span>{esc(n.ssid)}{' 🔒' if n.secure else ''}</span><span class=sig>{bars(n.signal)}</span></label>"
+        f"<span class=name>{esc(n.ssid)}</span>{'<span class=lock>🔒</span>' if n.secure else ''}"
+        f"<span class='sig s{level(n.signal)}'><b></b><b></b><b></b><b></b></span></label>"
         for i, n in enumerate(setup.networks))
-    nets = f"<div class=box>{rows}</div>" if rows else "<p>Мереж не знайдено. Впишіть назву нижче.</p>"
-    msg = f"<p class=msg>{esc(setup.message)}</p>" if setup.message else ""
+    nets = rows or "<div class=empty>Мереж не знайдено — впишіть назву нижче.</div>"
+    ok = setup.message.startswith(("Пароль точки збережено", "Точка доступу буде", "Під'єднано"))
+    msg = f"<div class='msg{' ok' if ok else ''}'>{esc(setup.message)}</div>" if setup.message else ""
+    ap = "з паролем" if setup.password else "відкрита"
     return page(
-        "<h1>Wi-Fi для Radio 345</h1><p>Pi не знайшла мережу. Оберіть мережу й введіть пароль.</p>"
-        f"{msg}<form method=post action=/connect>{nets}"
+        header("Налаштування Wi-Fi") +
+        f"<div class=pill><i></i>Pi без мережі · точка {ap}</div>{msg}"
+        "<form method=post action=/connect>"
+        "<div class=label>Мережі поруч<a href='/?rescan=1'>↻ Оновити</a></div>"
+        f"<div class=card>{nets}</div><div class=fields>"
         "<input type=text name=other placeholder='Інша чи прихована мережа' autocapitalize=off autocorrect=off>"
-        "<input type=password name=password placeholder='Пароль Wi-Fi'>"
-        "<button>Під'єднати</button></form>"
-        "<p><a href='/?rescan=1'>Оновити список</a></p>"
+        + password_field("password", "Пароль Wi-Fi", "current-password") +
+        "<button>Під'єднати</button></div></form>"
         "<details><summary>Пароль точки Radio345-Setup</summary>"
-        f"<p>Зараз точка {'з паролем' if setup.password else 'відкрита'}. Порожнє поле — відкрита.</p>"
+        f"<p>Зараз точка {ap}. Новий пароль діє з наступного ввімкнення точки; порожнє поле — відкрита.</p>"
         "<form method=post action=/ap-password>"
-        "<input type=password name=ap_password placeholder='Новий пароль точки' autocomplete=new-password>"
-        "<button>Зберегти</button></form></details>")
+        + password_field("ap_password", "Новий пароль точки", "new-password") +
+        "<button>Зберегти</button></form></details>" + SHOW_PASSWORD)
 
 
 def waiting_page(ssid: str) -> bytes:
     return page(
-        f"<h1>Під'єднуюся до «{html.escape(ssid)}»</h1>"
-        "<p>Точка доступу Radio345-Setup зараз зникне. Якщо за хвилину вона з'явиться знову — "
-        "під'єднатися не вдалося: зайдіть у неї ще раз, причину буде на сторінці.</p>"
-        "<p>Якщо не з'явиться — Pi уже в мережі.</p>")
+        header("Налаштування Wi-Fi") +
+        f"<div class=wait><div class=ring></div><h1>Під'єднуюся до «{html.escape(ssid)}»</h1>"
+        "<div class=sub>Точка Radio345-Setup зараз зникне</div></div>"
+        "<div class=steps>"
+        "<div class=step><b>Точка не з'явилася знову</b> — Pi уже в мережі, телефон можна повернути на свій Wi-Fi.</div>"
+        "<div class=step><b>З'явилася за хвилину</b> — під'єднатися не вдалося: зайдіть у неї ще раз, причина буде вгорі сторінки.</div>"
+        "</div>")
 
 
 def make_handler(setup: WifiSetup):

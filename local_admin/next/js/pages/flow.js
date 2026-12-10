@@ -15,14 +15,16 @@ const NODES = [
   { id: "whisper", title: "Whisper", x: 385, y: 23, w: 210, h: 75, phone: [-375, 262] },
   { id: "telegram", title: "Telegram", x: 800, y: 110, w: 140, h: 75, phone: [-780, 290] },
   { id: "panel", title: "Панель", x: 800, y: 212, w: 140, h: 75, phone: [-780, 278] },
-  { id: "iphone", title: "Пристрої", x: 225, y: 362, w: 140, h: 64, phone: [60, -357] },
 ];
 const WIDE = { box: "0 0 960 440", home: { x: 200, y: 150, width: 525, height: 165 }, title: { x: 225, y: 184 }, level: [0, 0],
   edges: { air: "M150 230H225", tx: "M225 255H150", segment: "M365 242H405", whisper: "M490 205V98", db: "M575 242H615",
-    telegram: "M710 228L800 165", panel: "M710 248H800", listen: "M280 280V362", talk: "M310 362V280" } };
-const PHONE = { box: "0 0 465 575", home: { x: 255, y: 115, width: 200, height: 400 }, title: { x: 270, y: 138 }, level: [0, -55],
+    telegram: "M710 228L800 165", panel: "M710 248H800" },
+  // Пристрої: рядок під «Ефіром», спільна шина від нього.
+  devices: { x: 200, y: 372, width: 740, h: 58, gap: 10, max: 4, from: [295, 280], bus: 340 } };
+const PHONE = { box: "0 0 465 575", home: { x: 255, y: 115, width: 200, height: 400 }, title: { x: 270, y: 138 }, level: [0, -41],
   edges: { air: "M150 175H285", tx: "M285 200H150", segment: "M355 225V285", whisper: "M270 322H220", db: "M355 360V420",
-    telegram: "M307 445L160 437", panel: "M307 470L160 520", listen: "M345 150V69", talk: "M375 69V150" } };
+    telegram: "M307 445L160 437", panel: "M307 470L160 520" },
+  devices: { x: 20, y: 4, width: 425, h: 50, gap: 10, max: 2, from: [355, 150], bus: 63, up: true } };
 
 // Живий знімок: довге опитування /api/flow?after=seq — сервер відповідає, щойно є новий знімок.
 function useFlow(active) {
@@ -76,14 +78,35 @@ function Level({ level, shift }) {
   </g>`;
 }
 
-function Phones({ flow }) {
-  const phones = flowPhoneCards(flow);
-  if (!phones.length) return html`<p class="muted small">${Array.isArray(flow?.data?.listeners_now)
-    ? "Зараз ніхто не слухає ефір." : "Список активних слухачів поки недоступний."}</p>`;
-  return phones.map(p => html`<div class="flow-phone-card" key=${p.name}>
-    <span class=${`service-dot${p.tone === "ok" ? " on" : ""}`}></span><strong>${p.name}</strong>
-    <span class="muted small">${p.platform} · ${p.status}</span>
-  </div>`);
+// Кожен телефон, що слухає ефір, — окремий вузол схеми, з'єднаний з «Ефіром».
+// Коли телефонів більше, ніж уміщається, останній вузол каже «ще N».
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+function Devices({ flow, layout, tone, edges }) {
+  const L = layout.devices, phones = flowPhoneCards(flow);
+  const known = Array.isArray(flow?.data?.listeners_now), raw = known ? flow.data.listeners_now : [];
+  let items = phones.map((p, i) => ({ key: p.name, full: p.name, title: raw[i]?.user_name || raw[i]?.name || p.name, text: `${p.platform || "пристрій"} · ${p.status}`, tone: tone === "busy" ? "busy" : p.tone }));
+  if (items.length > L.max) items = [...items.slice(0, L.max - 1),
+    { key: "more", title: `ще ${items.length - L.max + 1}`, text: "пристроїв слухають", tone: items[0].tone }];
+  if (!items.length) items = [{ key: "none", title: "Пристрої", text: known ? "ніхто не слухає" : "немає даних", tone: "", idle: true }];
+  const n = items.length, w = Math.min(230, (L.width - L.gap * (n - 1)) / n);
+  const chars = Math.floor((w - 24) / 8.6), [fx, fy] = L.from;
+  const centers = items.map((_, i) => L.x + i * (w + L.gap) + w / 2);
+  const edgeY = L.up ? L.y + L.h : L.y;
+  const lit = (phones.length > 0 && edges.listen) || edges.talk;
+  const bus = `M${fx} ${fy}V${L.bus}` + (n > 1 || centers[0] !== fx
+    ? `M${Math.min(fx, ...centers)} ${L.bus}H${Math.max(fx, ...centers)}` : "") + centers.map(c => `M${c} ${L.bus}V${edgeY}`).join("");
+  return html`<g class="flow-devices">
+    <path class=${`flow-edge${lit ? " on" : ""}${edges.talk ? " talk" : ""}`} d=${bus} />
+    ${items.map((d, i) => {
+      const x = L.x + i * (w + L.gap), cx = x + w / 2;
+      return html`<g key=${d.key} class=${`flow-node device ${d.tone}${d.idle ? " idle" : ""}`}>
+        <title>${d.full || d.title} — ${d.text}</title>
+        <rect x=${x} y=${L.y} width=${w} height=${L.h} rx="12" /><circle cx=${x + 13} cy=${L.y + 13} r="4" />
+        <text class="flow-title device-title" x=${cx} y=${L.y + L.h / 2 - 3}>${clip(d.title, chars)}</text>
+        <text class="flow-sub" x=${cx} y=${L.y + L.h / 2 + 16}>${clip(d.text, chars + 4)}</text>
+      </g>`;
+    })}
+  </g>`;
 }
 
 export default function Flow({ active }) {
@@ -102,10 +125,10 @@ export default function Flow({ active }) {
         ${Object.entries(layout.edges).map(([name, d]) => html`<path key=${name} class=${`flow-edge${m.edges[name] ? " on" : ""}`} d=${d} />`)}
         ${NODES.map(node => html`<${Node} key=${node.id} node=${node} tone=${m.nodes[node.id][0]} text=${m.nodes[node.id][1]}
           shift=${small.value ? node.phone : null} />`)}
+        <${Devices} flow=${flow} layout=${layout} tone=${m.nodes.iphone[0]} edges=${m.edges} />
         <${Level} level=${level} shift=${layout.level} />
       </svg>
     </div>
-    <div class="flow-phones" aria-label="Мобільні пристрої Tailscale"><${Phones} flow=${flow} /></div>
     <p class="muted small flow-legend"><span class="ok">працює</span><span class="busy">ідуть дані</span><span class="warn">пауза</span><span class="bad">зупинено</span><span>немає даних / не підключено</span></p>
   <//>`;
 }

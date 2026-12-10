@@ -1,9 +1,10 @@
 /* «Служби»: пристрої, служби, оновлення, моделі, Telegram, схема. Спільні дрібниці (kv, рядки стану, перемикач) — теж тут. */
 
 /* ---------- Спільне ---------- */
-.kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; font-size: 13px; }
+/* Назва не стискається до слова в рядку: довге значення переноситься саме. */
+.kv { display: grid; grid-template-columns: minmax(min(40%, max-content), max-content) minmax(0, 1fr); gap: 6px 14px; font-size: 13px; }
 .kv > span:nth-child(odd) { color: var(--muted); }
-.kv > span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.kv > span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; }
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .link-button { background: none; border: 0; padding: 0; min-height: 0; margin-top: 10px; color: var(--lime); font-weight: 600; }
 .link-button:hover { text-decoration: underline; filter: none; }
@@ -35,27 +36,68 @@
 @media (max-width: 1300px) { .sys-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 800px) { .sys-grid { grid-template-columns: 1fr; } .sys-grid > .panel { margin-bottom: 0; } }
 
-/* ---------- Пристрої ---------- */
-.pi-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
-.pi-split > .panel { margin-bottom: 0; }
-.pi-split:not(:has(#updates)) { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 1100px) { .pi-split { grid-template-columns: 1fr; } }
-.device { display: flex; flex-direction: column; gap: 6px; }
-.device-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.device-head h2 { margin: 0; font-size: 18px; }
-.device-head .pill { margin-right: auto; }
-.device-tools:empty { display: none; }
-.device p { margin: 0; }
-.device-line { font-weight: 600; }
-.service-list { display: grid; margin: 6px 0; border-top: 1px solid var(--border); }
-.service-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 38px;
-  border-bottom: 1px solid var(--border); }
-.service-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
-.service-dot.on { background: var(--ok); }
-.service-dot.wait { background: var(--warn); animation: pill-busy 1s ease-in-out infinite; }
-.service-buttons { display: flex; gap: 4px; min-width: 68px; justify-content: flex-end; }
+/* ---------- Сторінка «Стан»: ліворуч пристрій і служби, праворуч оновлення, моделі, Telegram ---------- */
+.sys-main { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+.sys-col { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.sys-col > .panel, .sys-col .panel { margin-bottom: 0; }
+@media (max-width: 1150px) { .sys-main { grid-template-columns: 1fr; } }
+
+.device-hero { position: relative; overflow: hidden; padding: 20px 22px; display: grid; gap: 18px;
+  background: radial-gradient(120% 140% at 0% 0%, rgba(184, 239, 134, .13), transparent 55%), linear-gradient(180deg, #1b2733, #151e28); }
+.device-hero.warn { background: radial-gradient(120% 140% at 0% 0%, rgba(240, 196, 108, .14), transparent 55%), linear-gradient(180deg, #1b2733, #151e28); }
+.device-hero.bad { background: radial-gradient(120% 140% at 0% 0%, rgba(255, 143, 143, .14), transparent 55%), linear-gradient(180deg, #1b2733, #151e28); }
+.hero-id { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+.hero-mark { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; color: var(--lime);
+  background: rgba(184, 239, 134, .1); border: 1px solid rgba(184, 239, 134, .28); box-shadow: inset 0 0 18px rgba(184, 239, 134, .08); }
+.device-hero.warn .hero-mark { color: var(--warn); background: rgba(240, 196, 108, .1); border-color: rgba(240, 196, 108, .3); }
+.device-hero.bad .hero-mark { color: var(--bad); background: rgba(255, 143, 143, .1); border-color: rgba(255, 143, 143, .3); }
+.hero-title { display: grid; gap: 2px; min-width: 0; }
+.hero-title h2 { margin: 0; font-size: 26px; line-height: 1.15; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; letter-spacing: -.01em; }
+.hero-status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: 0; }
+.hero-status.ok { color: var(--ok); } .hero-status.warn { color: var(--warn); } .hero-status.bad { color: var(--bad); }
+.hero-tools { align-self: start; }
+.hero-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.hero-meters .meter { padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .18); border: 1px solid rgba(255, 255, 255, .05); align-content: start; }
+.hero-meters .meter-head { flex-direction: column; align-items: flex-start; gap: 3px; }
+.hero-meters .meter-head b { font-size: 19px; color: #fff; }
+.hero-meters .meter.warn .meter-head b { color: var(--warn); } .hero-meters .meter.bad .meter-head b { color: var(--bad); }
+
+.services-block { display: grid; }
+.services-block .apron { margin-top: 0; }
+.rows.compact { margin-top: 12px; }
+.rows.compact .row { padding-top: 6px; padding-bottom: 6px; }
+.rows.compact .row-icon { width: 30px; height: 30px; }
+.row code { font-size: 12px; color: #d6e2ec; background: rgba(255, 255, 255, .06); padding: 0 5px; border-radius: 5px; }
+.packages { margin: 4px 0 0; }
+.packages summary { min-height: 0; padding: 0; font-size: 12px; color: var(--lime); }
+.update-packages { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 2px; }
+.accent-button { background: var(--lime); color: #142012; border-color: transparent; font-weight: 750; }
+.accent-button:hover { filter: brightness(1.08); }
+.tiles-2 > .stat-tile, .tiles-3 > .stat-tile { min-width: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 2px 4px; font-size: 12px; color: var(--muted); }
+.facts b { color: var(--text); font-variant-numeric: tabular-nums; }
+.facts .bad-text b { color: var(--bad); }
+.apron-details { margin: 12px 0 0; border-top: 1px dashed #34485c; padding-top: 4px; }
+.tech { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 6px 0 2px; font-size: 12px; }
+.tech dt { color: var(--muted); } .tech dd { margin: 0; overflow-wrap: anywhere; }
 .icon-button { width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0; line-height: 1; }
 .icon-button.armed { width: auto; padding: 0 10px; font-size: 12px; }
+@media (max-width: 700px) {
+  .device-hero { padding: 16px; gap: 14px; }
+  .hero-id { gap: 12px; }
+  .hero-mark { width: 44px; height: 44px; border-radius: 13px; }
+  .hero-title h2 { font-size: 22px; gap: 10px; }
+  .hero-meters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .hero-meters .meter { padding: 8px 9px; }
+  .hero-meters .meter-head b { font-size: 16px; }
+  .hero-meters .eyebrow { font-size: 9px; letter-spacing: .06em; }
+  .tiles-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles-3 > .stat-tile.lead { grid-column: 1 / -1; }
+  .row { grid-template-columns: auto minmax(0, 1fr); }
+  .row-side { grid-column: 1 / -1; justify-content: flex-start; padding-left: 46px; }
+  .row.svc { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .row.svc .row-side { grid-column: auto; padding-left: 0; flex-direction: column; align-items: flex-end; gap: 5px; }
+}
 .device-audio-box summary { color: var(--muted); }
 .device-audio { display: grid; gap: 8px; margin: 6px 0 4px; }
 .device-audio label:not(.switch) { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -65,7 +107,6 @@
 
 /* ---------- Телефон ---------- */
 @media (max-width: 900px) {
-  .service-row { min-height: 48px; }
   .icon-button { width: 44px; min-width: 44px; height: 44px; font-size: 16px; }
   .service-buttons { min-width: 92px; gap: 6px; }
   .update-packages { columns: 1; }
@@ -105,3 +146,7 @@
 .flow-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; }
 .flow-legend span::before { content: "● "; }
 @media (max-width: 700px) { .flow { max-height: none; } .flow .flow-sub { font-size: 14px; } }
+/* Пристрої на схемі: окремі вузли під «Ефіром». */
+.flow .device-title { font-size: 15px; }
+.flow-node.device.idle rect { stroke-dasharray: 5 5; }
+.flow-edge.talk { animation-direction: reverse; }

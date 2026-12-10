@@ -32,7 +32,7 @@ export function Panel({ id, title, actions, class: cls = "", children, level = 2
 
 // Плитка з числом: tone = ok | warn | bad; main — головна (лаймова).
 export function StatTile({ label, value, extra, tone = "", main = false, bar = null, onClick, title }) {
-  const cls = `stat-tile${main ? " main" : ""}${tone ? ` ${tone}` : ""}${onClick ? " clickable" : ""}`;
+  const cls = `stat-tile${main ? " lead" : ""}${tone ? ` ${tone}` : ""}${onClick ? " clickable" : ""}`;
   const body = html`
     <span class="stat-label">${label}</span>
     <b class="stat-value">${value ?? "—"}</b>
@@ -52,6 +52,22 @@ export const KV = ({ rows }) => html`<div class="kv">${rows.filter(Boolean).map(
 // Рядок стану з дією праворуч: tone = new | warn | busy.
 export const StateRow = ({ title, text, tone = "", children }) => html`<div class=${`state-row ${tone}`}>
   <span class="state-name">${title}</span><span class="muted small">${text}</span><span class="state-action">${children}</span></div>`;
+
+// Шкала з підписом: value / max, tone = "" | warn | bad.
+export const Meter = ({ label, text, share, tone = "", title }) => html`<div class=${`meter ${tone}`} title=${title}>
+  <div class="meter-head"><span class="eyebrow">${label}</span><b>${text}</b></div>
+  <div class="meter-track"><i style=${{ width: `${Math.max(0, Math.min(100, (share || 0) * 100))}%` }}></i></div>
+</div>`;
+
+export const Dot = ({ tone = "" }) => html`<span class=${`dot ${tone}`} aria-hidden="true"></span>`;
+export const Chip = ({ tone = "", mono = false, title, children }) => html`<span class=${`chip ${tone}${mono ? " mono" : ""}`} title=${title}>${children}</span>`;
+
+// Рядок переліку: значок, назва з поясненням, праворуч — стан і дії. tone фарбує смугу ліворуч.
+export const Row = ({ tone = "", icon, title, text, children, class: cls = "" }) => html`<div class=${`row ${tone} ${cls}`}>
+  ${icon ? html`<span class="row-icon">${icon}</span>` : html`<span></span>`}
+  <span class="row-main"><b>${title}</b>${text && html`<span>${text}</span>`}</span>
+  <span class="row-side">${children}</span>
+</div>`;
 
 export const Empty = ({ children }) => html`<p class="empty">${children}</p>`;
 

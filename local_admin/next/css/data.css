@@ -1,0 +1,31 @@
+/* «Дані»: копії, сховище, діагностика. */
+.data-page .stat-row { margin-bottom: 10px; }
+.data-page .policy { margin: 6px 0 0; }
+.data-grid { margin-top: 14px; }
+.data-page > .panel + .sys-grid { margin-top: 0; }
+.kv-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 28px; margin: 10px 0 4px; }
+.inline-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inline-field input[type=number] { width: 80px; }
+.job-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.job-status p { margin: 6px 0; }
+[role=status] > p { margin: 6px 0; }
+
+/* Перелік файлів: дата, вік, розмір, назва; на телефоні — у два рядки. */
+.file-list { list-style: none; margin: 0; padding: 0; }
+.file-list li { display: grid; grid-template-columns: 120px 110px 80px minmax(0, 1fr); gap: 4px 12px; align-items: baseline;
+  padding: 7px 0; border-bottom: 1px solid var(--border-soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.file-list li:last-child { border-bottom: 0; }
+.file-list .file-size { text-align: right; }
+.file-list code { overflow-wrap: anywhere; justify-self: start; }
+
+table.compact td, table.compact th { padding: 5px 8px; font-size: 12px; }
+td.num, th.num { text-align: right; }
+.panel-actions select { max-width: min(100%, 420px); }
+
+@media (max-width: 900px) {
+  .kv-columns { grid-template-columns: 1fr; }
+  .file-list li { grid-template-columns: auto auto 1fr; }
+  .file-list li code { grid-column: 1 / -1; }
+  .panel-actions { width: 100%; }
+  .panel-actions select { flex: 1; min-width: 0; }
+}

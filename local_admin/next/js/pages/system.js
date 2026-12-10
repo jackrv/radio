@@ -86,7 +86,7 @@ function ServiceRow({ name, process, p, d, canControl }) {
   const tone = waiting ? "busy" : p.alive ? "ok" : process === "tunnel" ? "" : "bad";
   const verbs = !canControl ? [] : p.alive ? (d.self === "pi" && process === "panel" ? ["restart"] : ["restart", "stop"]) : ["start"];
   const run = verb => runService(name, process, verb).catch(error => note(error.message));
-  return html`<${Row} tone=${tone} icon=${html`<${Icon} name=${process} size=${18} />`} title=${PROCESS_NAMES[process] || process} text=${PROCESS_HINT[process]}>
+  return html`<${Row} tone=${tone} class="svc" icon=${html`<${Icon} name=${process} size=${18} />`} title=${PROCESS_NAMES[process] || process} text=${PROCESS_HINT[process]}>
     <${Chip} tone=${tone === "busy" ? "new" : tone}>${state}<//>
     ${verbs.length > 0 && html`<span class="seg">${verbs.map(verb => {
       const label = `${VERB_TEXT[verb]}: ${PROCESS_NAMES[process]}`;
@@ -233,103 +233,136 @@ function AudioSettings({ name, alive, canControl }) {
 }
 
 
-function DevicesPanel({ d, launcher }) {
+function DevicesPanel({ d, launcher, session }) {
   // Панель показує пристрій, на якому працює сама (зазвичай Pi).
   const name = d?.self || (d?.pi ? "pi" : "mac");
+  const device = d?.[name];
   const canControl = name === "pi" || launcher?.mode === "r345";
+  if (!device) return html`<article id="devices" class="panel device-hero"><p class="muted">Читаю стан пристрою…</p></article>`;
   const actions = html`<${ActionButton} class="ghost small-button" onClick=${() => refresh(DEVICES)}>Оновити<//>`;
-  return d ? html`<${DeviceCard} name=${name} d=${d} canControl=${canControl} actions=${actions} />`
-    : html`<${Panel} id="devices" title="Пристрій"><p class="muted">Читаю стан пристрою…</p><//>`;
+  return html`<${DeviceHero} name=${name} device=${device} session=${session} actions=${actions} />
+    ${device.reachable && html`<${ServicesPanel} name=${name} device=${device} d=${d} canControl=${canControl} />`}`;
 }
 
 // ---------- Оновлення: код radio345 з GitHub, система, Tailscale, перезавантаження ----------
 function UpdatesPanel({ d, piUpdates }) {
   if (d?.self !== "pi") return null;
   const notes = [], rows = piSelfRows(piUpdates, notes);
-  return html`<${Panel} id="updates" title="Оновлення" class="sys">
-    <div class="state-list">${rows}</div>
+  const fresh = rows.filter(r => r.props?.tone === "new").length;
+  return html`<article class="panel" id="updates">
+    <div class="panel-head"><h2><${Icon} name="code" size=${18} />Оновлення</h2>
+      <span class="head-note">${fresh ? html`<${Chip} tone="new">є нове: ${fresh}<//>` : "усе актуально"}</span></div>
+    <div class="rows">${rows}</div>
     ${notes.filter(Boolean).map(text => html`<p class="warn-text small">${text}</p>`)}
-  <//>`;
+  </article>`;
 }
 
+const upRow = (icon, title, text, tone, action) =>
+  html`<${Row} tone=${tone} icon=${html`<${Icon} name=${icon} size=${18} />`} title=${title} text=${text}>${action}<//>`;
+
 function piSelfRows(u, notes) {
-  if (!u) return [html`<${StateRow} title="Оновлення" text="стан недоступний" tone="warn" />`];
+  if (!u) return [upRow("code", "Оновлення", "стан недоступний", "warn")];
   const rows = [], c = u.code, s = u.system, packages = s.packages || [];
   const post = path => async () => { await request(path, "POST"); await refresh("/api/pi/updates"); };
+  const btn = (question, path, text = "Оновити") => html`<${ArmedButton} class="small-button accent-button" question=${question} onConfirm=${post(path)}>${text}<//>`;
   if (!c.git) {
-    rows.push(html`<${StateRow} title="radio345" text="не під'єднано до GitHub" tone="warn" />`);
+    rows.push(upRow("code", "radio345", "не під'єднано до GitHub", "warn"));
     notes.push("Один раз на Pi: sh deploy/hub/git-setup.sh");
-  } else if (c.active) rows.push(html`<${StateRow} title="radio345" text=${`оновлення: ${UPDATE_PHASE[c.phase] || "…"}`} tone="busy" />`);
-  else if (c.available) rows.push(html`<${StateRow} title="radio345" text=${`є новіший ${short(c.available)} · зараз ${short(c.commit)}`} tone="new">
-    <${ArmedButton} class="ghost small-button" question="Перезапустити служби?" onConfirm=${post("/api/pi/updates/code")}>Оновити<//><//>`);
-  else rows.push(html`<${StateRow} title="radio345" text=${`актуальний · ${short(c.commit)}`} />`);
+  } else if (c.active) rows.push(upRow("code", "radio345", `оновлення: ${UPDATE_PHASE[c.phase] || "…"}`, "busy"));
+  else if (c.available) rows.push(upRow("code", "radio345", html`є новіший <code>${short(c.available)}</code> · зараз <code>${short(c.commit)}</code>`, "new",
+    btn("Перезапустити служби?", "/api/pi/updates/code")));
+  else rows.push(upRow("code", "radio345", html`актуальний · <code>${short(c.commit)}</code>`, "ok"));
   if (c.phase === "failed") notes.push(c.error);
   if (c.phase === "done" && c.units?.length) notes.push("Змінилися файли служб: на Pi один раз sudo sh deploy/hub/install.sh --units");
   if (c.phase === "done" && c.restart_failed?.length) notes.push(`Не перезапустилися: ${c.restart_failed.join(", ")}`);
   const check = html`<${ActionButton} class="ghost small-button" onClick=${post("/api/pi/updates/system/check")}>Перевірити<//>`;
   if (!s.installed) {
-    rows.push(html`<${StateRow} title="Система" text="оновлення кнопкою не встановлено" tone="warn" />`);
+    rows.push(upRow("system", "Система", "оновлення кнопкою не встановлено", "warn"));
     notes.push("Один раз на Pi: sudo sh deploy/hub/install.sh --updates і sudo sh deploy/hub/control.sh");
-  } else if (SYSTEM_PHASE[s.phase]) rows.push(html`<${StateRow} title="Система" text=${SYSTEM_PHASE[s.phase]} tone="busy" />`);
-  else if (!s.checked_at) rows.push(html`<${StateRow} title="Система" text="ще не перевірялась">${check}<//>`);
+  } else if (SYSTEM_PHASE[s.phase]) rows.push(upRow("system", "Система", SYSTEM_PHASE[s.phase], "busy"));
+  else if (!s.checked_at) rows.push(upRow("system", "Система", "ще не перевірялась", "", check));
   else {
     const when = `перевірено ${ago(now() - s.checked_at)} тому`;
     rows.push(packages.length
-      ? html`<${StateRow} title="Система" text=${`${packages.length} оновлень · ${when}`} tone="new">
-          <${ArmedButton} class="ghost small-button" question="Оновити систему?" onConfirm=${post("/api/pi/updates/system/upgrade")}>Оновити<//><//>`
-      : html`<${StateRow} title="Система" text=${`актуальна · ${when}`}>${check}<//>`);
-    if (packages.length) rows.push(html`<details class="small"><summary>Що оновиться</summary>
-      <ul class="update-packages">${packages.map(p => html`<li>${p.name} ${p.current || "нове"} → ${p.new}</li>`)}</ul></details>`);
+      ? upRow("system", "Система", html`${packages.length} оновлень · ${when}
+          <details class="packages"><summary>що саме</summary><ul class="update-packages">${packages.map(p =>
+            html`<li><b>${p.name}</b> ${p.current || "нове"} → ${p.new}</li>`)}</ul></details>`, "new",
+          btn("Оновити систему?", "/api/pi/updates/system/upgrade"))
+      : upRow("system", "Система", `актуальна · ${when}`, "ok", check));
   }
   if (s.phase === "failed" && s.error) notes.push(s.error);
   const t = s.tailscale || {};
-  if (t.installed) rows.push(html`<${StateRow} title="Tailscale" text=${t.available ? `${t.installed} → ${t.available}, оновиться з системою` : t.installed}
-    tone=${t.available ? "new" : ""} />`);
-  if (s.reboot_required) rows.push(html`<${StateRow} title="Перезавантаження" text="потрібне після оновлення системи" tone="warn">
-    <${ArmedButton} class="ghost small-button" question="Pi зникне на хвилину?" onConfirm=${async () => {
-      await request("/api/pi/reboot", "POST"); note("Pi перезавантажується"); }}>Перезавантажити<//><//>`);
+  if (t.installed) rows.push(upRow("network", "Tailscale", t.available ? `${t.installed} → ${t.available}, оновиться з системою` : t.installed,
+    t.available ? "new" : "ok"));
+  if (s.reboot_required) rows.push(upRow("power", "Перезавантаження", "потрібне після оновлення системи", "warn",
+    html`<${ArmedButton} class="ghost small-button" question="Pi зникне на хвилину?" onConfirm=${async () => {
+      await request("/api/pi/reboot", "POST"); note("Pi перезавантажується"); }}>Перезавантажити<//>`));
   return rows;
 }
 
-// ---------- Служби й моделі, Telegram (зі знімка діагностики приймача) ----------
-function WorkersPanel({ data, launcher }) {
+// ---------- Моделі й потоки, Telegram (зі знімка діагностики приймача) ----------
+const GAUGE_TONE = { ready: "ok", loading: "warn", waiting: "warn", paused: "warn", disabled: "", error: "bad" };
+function ModelsPanel({ data, launcher }) {
   const d = data.diagnostics || {}, g = d.gauges || {};
   const fresh = d.updated_at && now() - d.updated_at < 120;
-  const alive = value => (!fresh ? ["немає свіжих даних", ""] : value === false ? ["зупинено", "bad"] : value === true ? ["працює", "ok"] : ["—", ""]);
+  const alive = value => (!fresh ? ["немає свіжих даних", "warn"] : value === false ? ["зупинено", "bad"] : value === true ? ["працює", "ok"] : ["—", ""]);
   const [asr, asrTone] = alive(g["workers.transcriber_alive"]);
   const [tg, tgTone] = alive(g["workers.telegram_alive"]);
-  const dropped = g["audio.frames_dropped"] || g["audio.segments_dropped"];
-  return html`<${Panel} id="workers" title="Служби й моделі" class="sys">
-    <${KV} rows=${[
-      ["Службами керує", SERVICE_MODE[launcher?.mode] || launcher?.mode || "—", launcher?.mode && launcher.mode !== "none" ? "ok" : ""],
-      ["Сесія приймача", d.started_at ? `з ${stamp(d.started_at)} · ${ago(now() - d.started_at)}` : "—"],
-      ["Whisper (на Mac)", `${shortModel(data.models?.whisper)} · ${g["models.whisper"] || "—"}`],
-      ["Qwen", `${shortModel(data.models?.qwen)} · ${g["models.qwen"] || "—"}`],
-      ["Потік розпізнавання", asr, asrTone], ["Потік Telegram", tg, tgTone],
-      ["Втрачено кадрів / сегментів", `${num(g["audio.frames_dropped"] ?? 0)} / ${num(g["audio.segments_dropped"] ?? 0)}`, dropped ? "bad" : ""],
-      ["Ревізії: словники · списки · налаштування", `${g["dictionaries.revision"] ?? "—"} · ${g["text_lists.revision"] ?? "—"} · ${g["runtime_settings.revision"] ?? "—"}`],
-    ]} />
-  <//>`;
+  const frames = g["audio.frames_dropped"] ?? 0, segments = g["audio.segments_dropped"] ?? 0;
+  const model = (key, where) => {
+    const state = g[`models.${key}`];
+    return { value: shortModel(data.models?.[key]), extra: [where, MODEL_STATE[state] || state].filter(Boolean).join(" · "), tone: GAUGE_TONE[state] ?? "" };
+  };
+  const whisper = model("whisper", "на Mac"), qwen = model("qwen", "");
+  return html`<article class="panel" id="workers">
+    <div class="panel-head"><h2><${Icon} name="asr" size=${18} />Моделі й потоки</h2></div>
+    <div class="stat-row tiles-2">
+      <${StatTile} main label="Whisper" value=${whisper.value} extra=${whisper.extra} tone=${whisper.tone} />
+      <${StatTile} label="Qwen" value=${qwen.value} extra=${qwen.extra || "—"} tone=${qwen.tone} />
+    </div>
+    <div class="rows compact">
+      ${upRow("wave", "Розпізнавання", "черга фраз → Whisper → текст", asrTone, html`<${Chip} tone=${asrTone}>${asr}<//>`)}
+      ${upRow("telegram", "Відправка в Telegram", "голосові й виправлення", tgTone, html`<${Chip} tone=${tgTone}>${tg}<//>`)}
+      ${upRow("disk", "Втрати звуку", "кадри / сегменти за сесію", frames || segments ? "bad" : "ok",
+        html`<${Chip} tone=${frames || segments ? "bad" : "ok"} mono>${num(frames)} / ${num(segments)}<//>`)}
+    </div>
+    <details class="apron-details"><summary>Технічне</summary>
+      <dl class="tech">
+        <dt>Службами керує</dt><dd>${SERVICE_MODE[launcher?.mode] || launcher?.mode || "—"}</dd>
+        <dt>Сесія приймача</dt><dd>${d.started_at ? `з ${stamp(d.started_at)}` : "—"}</dd>
+        <dt>Ревізія словників</dt><dd><code>${g["dictionaries.revision"] ?? "—"}</code></dd>
+        <dt>Ревізія списків</dt><dd><code>${g["text_lists.revision"] ?? "—"}</code></dd>
+        <dt>Ревізія налаштувань</dt><dd><code>${g["runtime_settings.revision"] ?? "—"}</code></dd>
+      </dl>
+    </details>
+  </article>`;
 }
 
 function TelegramPanel({ data }) {
   const c = data.diagnostics?.counters || {}, t = data.telegram_sync || {};
   const pollFailures = Object.entries(c).filter(([k]) => k.startsWith("telegram.getUpdates.") && !k.endsWith("attempts") && !k.endsWith("http_200"))
     .reduce((sum, [, v]) => sum + v, 0);
+  const blocked = c["telegram.recipient_blocked"] || 0;
   async function sync(mode) {
     const result = await request(`/api/telegram-sync/${mode}`, "POST");
     note(mode === "retry" ? `Повернуто в чергу: ${result.count}. Приймач оновить повідомлення у фоні.` : `Пропущено: ${result.count}. Текст у базі збережено.`);
     await refresh("/api/overview");
   }
-  return html`<${Panel} id="telegram" title="Telegram" class="sys">
-    <${KV} rows=${[
-      ["Надіслано голосових (сесія)", num(c["telegram.sendVoice.api_confirmed"] || 0)],
-      ["Правок у черзі / не вдалося", `${num(t.pending)} / ${num(t.exhausted)}`, t.exhausted ? "bad" : t.pending ? "" : "ok"],
-      ["Відомих копій повідомлень", num(t.copies)],
-      ["Збоїв опитування бота", num(pollFailures), pollFailures ? "bad" : "ok"],
-      ["Заблокували бота (403)", num(c["telegram.recipient_blocked"] || 0), c["telegram.recipient_blocked"] ? "bad" : ""],
-      ["Службових повідомлень адміністраторам", num(c["telegram.alert_sent"] || 0)],
-    ]} />
+  const healthy = !t.exhausted && !pollFailures;
+  return html`<article class="panel" id="telegram">
+    <div class="panel-head"><h2><${Icon} name="telegram" size=${18} />Telegram</h2>
+      <span class="head-note"><${Chip} tone=${healthy ? "ok" : "bad"}>${healthy ? "без збоїв" : "є збої"}<//></span></div>
+    <div class="stat-row tiles-3">
+      <${StatTile} main label="Голосових за сесію" value=${num(c["telegram.sendVoice.api_confirmed"] || 0)} />
+      <${StatTile} label="Правки в черзі" value=${num(t.pending)} extra="оновлення старих повідомлень" />
+      <${StatTile} label="Не вдалося" value=${num(t.exhausted)} extra="після 8 спроб" tone=${t.exhausted ? "bad" : ""} />
+    </div>
+    <div class="facts">
+      <span class=${pollFailures ? "bad-text" : ""}>Збоїв опитування бота: <b>${num(pollFailures)}</b></span>
+      <span class=${blocked ? "bad-text" : ""}>Заблокували бота: <b>${num(blocked)}</b></span>
+      <span>Копій повідомлень: <b>${num(t.copies)}</b></span>
+      <span>Службових повідомлень: <b>${num(c["telegram.alert_sent"] || 0)}</b></span>
+    </div>
     ${t.skipped > 0 && html`<p class="muted small">Пропущено за вашим рішенням: ${t.skipped} оновлень старих копій. Нова правка знову стане в чергу.</p>`}
     ${t.exhausted > 0 && html`
       <p class="muted small">Вичерпано 8 спроб оновити виправлений текст у старих повідомленнях. Правки в базі збережені. Оберіть повтор або пропуск цих оновлень.</p>
@@ -338,15 +371,14 @@ function TelegramPanel({ data }) {
         <${ArmedButton} question="Пропустити? Ще раз" onConfirm=${() => sync("skip")}>Пропустити ці оновлення<//>
       </div>`}
     <button type="button" class="link-button small" onClick=${() => navigate("storage", { anchor: "telegram-retention" })}>Автоочищення копій у Telegram →</button>
-  <//>`;
+  </article>`;
 }
 
-// Ресурс, що опитується частіше (fast мс), поки busy(дані) — напр. триває оновлення чи переїзд.
+// Ресурс, що опитується частіше (fast мс), поки busy(дані) — напр. триває оновлення.
 function useLive(path, busy, fast = 2000) {
   const r = useResource(path || null, path && busy(resource(path).data.peek()) ? fast : 10000);
   return r.data.value;
 }
-
 
 export default function System() {
   const devices = useResource(DEVICES, 10000).data.value;
@@ -355,13 +387,15 @@ export default function System() {
   const launcher = useResource("/api/launcher", 30000).data.value;
   const data = useResource("/api/overview", 10000).data.value;
   return html`<div class="system-page">
-    <div class="pi-split">
-      <${DevicesPanel} d=${devices} launcher=${launcher} />
-      <${UpdatesPanel} d=${devices} piUpdates=${piUpdates} />
-    </div>
-    <div class="sys-grid">
-      ${data && html`<${WorkersPanel} data=${data} launcher=${launcher} />`}
-      ${data && html`<${TelegramPanel} data=${data} />`}
+    <div class="sys-main">
+      <div class="sys-col">
+        <${DevicesPanel} d=${devices} launcher=${launcher} session=${data?.diagnostics?.started_at} />
+        ${data && html`<${TelegramPanel} data=${data} />`}
+      </div>
+      <div class="sys-col">
+        <${UpdatesPanel} d=${devices} piUpdates=${piUpdates} />
+        ${data && html`<${ModelsPanel} data=${data} launcher=${launcher} />`}
+      </div>
     </div>
   </div>`;
 }

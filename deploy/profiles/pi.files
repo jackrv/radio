@@ -54,6 +54,7 @@
 /local_admin/js/14-mentions.js
 /local_admin/js/15-flow.js
 /local_admin/next/css/base.css
+/local_admin/next/css/data.css
 /local_admin/next/css/services.css
 /local_admin/next/css/shell.css
 /local_admin/next/index.html
@@ -62,13 +63,17 @@
 /local_admin/next/js/emblem.js
 /local_admin/next/js/format.js
 /local_admin/next/js/icons.js
+/local_admin/next/js/jobs.js
 /local_admin/next/js/lib.js
 /local_admin/next/js/main.js
 /local_admin/next/js/media.js
 /local_admin/next/js/page.js
+/local_admin/next/js/pages/backups.js
 /local_admin/next/js/pages/flow-model.js
 /local_admin/next/js/pages/flow.js
 /local_admin/next/js/pages/more.js
+/local_admin/next/js/pages/sessions.js
+/local_admin/next/js/pages/storage.js
 /local_admin/next/js/pages/system.js
 /local_admin/next/js/receiver.js
 /local_admin/next/js/router.js

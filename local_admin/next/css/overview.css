@@ -1,0 +1,118 @@
+/* «Огляд»: увага, робочий стіл, стан служб, якість, події, «Ефір зараз». */
+.overview-page { display: grid; gap: 14px; }
+.overview-page > .panel, .ov-left > .panel { margin-bottom: 0; }
+
+/* Потребує уваги */
+.attention-panel { border-color: rgba(240, 196, 108, .35);
+  background: radial-gradient(120% 140% at 0% 0%, rgba(240, 196, 108, .08), transparent 50%), var(--surface); }
+.attention-panel .row-main b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.attention-panel .row-actions { justify-content: flex-end; gap: 6px; }
+.attention-hint { display: block; margin-top: 2px; color: #93a4b5; }
+
+/* Робочий стіл: велика плитка «Без правок» і черги */
+.ov-desk { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr); gap: 10px; }
+.ov-desk.loading { min-height: 78px; }
+.ov-desk .stat-tile { min-width: 0; padding: 10px 14px 12px; }
+.ov-desk .stat-tile .stat-value { font-size: 24px; }
+.ov-desk .stat-tile.lead .stat-value { font-size: 30px; }
+.stat-tile.queue { border-color: rgba(184, 239, 134, .3); }
+.stat-tile.queue .stat-value { color: #fff; }
+.stat-tile.quiet .stat-value { color: #6f8091; }
+.stat-tile.codes .stat-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; letter-spacing: .02em; color: var(--cyan); }
+.ov-desk .stat-tile.codes .stat-value { font-size: 18px; padding-top: 4px; }
+
+/* Стан служб */
+.ov-health { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px;
+  border: 1px solid var(--border); background: rgba(19, 29, 40, .7); }
+.ov-health-sum { font-weight: 700; font-size: 13px; padding: 0 8px 0 4px; }
+.ov-health.ok .ov-health-sum { color: var(--ok); } .ov-health.warn .ov-health-sum { color: var(--warn); }
+.ov-health-item { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; border-radius: 99px;
+  border: 1px solid var(--border); background: rgba(255, 255, 255, .03); color: var(--text); font-weight: 500; font-size: 13px; }
+.ov-health-item b { font-weight: 700; color: #fff; }
+.ov-health-item:hover { border-color: rgba(184, 239, 134, .45); filter: none; }
+.ov-health-item.warn b { color: var(--warn); } .ov-health-item.bad b { color: var(--bad); }
+.ov-health-item.warn { border-color: rgba(240, 196, 108, .4); } .ov-health-item.bad { border-color: rgba(255, 143, 143, .4); }
+
+/* Ліворуч графіки, праворуч стрічка на висоту вікна */
+.ov-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, .9fr); gap: 14px; align-items: start; }
+.ov-left { display: grid; gap: 14px; min-width: 0; }
+
+.ov-days { display: grid; gap: 4px; }
+.ov-day { display: grid; grid-template-columns: 74px minmax(80px, 1fr) 48px minmax(0, 1.3fr); gap: 12px; align-items: center; padding: 5px 8px; border-radius: 8px; font-size: 13px; }
+.ov-day.today { background: var(--lime-tint); }
+.ov-day.today .ov-day-name { color: var(--lime); font-weight: 700; }
+.ov-day-name { color: var(--muted); }
+.ov-day-track { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.ov-day-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #86c890, var(--lime)); }
+.ov-day b { text-align: right; font-variant-numeric: tabular-nums; }
+.ov-day-meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ov-events { width: 100%; height: auto; display: block; }
+.ov-bar { fill: url(#ov-bar); transition: opacity .15s; } .ov-bar:hover { opacity: .75; }
+.ov-bar-empty { fill: rgba(255, 255, 255, .06); }
+.ov-grid { stroke: rgba(255, 255, 255, .05); stroke-dasharray: 3 5; }
+.ov-axis { fill: #6d7d8f; font-size: 11px; }
+
+.ov-tech { padding: 0; }
+.ov-tech > summary { display: flex; align-items: center; gap: 8px; padding: 12px 16px; color: var(--muted); }
+.ov-tech[open] > summary { border-bottom: 1px dashed #34485c; }
+.ov-tech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; padding: 14px 16px 16px; }
+.ov-tech h3 { margin: 0 0 8px; font-size: 13px; }
+.funnel-row { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 44px; gap: 8px; align-items: center; margin: 5px 0; font-size: 12px; }
+.funnel-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.funnel-track { height: 8px; background: rgba(255, 255, 255, .06); border-radius: 99px; overflow: hidden; }
+.funnel-track i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: #4f6273; }
+.st-ready { background: var(--ok) !important; } .st-short { background: #3a4a5a !important; }
+.st-blacklist, .st-garbage, .st-empty_text, .st-low_confidence, .st-short_garbage { background: var(--warn) !important; }
+.st-whisper_error, .st-error { background: var(--bad) !important; } .st-stale, .st-discarded { background: #8a7aa8 !important; }
+
+/* Ефір зараз */
+.ov-live { position: sticky; top: 12px; display: flex; flex-direction: column; max-height: calc(100vh - 24px); min-height: 360px; }
+.ov-live .panel-head { margin-bottom: 6px; }
+.live-beacon { width: 10px; height: 10px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 0 rgba(184, 239, 134, .6); animation: beacon 2s infinite; }
+@keyframes beacon { 0% { box-shadow: 0 0 0 0 rgba(184, 239, 134, .55); } 70% { box-shadow: 0 0 0 9px rgba(184, 239, 134, 0); } 100% { box-shadow: 0 0 0 0 rgba(184, 239, 134, 0); } }
+.live-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.live-note { margin: 0 0 6px; }
+.live-feed { overflow-y: auto; display: grid; gap: 4px; align-content: start; margin: 0 -6px; padding: 0 6px; min-height: 0; }
+.live-row { position: relative; display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; align-items: start;
+  padding: 8px 8px 8px 12px; border-radius: 10px; transition: background .12s; }
+.live-row::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--off); }
+.live-row.ok::before { background: var(--lime); } .live-row.warn::before { background: var(--warn); } .live-row.bad::before { background: var(--bad); }
+.live-row:hover { background: rgba(255, 255, 255, .035); }
+.live-time { font-variant-numeric: tabular-nums; padding-top: 1px; }
+.live-time b { font-size: 15px; } .live-time small { color: var(--muted); font-size: 11px; }
+.live-body { min-width: 0; display: grid; gap: 4px; }
+.live-phrase { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.live-phrase.empty { color: var(--muted); font-style: italic; }
+.live-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; }
+.live-sent { color: var(--cyan); } .live-done { color: var(--ok); }
+.live-body audio { width: 100%; height: 34px; }
+.live-actions { display: flex; align-items: center; gap: 4px; opacity: .55; transition: opacity .12s; }
+.live-row:hover .live-actions, .live-actions:focus-within { opacity: 1; }
+
+@media (max-width: 1300px) {
+  .ov-desk { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ov-desk .stat-tile.lead { grid-column: span 2; }
+}
+@media (max-width: 1100px) {
+  .ov-split { grid-template-columns: 1fr; }
+  .ov-live { position: static; max-height: none; }
+  .ov-split .ov-live { order: -1; }
+}
+@media (max-width: 700px) {
+  .ov-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ov-desk .stat-tile.lead { grid-column: 1 / -1; }
+  .ov-desk .stat-tile .stat-value { font-size: 20px; }
+  .ov-desk .stat-tile.codes, .ov-desk .stat-tile.warn:last-child { grid-column: 1 / -1; }
+  .ov-health { flex-wrap: nowrap; overflow-x: auto; padding: 8px; gap: 6px; scrollbar-width: none; margin: 0 -2px; }
+  .ov-health::-webkit-scrollbar { display: none; }
+  .ov-health-sum { white-space: nowrap; padding: 0 4px; }
+  .ov-health-item { min-height: 40px; flex: none; white-space: nowrap; }
+  .ov-day { grid-template-columns: 64px minmax(0, 1fr) 44px; }
+  .ov-day-meta { grid-column: 1 / -1; padding-left: 76px; margin-top: -4px; }
+  .live-row { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; }
+  .live-actions { opacity: 1; gap: 4px; }
+  .live-actions .icon-button, .live-actions .small-button { width: 40px; min-width: 40px; height: 36px; min-height: 36px; padding: 0; font-size: 14px; }
+  .live-actions .open-text { display: none; }
+  .attention-panel .row-actions { justify-content: flex-start; }
+}

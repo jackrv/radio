@@ -3,7 +3,8 @@ import { html } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
-import { Empty, Panel, StatTile } from "../ui.js";
+import { Chip, Panel, Row, StatTile } from "../ui.js";
+import { Icon } from "../icons.js";
 import { ago, now, num, size, stamp, storageSize } from "../format.js";
 
 const STALE_H = 30;   // остання копія старша — підсвічуємо
@@ -17,30 +18,34 @@ export default function Backups() {
   const latest = list[0], age = latest ? now() - latest.created : null;
   const total = list.reduce((sum, b) => sum + b.size, 0);
   const result = task.job?.status === "done" && task.job.result?.name;
+  const stale = !latest || age > STALE_H * 3600;
   return html`<div class="data-page">
-    <${Panel} id="backups" title="Резервні копії бази"
-      actions=${html`<${JobButton} id="backup-now" class="" task=${task}>Створити копію<//>`}>
-      <${JobStatus} task=${task} done=${result && html`<p class="ok-text small">Копію створено: ${result}</p>`} />
-      ${items === undefined ? html`<p class="muted">Завантаження…</p>` : html`
-        <div class="stat-row">
-          <${StatTile} main label="Остання" value=${latest ? `${ago(age)} тому` : "немає"}
-            tone=${!latest || age > STALE_H * 3600 ? "warn" : ""}
-            extra=${latest ? stamp(latest.created) : "перша з’явиться через 5 хв після старту приймача"} />
-          <${StatTile} label="Копій" value=${num(list.length)} extra=${size(total)} />
-          <${StatTile} label="Розмір останньої" value=${latest ? size(latest.size) : "—"} />
+    <article id="backups" class=${`panel backup-hero ${stale ? "warn" : "ok"}`}>
+      <div class="hero-id">
+        <span class="hero-mark"><${Icon} name="backup" size=${26} /></span>
+        <div class="hero-title">
+          <span class="eyebrow">Резервні копії бази</span>
+          <h2>${latest ? `${ago(age)} тому` : "Копій ще немає"}</h2>
+          <span class="muted small">${latest ? `остання ${stamp(latest.created)} · ${size(latest.size)}` : "перша з’явиться через 5 хв після старту приймача"}</span>
         </div>
-        ${policy && html`<p class="muted small policy">Автоматичних ${policy.automatic_count} з ${policy.keep} (${storageSize(policy.automatic_bytes)}):
-          найстаріші понад ліміт видаляються при створенні наступної копії. Інші копії — ${policy.manual_count} (${storageSize(policy.manual_bytes)}) —
-          автоматично не видаляються.</p>`}`}
-    <//>
-    ${list.length > 0 && html`<${Panel} title=${`Усі копії · ${list.length}`}>
-      <ul class="file-list">
-        ${list.map(b => html`<li key=${b.name}>
-          <b>${stamp(b.created)}</b><span class="muted">${ago(now() - b.created)} тому</span>
-          <span class="file-size">${size(b.size)}</span><code>${b.name}</code>
-        </li>`)}
-      </ul>
+        <span class="hero-tools"><${JobButton} id="backup-now" class="accent-button" task=${task}>Створити копію<//></span>
+      </div>
+      <${JobStatus} task=${task} done=${result && html`<p class="ok-text small">Копію створено: ${result}</p>`} />
+      ${items !== undefined && html`<div class="stat-row tiles-3">
+        <${StatTile} label="Копій" value=${num(list.length)} extra=${size(total)} />
+        ${policy && html`<${StatTile} label="Авто" value=${`${policy.automatic_count} з ${policy.keep}`} extra=${storageSize(policy.automatic_bytes)}
+          title="Найстаріші понад ліміт видаляються при створенні наступної копії" />
+        <${StatTile} label="Інших" value=${num(policy.manual_count)} extra=${`${storageSize(policy.manual_bytes)} · не видаляються`} />`}
+      </div>`}
+    </article>
+    ${items === undefined ? html`<p class="muted">Завантаження…</p>` : list.length > 0 && html`<${Panel} title=${html`<${Icon} name="clock" size=${18} />Усі копії`}
+      actions=${html`<span class="head-note">${list.length} · ${size(total)}</span>`}>
+      <div class="rows compact backup-rows">
+        ${list.map((b, i) => html`<${Row} key=${b.name} tone=${i === 0 ? "new" : ""} icon=${html`<${Icon} name="backup" size=${16} />`}
+          title=${stamp(b.created)} text=${html`<code>${b.name}</code>`}>
+          <span class="muted small">${ago(now() - b.created)} тому</span><${Chip} mono>${size(b.size)}<//>
+        <//>`)}
+      </div>
     <//>`}
-    ${items !== undefined && !list.length && html`<${Empty}>Копій ще немає.<//>`}
   </div>`;
 }

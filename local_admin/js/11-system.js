@@ -309,6 +309,70 @@
     if (m.phase === "done" && m.supervisor) parts.push(el("p", "alert small", "Змінився сам r345: ./r345 stop, потім ./r345 up"));
     return parts;
   }
+  // Оновлення на самій Pi: код radio345 з GitHub, система (apt, разом із Tailscale), перезавантаження.
+  const SYSTEM_PHASE = { checking: "перевіряю оновлення…", upgrading: "оновлюю систему, кілька хвилин…" };
+  let piUpdates = null, piUpdatesTimer = null;
+  async function pollPiUpdates() {
+    piUpdates = await request("/api/pi/updates").catch(() => piUpdates);
+    clearTimeout(piUpdatesTimer);
+    const u = piUpdates, busy = u && (u.code.active || !!SYSTEM_PHASE[u.system.phase]);
+    if (busy) piUpdatesTimer = setTimeout(() => devices().catch(() => {}), 3000);
+  }
+  function updateRow(title, text, tone, button) {
+    const row = el("div", tone ? `update-row ${tone}` : "update-row");
+    row.append(el("span", "update-name", title), el("span", "muted small", text), button || el("span"));
+    return row;
+  }
+  function updateButton(text, question, run) {
+    const b = el("button", "ghost small-button", text); b.type = "button";
+    if (question) armed(b, question, run); else b.addEventListener("click", () => action(run));
+    return b;
+  }
+  function piUpdatesSection() {
+    const u = piUpdates, box = el("div", "pi-updates"), notes = [];
+    box.append(el("h4", "", "Оновлення"));
+    if (!u) { box.append(el("p", "muted small", "Стан оновлень недоступний.")); return box; }
+    const c = u.code, short = v => (v || "—").slice(0, 7);
+    const runCode = async () => { await request("/api/pi/updates/code", "POST"); await devices(); };
+    if (!c.git) {
+      box.append(updateRow("radio345", "не під'єднано до GitHub", "warn"));
+      notes.push(el("p", "muted small", "Один раз на Pi: sh deploy/hub/git-setup.sh"));
+    } else if (c.active) box.append(updateRow("radio345", `оновлення: ${UPDATE_PHASE[c.phase] || "…"}`, "busy"));
+    else if (c.available) box.append(updateRow("radio345", `є новіший ${short(c.available)} · зараз ${short(c.commit)}`, "new",
+      updateButton("Оновити", "Перезапустити служби?", runCode)));
+    else box.append(updateRow("radio345", `актуальний · ${short(c.commit)}`, ""));
+    if (c.phase === "failed") notes.push(el("p", "alert small", c.error));
+    if (c.phase === "done" && c.units?.length) notes.push(el("p", "alert small", "Змінилися файли служб: на Pi один раз sudo sh deploy/hub/install.sh --units"));
+    if (c.phase === "done" && c.restart_failed?.length) notes.push(el("p", "alert small", `Не перезапустилися: ${c.restart_failed.join(", ")}`));
+
+    const s = u.system, packages = s.packages || [];
+    const check = async () => { await request("/api/pi/updates/system/check", "POST"); await devices(); };
+    if (!s.installed) {
+      box.append(updateRow("Система", "оновлення кнопкою не встановлено", "warn"));
+      notes.push(el("p", "muted small", "Один раз на Pi: sudo sh deploy/hub/install.sh --updates і sudo sh deploy/hub/control.sh"));
+    } else if (SYSTEM_PHASE[s.phase]) box.append(updateRow("Система", SYSTEM_PHASE[s.phase], "busy"));
+    else if (!s.checked_at) box.append(updateRow("Система", "ще не перевірялась", "", updateButton("Перевірити", "", check)));
+    else {
+      const when = `перевірено ${ago(now() - s.checked_at)}`;
+      box.append(packages.length
+        ? updateRow("Система", `${packages.length} оновлень · ${when}`, "new",
+          updateButton("Оновити", "Оновити систему?", async () => { await request("/api/pi/updates/system/upgrade", "POST"); await devices(); }))
+        : updateRow("Система", `актуальна · ${when}`, "", updateButton("Перевірити", "", check)));
+      if (packages.length) {
+        const list = el("details", "small"), ul = el("ul", "update-packages");
+        for (const p of packages) ul.append(el("li", "", `${p.name} ${p.current || "нове"} → ${p.new}`));
+        list.append(el("summary", "", "Що оновиться"), ul);
+        notes.push(list);
+      }
+    }
+    if (s.phase === "failed" && s.error) notes.push(el("p", "alert small", s.error));
+    const t = s.tailscale || {};
+    if (t.installed) box.append(updateRow("Tailscale", t.available ? `${t.installed} → ${t.available}, оновиться з системою` : `${t.installed}`, t.available ? "new" : ""));
+    if (s.reboot_required) box.append(updateRow("Перезавантаження", "потрібне після оновлення системи", "warn",
+      updateButton("Перезавантажити", "Pi зникне на хвилину?", async () => { await request("/api/pi/reboot", "POST"); note("Pi перезавантажується"); })));
+    box.append(...notes);
+    return box;
+  }
   let piBackups = null;
   function backupLine() {
     const b = piBackups;
@@ -335,6 +399,7 @@
       for (const [process, p] of Object.entries(device.processes)) list.append(serviceRow(name, process, p, d));
       const facts = [`вільно ${storageSize(device.disk_free)}`, device.temp_c == null ? "" : `${fix(device.temp_c, 1)} °C`, device.model ? `модель: ${device.model}` : ""].filter(Boolean).join(" · ");
       parts.push(list, el("p", "muted small", facts), audioSection(name, device.processes));
+      if (name === "pi" && d.self === "pi") parts.push(piUpdatesSection());
     }
     if (name === "pi" && piBackups?.count) parts.push(backupLine());
     if (name === "pi" && updateState.phase === "failed") parts.push(el("p", "alert small", updateState.error));
@@ -386,6 +451,7 @@
     if (d.self === "pi") {   // панель на самій Pi: свої служби й звук
       $("device-mac").hidden = true;
       lastDevices = d; lastMoving = false;
+      await pollPiUpdates();
       renderDevices();
       return;
     }

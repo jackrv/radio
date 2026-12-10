@@ -8,6 +8,11 @@ from server.api.panel.models import AudioDevicesUpdate, HighpassUpdate, HomeMove
 from server.api.panel.common import backups_overview, read_diagnostics, diagnostics_view
 from shared.paths import root_of
 
+def mac_update_error():
+    from server.mac_update import UpdateError
+    return UpdateError
+
+
 def register(app, ctx):
     db_path = ctx.db_path
     recordings = ctx.recordings
@@ -112,6 +117,48 @@ def register(app, ctx):
         try:
             mac_updater.start()
         except mac_update.UpdateError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return {"started": True}
+
+    pi_code = pi_system = None
+    if isinstance(device_state, devices.ThisPi):   # картка «Оновлення» на самій Pi
+        from server import pi_updates
+        pi_code, pi_system = pi_updates.PiCodeUpdate(root), pi_updates.SystemUpdates()
+
+    def this_pi():
+        if pi_code is None:
+            raise HTTPException(409, "Оновлення системи — лише в панелі на Pi")
+
+    @app.get("/api/pi/updates")
+    def pi_updates_state(admin=Depends(actor)):
+        if pi_code is None:
+            return None
+        return {"code": pi_code.read(), "system": pi_system.read()}
+
+    @app.post("/api/pi/updates/code", status_code=202)
+    def pi_code_update(admin=Depends(actor)):
+        this_pi()
+        try:
+            pi_code.start()
+        except mac_update_error() as exc:
+            raise HTTPException(409, str(exc)) from None
+        return {"started": True}
+
+    @app.post("/api/pi/updates/system/{kind}", status_code=202)
+    def pi_system_update(kind: Literal["check", "upgrade"], admin=Depends(actor)):
+        this_pi()
+        try:
+            pi_system.start(kind)
+        except mac_update_error() as exc:
+            raise HTTPException(409, str(exc)) from None
+        return {"started": True}
+
+    @app.post("/api/pi/reboot", status_code=202)
+    def pi_reboot(admin=Depends(actor)):
+        this_pi()
+        try:
+            pi_system.reboot()
+        except mac_update_error() as exc:
             raise HTTPException(409, str(exc)) from None
         return {"started": True}
 

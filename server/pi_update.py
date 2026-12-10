@@ -66,6 +66,8 @@ def restore():
     with tarfile.open(backup) as tar:
         tar.extractall(".", filter="data") if hasattr(tarfile, "data_filter") else tar.extractall(".")
 step = sys.argv[2]
+if step == "prepare" and os.path.isdir(".git"):
+    sys.exit("github")   # Pi оновлюється з GitHub у своїй панелі; надіслані файли зіпсували б git-копію
 if step == "prepare":
     os.makedirs(os.path.dirname(backup), 0o700, exist_ok=True)
     have = [n for n in names("deploy/profiles/pi.files") if safe(n) and os.path.isfile(n)]
@@ -134,7 +136,8 @@ else:
                     units.append(unit)
     print(json.dumps({"ok": True, "units": units}))
 '''
-ERRORS = {"pip": "Залежності не встановилися; повернуто попередній код", "import": "Новий код на Pi не завантажується; повернуто попередній",
+ERRORS = {"github": "Pi оновлюється з GitHub: кнопка «Оновити» в картці «Оновлення» панелі Pi",
+          "pip": "Залежності не встановилися; повернуто попередній код", "import": "Новий код на Pi не завантажується; повернуто попередній",
           "manifest": "Пошкоджений список файлів у коміті", "checksum": "Код пошкоджено під час передавання; нічого не змінено",
           "extract": "Код не розпакувався; повернуто попередній"}
 

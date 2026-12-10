@@ -136,6 +136,30 @@ API слухає лише `127.0.0.1:8765`; назовні його відкри
 - **Консоль Mac:** `./r345 home` — дім, `./r345 update pi` — код ([команди](commands.md)).
 
 `./r345 update pi` або кнопка «Оновити код Pi» в панелі Mac: Mac шле по SSH свій коміт (без незакомічених змін; push не потрібен), Pi перевіряє й за збою повертає попередній. Непередане на GitHub команда нагадає.
+Після переходу Pi на GitHub (нижче) цей шлях відмовляє: надіслані файли зіпсували б git-копію.
+
+## Оновлення з панелі Pi
+
+Панель Pi → «Система» → картка Pi → «Оновлення» (вирішено 10.12: код лише з GitHub, система — кнопкою):
+
+- **radio345** — git-копія GitHub лише з файлами `pi.files`. «Оновити»: лише вперед, залежності за зміни
+  `deploy/requirements/`, перевірка імпорту, за збою — попередній коміт; потім перезапуск запущених служб, панель останньою.
+  Змінилися файли служб — картка попросить `sudo sh deploy/hub/install.sh --units`. Оновлення бачить лише запушене на GitHub.
+- **Система** — `apt full-upgrade` (Debian, Raspberry Pi, Tailscale, ngrok) root-службою `radio345-upgrade`;
+  перевірка — таймер раз на добу та кнопка. Список пакетів — «Що оновиться». Безпеку Debian і далі ставить unattended-upgrades.
+- **Перезавантаження** — кнопка з'являється після оновлення ядра, прошивок, libc чи systemd.
+
+Один раз на Pi (після оновлення коду до цієї версії):
+
+```bash
+cd ~/radio345-hub
+sh deploy/hub/git-setup.sh                 # папка стає git-копією GitHub; .env, бази й .local-* не зачіпаються
+sudo sh deploy/hub/install.sh --updates    # служби оновлення системи й таймер перевірки
+sudo sh deploy/hub/control.sh              # дозволи панелі: запуск оновлення, перезапуск wifi, перезавантаження
+```
+
+Код: [server/pi_updates.py](../server/pi_updates.py), [server/system_upgrade.py](../server/system_upgrade.py). Стан системи —
+`/var/lib/radio345-upgrade/state.json`, журнал — `journalctl -u radio345-upgrade`.
 
 Один раз на Pi: `sudo sh deploy/hub/control.sh` (прибрати — `--remove`). Дозволяє без пароля лише `enable --now`, `disable --now` і
 `restart` для служб `radio345-*` (sudo, для Mac) і start/stop/restart для панелі Pi (polkit, без sudo). На Mac у `.env`: `RADIO345_PI_SSH=<користувач>@radio345`.

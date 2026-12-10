@@ -1,0 +1,138 @@
+import subprocess
+import sys
+
+import pytest
+
+from server import pi_updates, system_upgrade
+from server.mac_update import UpdateError
+
+SIMULATION = """NOTE: This is only a simulation!
+Inst tailscale [1.90.0] (1.92.0 Tailscale:stable [arm64])
+Inst libexample1 [2.0-1] (2.0-2 Debian:13/stable [arm64])
+Inst linux-image-rpi-2712 (1:6.12.50-1+rpt1 Raspberry Pi Foundation:stable [arm64])
+Conf tailscale (1.92.0 Tailscale:stable [arm64])
+"""
+
+
+def test_parse_simulation_and_reboot():
+    found = system_upgrade.parse_simulation(SIMULATION)
+    assert found[0] == {"name": "tailscale", "current": "1.90.0", "new": "1.92.0"}
+    assert found[2]["current"] == "" and len(found) == 3
+    assert system_upgrade.needs_reboot([p["name"] for p in found])
+    assert not system_upgrade.needs_reboot(["tailscale", "libexample1"])
+
+
+class FakeApt:
+    def __init__(self, update_ok=True, upgrade_ok=True):
+        self.update_ok, self.upgrade_ok, self.calls = update_ok, upgrade_ok, []
+
+    def __call__(self, args, timeout=0):
+        self.calls.append(args)
+        if args[0] == "dpkg-query":
+            return subprocess.CompletedProcess(args, 0, "1.90.0", "")
+        if "update" in args:
+            return subprocess.CompletedProcess(args, 0 if self.update_ok else 100, "", "E: Could not resolve host")
+        if "-s" in args:
+            upgraded = any("-y" in c for c in self.calls)
+            return subprocess.CompletedProcess(args, 0, "" if upgraded else SIMULATION, "")
+        return subprocess.CompletedProcess(args, 0 if self.upgrade_ok else 100, "", "E: dpkg was interrupted")
+
+
+def test_check_and_upgrade_write_state(tmp_path, monkeypatch):
+    state = tmp_path / "state.json"
+    apt = FakeApt()
+    monkeypatch.setattr(system_upgrade, "run", apt)
+    monkeypatch.setattr(system_upgrade, "boot_id", lambda: "boot-1")
+    checked = system_upgrade.check(state)
+    assert checked["phase"] == "idle" and len(checked["packages"]) == 3
+    assert checked["tailscale"] == {"installed": "1.90.0", "available": "1.92.0"}
+    assert state.stat().st_mode & 0o777 == 0o644
+
+    done = system_upgrade.upgrade(state)
+    assert done["phase"] == "done" and done["upgraded"] == 3 and done["packages"] == []
+    assert done["reboot_boot_id"] == "boot-1"
+    assert any("full-upgrade" in c and "-y" in c for c in apt.calls)
+
+
+def test_failed_update_keeps_reason(tmp_path, monkeypatch):
+    state = tmp_path / "state.json"
+    monkeypatch.setattr(system_upgrade, "run", FakeApt(update_ok=False))
+    out = system_upgrade.upgrade(state)
+    assert out["phase"] == "failed" and "інтернету" in out["error"] and "resolve" in out["detail"]
+    monkeypatch.setattr(system_upgrade, "run", FakeApt(upgrade_ok=False))
+    assert system_upgrade.upgrade(state)["phase"] == "failed"
+
+
+class FakeSystemctl:
+    def __init__(self, active=(), code=0, stderr=""):
+        self.active, self.code, self.stderr, self.calls = set(active), code, stderr, []
+
+    def __call__(self, args, **kw):
+        self.calls.append(args)
+        if "is-active" in args:
+            return subprocess.CompletedProcess(args, 0 if args[-1] in self.active else 3, "", "")
+        return subprocess.CompletedProcess(args, self.code, "", self.stderr)
+
+
+def test_system_read_phases_and_reboot(tmp_path, monkeypatch):
+    state = tmp_path / "state.json"
+    system_upgrade.save({"phase": "upgrading", "reboot_boot_id": "boot-1"}, state)
+    monkeypatch.setattr(system_upgrade, "boot_id", lambda: "boot-1")
+    run = FakeSystemctl(active={"radio345-upgrade.service"})
+    updates = pi_updates.SystemUpdates(run=run, state=state)
+    assert updates.read()["phase"] == "upgrading"
+    run.active.clear()
+    out = updates.read()
+    assert out["phase"] == "failed" and out["reboot_required"] and "reboot_boot_id" not in out
+    monkeypatch.setattr(system_upgrade, "boot_id", lambda: "boot-2")
+    assert not updates.read()["reboot_required"] or pi_updates.Path("/run/reboot-required").exists()
+
+
+def test_system_start_and_permissions(tmp_path, monkeypatch):
+    run = FakeSystemctl()
+    updates = pi_updates.SystemUpdates(run=run, state=tmp_path / "s.json")
+    monkeypatch.setattr(updates, "installed", lambda: False)
+    with pytest.raises(UpdateError, match="--updates"):
+        updates.start("check")
+    monkeypatch.setattr(updates, "installed", lambda: True)
+    updates.start("upgrade")
+    assert run.calls[-1][-1] == "radio345-upgrade.service" and "--no-block" in run.calls[-1]
+    run.active.add("radio345-upgrade-check.service")
+    with pytest.raises(UpdateError, match="триває"):
+        updates.start("upgrade")
+    denied = pi_updates.SystemUpdates(run=FakeSystemctl(code=1, stderr="Access denied"), state=tmp_path / "s.json")
+    with pytest.raises(UpdateError, match="control.sh"):
+        denied.reboot()
+
+
+def test_code_update_without_git(tmp_path):
+    code = pi_updates.PiCodeUpdate(tmp_path)
+    assert code.read() == {"phase": "idle", "active": False, "available": None, "git": False}
+    with pytest.raises(UpdateError, match="git-setup.sh"):
+        code.precheck()
+
+
+def test_code_restart_order_and_changed_units(tmp_path, monkeypatch):
+    hub = tmp_path / "deploy" / "hub"
+    hub.mkdir(parents=True)
+    (hub / "radio345-node.service").write_text("ExecStart=@ROOT@/x\n")
+    run = FakeSystemctl(active={"radio345-node", "radio345-wifi"})
+    code = pi_updates.PiCodeUpdate(tmp_path, run=run)
+    monkeypatch.setattr(code, "git", lambda *a, **k: "abc123")
+    monkeypatch.setattr(code, "changed_units", lambda: ["node"])
+    out = code.restart(["server/radio_node.py"])
+    restarted = [c[-1] for c in run.calls if "restart" in c]
+    assert restarted == ["radio345-node", "radio345-wifi", "radio345-panel"]
+    assert "--no-block" in run.calls[-1] and out == {"units": ["node"], "restart_failed": []}
+    assert pi_updates.Path(pi_updates.place(tmp_path, ".local-commit")).read_text() == "abc123\n"
+
+
+def test_mac_push_refuses_git_checkout(tmp_path):
+    """Після git-setup.sh старий шлях із Mac не псує git-копію Pi."""
+    from server import pi_update
+    hub = tmp_path / pi_update.FOLDER
+    (hub / ".git").mkdir(parents=True)
+    done = subprocess.run([sys.executable, "-I", "-", pi_update.FOLDER, "prepare"], input=pi_update.REMOTE,
+                          capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
+    assert done.returncode and done.stderr.strip().splitlines()[-1] == "github"
+    assert "GitHub" in pi_update.ERRORS["github"]

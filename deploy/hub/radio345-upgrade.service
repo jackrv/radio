@@ -1,0 +1,14 @@
+# Оновлення системи (apt full-upgrade) за кнопкою панелі Pi: server/system_upgrade.py. Від root, системний Python.
+[Unit]
+Description=Radio 345 system upgrade
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/python3 -m server.system_upgrade upgrade
+StateDirectory=radio345-upgrade
+StateDirectoryMode=0755
+TimeoutStartSec=90min
+Nice=10

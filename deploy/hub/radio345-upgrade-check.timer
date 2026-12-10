@@ -1,0 +1,11 @@
+# Раз на добу перевіряти, чи є оновлення системи; ставить їх лише кнопка панелі.
+[Unit]
+Description=Daily Radio 345 system upgrade check
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

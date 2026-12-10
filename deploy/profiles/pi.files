@@ -15,6 +15,7 @@
 /apps/miniapp/styles.css
 /config.py
 /deploy/hub/control.sh
+/deploy/hub/git-setup.sh
 /deploy/hub/import.sh
 /deploy/hub/install-shadow.sh
 /deploy/hub/install.sh
@@ -23,6 +24,9 @@
 /deploy/hub/radio345-node.service
 /deploy/hub/radio345-panel.service
 /deploy/hub/radio345-tunnel.service
+/deploy/hub/radio345-upgrade-check.service
+/deploy/hub/radio345-upgrade-check.timer
+/deploy/hub/radio345-upgrade.service
 /deploy/hub/radio345-wifi.service
 /deploy/hub/user/radio345-shadow.service
 /deploy/profiles/pi.files
@@ -104,6 +108,7 @@
 /server/node_control.py
 /server/phrase_feed.py
 /server/pi_update.py
+/server/pi_updates.py
 /server/queue_monitor.py
 /server/radio_access.py
 /server/radio_message.py
@@ -119,6 +124,7 @@
 /server/shadow_asr.py
 /server/storage_status.py
 /server/supervisor.py
+/server/system_upgrade.py
 /server/telegram.py
 /server/telegram_access.py
 /server/telegram_audio.py

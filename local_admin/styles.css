@@ -1768,6 +1768,14 @@ button:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus
 .device-audio button { justify-self: start; }
 .device-audio > .switch { justify-self: start; max-width: 100%; }
 .device-update { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pi-updates { display: grid; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.pi-updates h4 { margin: 0 0 4px; font-size: 14px; }
+.update-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 32px;
+  padding-left: 9px; border-left: 3px solid var(--border); }
+.update-row.new { border-left-color: var(--lime); background: linear-gradient(90deg, rgba(184, 239, 134, .08), transparent 70%); }
+.update-row.warn { border-left-color: var(--warn); } .update-row.busy { border-left-color: var(--cyan); }
+.update-name { font-weight: 600; }
+.update-packages { margin: 4px 0 0; padding-left: 18px; columns: 2; font-size: 12px; color: var(--muted); }
 button.armed { background: #4b2427; color: var(--bad); border: 1px solid #6b3b3b; width: auto; padding: 0 10px; white-space: nowrap; }
 .device-ask { margin-top: auto; padding: 12px; border: 1px solid #4f7359; border-radius: 10px; display: grid; gap: 8px; }
 .device-ask ul { margin: 0; padding-left: 18px; }

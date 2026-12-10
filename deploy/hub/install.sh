@@ -1,6 +1,6 @@
 #!/bin/sh
 # Встановлення служб на Pi: sudo sh deploy/hub/install.sh (повторювати можна).
-# --wifi — лише служба точки доступу Wi-Fi. --units — лише оновити файли встановлених служб. --miniapp — лише увімкнути API Mini App і публічний тунель; --no-miniapp — закрити їх. Інші служби не чіпає.
+# --wifi — лише служба точки доступу Wi-Fi. --updates — лише служби оновлення системи (таймер перевірки). --units — лише оновити файли встановлених служб. --miniapp — лише увімкнути API Mini App і публічний тунель; --no-miniapp — закрити їх. Інші служби не чіпає.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "Потрібен sudo"; exit 1; }
 [ "$(uname -s)" = Linux ] || { echo "Лише для Raspberry Pi (Linux)"; exit 1; }
@@ -18,8 +18,9 @@ case "${1:-}" in
         command -v ngrok >/dev/null || { echo "Не знайдено ngrok"; exit 1; }
         sudo -u "$user" -H ngrok config check >/dev/null 2>&1 || { echo "ngrok не налаштовано: ngrok config add-authtoken …"; exit 1; } ;;
     --wifi) units="radio345-wifi" ;;   # лише точка доступу для налаштування Wi-Fi
+    --updates) units="" ;;              # лише служби оновлення системи нижче
     --units)   # лише файли вже встановлених служб, без запуску й увімкнення
-        for unit in node panel asr api tunnel wifi; do
+        for unit in node panel asr api tunnel wifi upgrade upgrade-check; do
             [ -f "/etc/systemd/system/radio345-$unit.service" ] || continue
             sed "s|@USER@|$user|g; s|@ROOT@|$root|g" "$root/deploy/hub/radio345-$unit.service" > "/etc/systemd/system/radio345-$unit.service"
         done
@@ -33,6 +34,16 @@ esac
 case " $units " in *" radio345-wifi "*)   # точка доступу, коли мережі немає
     command -v nmcli >/dev/null || { echo "Не знайдено nmcli (NetworkManager)"; exit 1; } ;;
 esac
+# Оновлення системи за кнопкою панелі: oneshot-служби не запускаються тут, лише таймер перевірки.
+case "${1:-}" in ""|--updates)
+    for unit in radio345-upgrade.service radio345-upgrade-check.service radio345-upgrade-check.timer; do
+        sed "s|@ROOT@|$root|g" "$root/deploy/hub/$unit" > "/etc/systemd/system/$unit"
+    done
+    systemctl daemon-reload
+    systemctl enable --now radio345-upgrade-check.timer
+    echo "Оновлення системи: перевірка раз на добу, оновлення — кнопкою панелі Pi" ;;
+esac
+[ -n "$units" ] || exit 0
 for unit in $units; do
     sed "s|@USER@|$user|g; s|@ROOT@|$root|g" "$root/deploy/hub/$unit.service" > "/etc/systemd/system/$unit.service"
 done

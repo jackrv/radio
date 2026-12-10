@@ -5,7 +5,7 @@ from pathlib import Path
 import radio345
 
 HUB = Path(__file__).resolve().parent.parent / "deploy" / "hub"
-SYSTEM_UNITS = {"radio345-wifi"}   # root і системний Python: не процеси r345
+SYSTEM_UNITS = {"radio345-wifi", "radio345-upgrade", "radio345-upgrade-check"}   # root і системний Python: не процеси r345
 
 
 def test_every_unit_runs_profile_process():
@@ -21,6 +21,16 @@ def test_wifi_unit_uses_only_system_python():
     text = (HUB / "radio345-wifi.service").read_text(encoding="utf-8")
     assert re.search(r"^ExecStart=/usr/bin/python3 -m server\.wifi_setup$", text, re.M)
     assert "User=" not in text and ".venv" not in text.split("[Service]")[1]
+
+
+def test_upgrade_units_are_oneshot_and_only_started_by_panel():
+    for name in ("radio345-upgrade", "radio345-upgrade-check"):
+        text = (HUB / f"{name}.service").read_text(encoding="utf-8")
+        assert "Type=oneshot" in text and "[Install]" not in text and "/usr/bin/python3 -m server.system_upgrade" in text
+    rules = (HUB / "control.sh").read_text(encoding="utf-8")
+    assert 'return verb == "start" ? polkit.Result.YES' in rules
+    script = (HUB / "install.sh").read_text(encoding="utf-8")
+    assert "enable --now radio345-upgrade-check.timer" in script and "restart radio345-upgrade" not in script
 
 
 def test_public_access_is_explicit():

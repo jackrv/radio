@@ -19,6 +19,8 @@ class UpdateError(Exception):
 
 
 class MacUpdate:
+    NAME = "Mac"                       # у текстах помилок
+    MANIFEST = WORKER_MANIFEST         # профіль із частиною файлів (sparse checkout)
     def __init__(self, root, run=subprocess.run, control=None, clock=time.monotonic, source="origin", python=None):
         """``source`` — звідки брати main: GitHub (origin) чи інша папка (служба Whisper бере коміт розробки,
         як Pi); ``python`` — інтерпретатор цієї папки для перевірки імпорту й залежностей."""
@@ -56,9 +58,9 @@ class MacUpdate:
 
     def precheck(self):
         if self.git("rev-parse", "--abbrev-ref", "HEAD") != "main":
-            raise UpdateError("Mac не на гілці main")
+            raise UpdateError(f"{self.NAME} не на гілці main")
         if self.git("status", "--porcelain", "--untracked-files=no") != "":
-            raise UpdateError("На Mac є незакомічені зміни: спершу commit")
+            raise UpdateError(f"На {self.NAME} є незакомічені зміни: спершу commit")
 
     def start(self):
         with self.guard:
@@ -91,7 +93,7 @@ class MacUpdate:
             self.state = {"phase": "done", "changed": False}
             return
         if self.git("merge-base", "--is-ancestor", "HEAD", target) is None:
-            raise UpdateError("Mac і GitHub розійшлися: об'єднайте вручну")
+            raise UpdateError(f"{self.NAME} і GitHub розійшлися: об'єднайте вручну")
         changed = (self.git("diff", "--name-only", before, target) or "").splitlines()
         if self.git("merge", "-q", "--ff-only", target) is None:
             raise UpdateError("Не вдалося застосувати оновлення")
@@ -110,23 +112,26 @@ class MacUpdate:
                 raise UpdateError(f"{exc}; попередній коміт повернуто, список файлів не відновлено") from None
             raise UpdateError(f"{exc}; повернуто попередній") from None
         self.state = {"phase": "restarting"}
-        restart_all = any(n in SUPERVISOR for n in changed)
+        self.state = {"phase": "done", "changed": True, **self.restart(changed), "at": time.time()}
+
+    def restart(self, changed):
+        """Перезапуск служб після оновлення; повертає додаткові поля стану."""
         if self.control is not None:
             running = self.control.read()
             if running:
                 self.control.request("restart", [n for n, p in running["processes"].items() if p.get("wanted", True)])
-        self.state = {"phase": "done", "changed": True, "supervisor": restart_all, "at": time.time()}
+        return {"supervisor": any(n in SUPERVISOR for n in changed)}
 
     def refresh_worker_checkout(self):
-        manifest = self.root / WORKER_MANIFEST
+        manifest = self.root / self.MANIFEST
         if not manifest.is_file() or self.git("config", "--bool", "--get", "core.sparseCheckout") != "true":
             return
         try:
             paths = manifest.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
-            raise UpdateError("Не вдалося прочитати список файлів профілю mac-worker") from exc
+            raise UpdateError("Не вдалося прочитати список файлів профілю") from exc
         if self.git("sparse-checkout", "set", "--no-cone", "--stdin", input_text=paths) is None:
-            raise UpdateError("Не вдалося застосувати список файлів профілю mac-worker")
+            raise UpdateError("Не вдалося застосувати список файлів профілю")
 
     def modules(self):
         """Лише модулі, що є в цій папці: служба Whisper (профіль mac-worker) має частину файлів."""

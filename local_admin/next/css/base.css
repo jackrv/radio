@@ -1,0 +1,110 @@
+/* Radio 345 · нова панель: палітра, елементи й спільні компоненти. Каркас — у shell.css, сторінки — у pages/. */
+:root {
+  color-scheme: dark;
+  --bg: #0b111a; --surface: #121c29; --surface2: #192737; --border: #273544; --border-soft: #1e2b39;
+  --text: #f4f7fb; --muted: #91a0b1; --lime: #b8ef86; --lime2: #88bd65; --cyan: #8cc4ff;
+  --ok: #7fd8a4; --warn: #f0c46c; --bad: #ff8f8f; --info: #8cc4ff; --off: #6c7e8e;
+  --lime-tint: linear-gradient(160deg, rgba(184, 239, 134, .15), rgba(184, 239, 134, .04) 70%);
+  --radius: 14px; --radius-sm: 9px;
+  --tap: 36px;                      /* мінімальна висота кнопки; на телефоні — 44px */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+@media (max-width: 900px) { :root { --tap: 44px; } }
+* { box-sizing: border-box; }
+html { background: var(--bg); scrollbar-gutter: stable; }
+body { margin: 0; background: var(--bg); color: var(--text); min-height: 100dvh; }
+[hidden] { display: none !important; }
+h1 { font-size: 22px; letter-spacing: -.02em; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; letter-spacing: -.01em; }
+h3 { font-size: 13px; margin: 0 0 8px; }
+a { color: var(--lime); }
+code { background: #0e1722; padding: 1px 5px; border-radius: 5px; font-size: 12px; color: #d9f3c8; overflow-wrap: anywhere; }
+pre { max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; background: #0e1722; padding: 12px; border-radius: 10px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.ok-text { color: var(--ok); } .warn-text { color: var(--warn); } .bad-text { color: var(--bad); }
+.alert { color: var(--warn); }
+.empty { color: var(--muted); margin: 8px 0; }
+.boot, .loading { color: var(--muted); padding: 24px; }
+
+/* ---------- Поля й кнопки ---------- */
+button, input, select, textarea { font: inherit; color: inherit; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap);
+  background: var(--lime); color: #172414; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 6px 14px;
+  font-weight: 700; cursor: pointer; text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:hover, .button:hover { filter: brightness(1.06); }
+button:disabled { opacity: .5; cursor: wait; }
+button:focus-visible, .button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--lime); outline-offset: 2px; }
+button.ghost, .button.ghost { background: transparent; color: var(--lime); border-color: #4f7359; }
+button.danger { background: transparent; color: var(--bad); border-color: #6b3b3b; }
+button.small-button { min-height: 30px; padding: 3px 10px; font-size: 12px; }
+/* Друге натискання підтверджує: кнопка сама питає, без спливного вікна. */
+button.armed { background: rgba(240, 196, 108, .14); color: var(--warn); border-color: var(--warn); animation: armed-pulse 1s ease-in-out infinite; }
+@keyframes armed-pulse { 50% { border-color: rgba(240, 196, 108, .35); } }
+input[type=search], input[type=text], input[type=number], select, textarea {
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-height: var(--tap); }
+/* iOS збільшує сторінку на полях дрібніше за 16 px. */
+@media (max-width: 900px) { input, select, textarea { font-size: 16px; } }
+
+/* ---------- Картки ---------- */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; min-width: 0; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.panel-head h2, .panel-head h3 { margin: 0; }
+.panel-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) { .panel { padding: 14px; border-radius: 12px; } }
+/* Ціль пошуку: коротко підсвічується після переходу. */
+.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 30% { box-shadow: 0 0 0 2px var(--lime), 0 0 24px rgba(184, 239, 134, .35); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* ---------- Плитки з числами ---------- */
+.stat-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.stat-tile { position: relative; flex: 1 1 0; min-width: 120px; display: flex; flex-direction: column; align-items: stretch; gap: 1px;
+  padding: 7px 12px 8px; min-height: 0; border: 1px solid var(--border); border-radius: 10px; text-align: left; font-weight: 400; color: var(--text);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, 0) 70%); overflow: hidden; transition: border-color .15s, transform .15s; }
+.stat-tile.clickable { cursor: pointer; }
+.stat-tile.clickable:hover { border-color: rgba(184, 239, 134, .45); transform: translateY(-1px); filter: none; }
+.stat-tile .stat-label { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.stat-tile .stat-value { font-size: 19px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat-tile .stat-extra { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-tile.main { flex-grow: 1.4; border-color: rgba(184, 239, 134, .4); background: var(--lime-tint); }
+.stat-tile.main .stat-value { color: var(--lime); font-size: 22px; }
+.stat-tile.warn { border-color: rgba(240, 196, 108, .45); } .stat-tile.warn .stat-value { color: var(--warn); }
+.stat-tile.bad { border-color: rgba(255, 143, 143, .45); } .stat-tile.bad .stat-value { color: var(--bad); }
+.stat-tile.ok .stat-extra { color: var(--ok); font-weight: 600; }
+.stat-tile .stat-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(184, 239, 134, .12); }
+.stat-tile .stat-bar i { display: block; height: 100%; background: linear-gradient(90deg, #86c890, var(--lime)); transition: width .4s; }
+
+/* ---------- Плашки стану ---------- */
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 99px; font-size: 12px; font-weight: 700;
+  background: #26303a; color: #b9c5ce; white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.pill.ok { background: #1d4637; color: var(--ok); } .pill.warn { background: #4a3d1f; color: var(--warn); }
+.pill.bad { background: #4b2427; color: var(--bad); } .pill.off { color: var(--off); } .pill.info { background: #20354a; color: var(--info); }
+.pill-button { min-height: 30px; border: 1px solid transparent; cursor: pointer; }
+.pill-button:hover { filter: brightness(1.25); border-color: currentColor; }
+.pill-button.busy { color: var(--text); background: rgba(160, 175, 190, .14); border-color: rgba(160, 175, 190, .35); cursor: progress; }
+.pill-button.busy::before { background: var(--lime); animation: pill-busy 1s ease-in-out infinite; }
+.pill-button.busy:disabled { opacity: 1; }
+@keyframes pill-busy { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+
+/* ---------- Таблиці, розкривні блоки ---------- */
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #223142; font-variant-numeric: tabular-nums; }
+th { color: #8192a3; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 800; }
+.table-wrap { overflow-x: auto; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--muted); padding: 6px 0; min-height: 30px; }
+
+/* ---------- Повідомлення ---------- */
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; max-width: 420px; margin: 0; padding: 10px 14px; border-radius: 10px;
+  background: #1d2b3a; border: 1px solid #36506a; color: var(--text); font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .2s; }
+.toast.show { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

@@ -1,0 +1,44 @@
+// Нова панель (local_admin/next): структура розділів, старі адреси ?view= і пошук по панелі.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const js = name => pathToFileURL(path.join(__dirname, '../local_admin/next/js', name)).href;
+
+// Модулям каркаса потрібні лише кілька браузерних глобалів під час імпорту.
+globalThis.window ??= { addEventListener() {} };
+globalThis.location ??= { search: '', pathname: '/next' };
+globalThis.history ??= { pushState() {}, replaceState() {} };
+globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
+globalThis.document ??= { addEventListener() {}, removeEventListener() {} };
+
+test('кожна вкладка належить одному розділу, ідентифікатори не повторюються', async () => {
+  const { SECTIONS, TABS, MOBILE_BAR, SECTION } = await import(js('routes.js'));
+  const ids = SECTIONS.flatMap(s => s.tabs.map(t => t.id));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(Object.keys(TABS).length, ids.length);
+  for (const id of MOBILE_BAR) assert.ok(SECTION[id], id);
+});
+
+test('старі адреси ведуть у нові місця', async () => {
+  const { viewFromName } = await import(js('routes.js'));
+  assert.equal(viewFromName('codes'), 'codes');
+  assert.equal(viewFromName('phrases'), 'recordings');
+  assert.equal(viewFromName('services'), 'system');   // розділ → перша вкладка
+  assert.equal(viewFromName('more'), 'more');
+  assert.equal(viewFromName('немає такого'), 'overview');
+});
+
+test('пошук знаходить копії, Telegram і пороги, а запис — в архіві', async () => {
+  const { find } = await import(js('search.js'));
+  const first = query => find(query)[0];
+  assert.equal(first('копі').view, 'backups');
+  assert.ok(find('telegram').some(e => e.view === 'system' && e.anchor === 'telegram'));
+  assert.ok(find('telegram').some(e => e.view === 'storage' && e.anchor === 'telegram-retention'));
+  assert.equal(first('пороги').view, 'settings');
+  assert.deepEqual(first('1a2b3c4d').params, { q: '1a2b3c4d' });
+  assert.deepEqual(first('№253').params, { q: '№253' });
+  assert.equal(find('ПРИВ\'ЯЗАТИ')[0].anchor, 'tailscale-users');   // регістр і апостроф не заважають
+  assert.deepEqual(find('   '), []);
+});

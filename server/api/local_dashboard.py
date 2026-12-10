@@ -37,6 +37,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ACCESS_DIR = place(config.BASE_DIR, ".radio345-local-admin")
 SESSION_DAYS = 30
 PANEL_JS = ROOT / "local_admin/js"
+# Нова панель (Preact + htm, без збірки): модулі віддаються як є, доки не замінить стару.
+NEXT_DIR = ROOT / "local_admin/next"
+NEXT_TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 
 
 def panel_script():
@@ -139,7 +142,8 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
             return Response(status_code=403)
         if request.method not in ("GET","HEAD") and request.headers.get("origin") not in allowed_origins:
             return Response(status_code=403)
-        public = request.url.path in ("/","/admin.js","/styles.css","/session")
+        public = (request.url.path in ("/","/admin.js","/styles.css","/session","/next")
+                  or request.url.path.startswith("/next/"))
         if not public and not matches(request.cookies.get(cookie,""),session):
             return Response(status_code=401)
         if (request.method not in ("GET","HEAD") and request.url.path.startswith("/api/")
@@ -191,6 +195,18 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
 
     @app.get("/styles.css")
     def styles(): return Response((ROOT/"local_admin/styles.css").read_text(),media_type="text/css")
+
+    @app.get("/next")
+    def next_home():
+        return HTMLResponse((NEXT_DIR/"index.html").read_text())
+
+    @app.get("/next/{name:path}")
+    def next_file(name: str):
+        # Лише код і стилі панелі: без даних, тому доступні до входу, як /admin.js.
+        path = (NEXT_DIR/name).resolve()
+        if not path.is_relative_to(NEXT_DIR) or path.suffix not in NEXT_TYPES or not path.is_file():
+            raise HTTPException(404)
+        return Response(path.read_text(), media_type=NEXT_TYPES[path.suffix])
 
     # HTTP-адаптери розділів незалежні; спільна доменна логіка — у shared/ і server/.
     ctx = SimpleNamespace(db_path=db_path, recordings=recordings, actor=actor, diagnostics_path=diagnostics_path, diagnostic_history=diagnostic_history, experiments_dir=experiments_dir, suggestion_worker=suggestion_worker, backup_dir=backup_dir, bot_token=bot_token, launcher_root=launcher_root, port=port)

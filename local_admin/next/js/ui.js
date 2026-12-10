@@ -1,0 +1,93 @@
+// Спільні елементи сторінок. Стиль — як в аудіоархіві: темні поверхні, лайм — акцент, а не заливка.
+import { html, signal, useEffect, useRef, useState } from "./lib.js";
+
+// ---------- Повідомлення: спливають на кілька секунд ----------
+export const toast = signal({ text: "", id: 0 });
+export function note(text) { toast.value = { text: String(text), id: toast.peek().id + 1 }; }
+
+export function Toast() {
+  const { text, id } = toast.value;
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!text) return;
+    setShown(true);
+    const timer = setTimeout(() => setShown(false), Math.min(9000, 3500 + text.length * 40));
+    return () => clearTimeout(timer);
+  }, [id]);
+  return html`<p class=${`toast${shown ? " show" : ""}`} role="status">${text}</p>`;
+}
+
+// ---------- Блоки ----------
+// Картка розділу: заголовок, дії праворуч, вміст. id — ціль для пошуку й посилань.
+export function Panel({ id, title, actions, class: cls = "", children, level = 2 }) {
+  const Heading = `h${level}`;
+  return html`<article id=${id} class=${`panel ${cls}`}>
+    ${(title || actions) && html`<div class="panel-head">
+      ${title && html`<${Heading}>${title}</${Heading}>`}
+      ${actions && html`<div class="panel-actions">${actions}</div>`}
+    </div>`}
+    ${children}
+  </article>`;
+}
+
+// Плитка з числом: tone = ok | warn | bad; main — головна (лаймова).
+export function StatTile({ label, value, extra, tone = "", main = false, bar = null, onClick, title }) {
+  const cls = `stat-tile${main ? " main" : ""}${tone ? ` ${tone}` : ""}${onClick ? " clickable" : ""}`;
+  const body = html`
+    <span class="stat-label">${label}</span>
+    <b class="stat-value">${value ?? "—"}</b>
+    ${extra && html`<span class="stat-extra">${extra}</span>`}
+    ${typeof bar === "number" && html`<span class="stat-bar"><i style=${{ width: `${Math.max(0, Math.min(100, bar * 100))}%` }}></i></span>`}`;
+  return onClick
+    ? html`<button type="button" class=${cls} title=${title} onClick=${onClick}>${body}</button>`
+    : html`<div class=${cls} title=${title}>${body}</div>`;
+}
+
+export const Pill = ({ tone = "", title, children }) => html`<span class=${`pill ${tone}`} title=${title}>${children}</span>`;
+
+export const Empty = ({ children }) => html`<p class="empty">${children}</p>`;
+
+// ---------- Кнопки ----------
+// Дія з сервером: кнопка неактивна, доки триває запит; помилка — у повідомленні.
+export function ActionButton({ onClick, busyText, class: cls = "", children, ...rest }) {
+  const [busy, setBusy] = useState(false);
+  async function run(event) {
+    if (busy) return;
+    setBusy(true);
+    try { await onClick(event); } catch (error) { note(error.message); } finally { setBusy(false); }
+  }
+  return html`<button ...${rest} type="button" class=${cls} disabled=${busy || rest.disabled} aria-busy=${busy}
+    onClick=${run}>${busy && busyText ? busyText : children}</button>`;
+}
+
+// Замість спливного вікна: перше натискання питає в самій кнопці, друге — виконує; за 4 с питання зникає.
+// Стан живе в компоненті, тож оновлення сторінки за таймером його не скидає.
+export function ArmedButton({ question = "Точно? Ще раз", onConfirm, busyText, class: cls = "ghost", children, ...rest }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function click() {
+    if (busy) return;
+    if (!armed) {
+      setArmed(true);
+      timer.current = setTimeout(() => setArmed(false), 4000);
+      return;
+    }
+    clearTimeout(timer.current);
+    setArmed(false);
+    setBusy(true);
+    try { await onConfirm(); } catch (error) { note(error.message); } finally { setBusy(false); }
+  }
+  return html`<button ...${rest} type="button" class=${`${cls}${armed ? " armed" : ""}`}
+    disabled=${busy || rest.disabled} aria-busy=${busy} onClick=${click}>${busy && busyText ? busyText : armed ? question : children}</button>`;
+}
+
+// ---------- Підсвітка цілі пошуку ----------
+export function flash(element) {
+  element.scrollIntoView({ block: "center", behavior: "smooth" });
+  element.classList.remove("flash");
+  void element.offsetWidth;   // перезапуск CSS-анімації
+  element.classList.add("flash");
+  if (element.matches("input, select, textarea, button")) element.focus({ preventScroll: true });
+}

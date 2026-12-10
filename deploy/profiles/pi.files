@@ -84,6 +84,7 @@
 /local_admin/next/js/pages/checks.js
 /local_admin/next/js/pages/codes.js
 /local_admin/next/js/pages/dictionaries.js
+/local_admin/next/js/pages/experiments.js
 /local_admin/next/js/pages/flow-model.js
 /local_admin/next/js/pages/flow.js
 /local_admin/next/js/pages/learning.js

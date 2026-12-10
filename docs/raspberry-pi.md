@@ -35,7 +35,10 @@ Python 3.13, libgpiod 2; на Bookworm (3.11) numpy з `deploy/requirements/pi.t
 
 Для роботи цілодобово (стан на Trixie, перевірено 22.11.2026):
 
-- журнал уже в пам’яті (`/run/log/journal`), log2ram не потрібен;
+- журнал на карті, але обмежений: `/etc/systemd/journald.conf.d/90-radio345.conf` —
+  `Storage=persistent`, `SystemMaxUse=200M`, `SyncIntervalSec=1min`;
+- Wi-Fi без енергозбереження й нескінченні спроби перепідключення:
+  `/etc/NetworkManager/conf.d/90-radio345.conf` — `wifi.powersave=2`, `autoconnect-retries-default=0`;
 - апаратний watchdog уже ввімкнено: `systemctl show -p RuntimeWatchdogUSec` → `1min`;
 - `sudo apt full-upgrade` після встановлення й `sudo apt install unattended-upgrades`
   (типово — лише оновлення безпеки);
@@ -46,6 +49,11 @@ Python 3.13, libgpiod 2; на Bookworm (3.11) numpy з `deploy/requirements/pi.t
 - `swapon`, `losetup`, `iw` лежать у `/usr/sbin`: без sudo — повний шлях;
 - батарейка RTC (ML2032), щоб після ввімкнення без мережі був правильний час;
 - overlay FS (лише читання) — пізніше: береже карту від вимкнення живлення, але заважає оновленням.
+
+Ці налаштування, без Bluetooth, Raspberry Pi Connect та інструментів розробника, уже вбудовані
+в образ: [deploy/image](../deploy/image/build.sh) — `sh deploy/image/build.sh` на Mac (Docker Desktop,
+≥20 ГБ вільно); результат — у `~/Documents/Radio345-образи`. Ключів і паролів в образі немає:
+користувача, SSH і Wi-Fi задає Imager («Use custom»), їх застосовує cloud-init під час першого запуску.
 
 ## Встановлення й оновлення
 

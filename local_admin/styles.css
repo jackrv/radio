@@ -1962,6 +1962,7 @@ button.armed { background: #4b2427; color: var(--bad); border: 1px solid #6b3b3b
 .setting-hint { font-size: 11px; color: var(--muted); }
 .setting-control { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
 .setting-control input[type="number"] { width: 78px; padding: 5px 8px; text-align: right; }
+.setting-control input.setting-text-input { width: 220px; max-width: 100%; padding: 5px 8px; }
 .setting-range { width: 150px; accent-color: var(--lime); }
 .setting-row.changed { box-shadow: inset 3px 0 0 var(--warn); }
 .setting-row.dirty { box-shadow: inset 3px 0 0 var(--cyan); background: rgba(140, 196, 255, .06); }

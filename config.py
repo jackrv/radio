@@ -123,6 +123,11 @@ MIN_SPEECH_MS = 500
 MAX_SEGMENT_S = 20
 PREROLL_MS = 500
 VAD_LEVEL = 2
+# Службові сигнали рації (тангента, нове повідомлення) — окремі записи без Whisper
+# із текстом із налаштувань (shared/radio_signals.py).
+RADIO_SIGNALS = True
+SIGNAL_PTT_TEXT = "Моя передача"
+SIGNAL_ALERT_TEXT = "Повідомлення"
 
 # Фільтри тексту (чорний список, короткий шум, алиаси, шаблони) живуть у SQLite й
 # редагуються в панелі; початкові значення для нової бази — shared/default_text_lists.txt.

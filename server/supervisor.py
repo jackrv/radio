@@ -82,6 +82,7 @@ class ApplicationSupervisor:
         recognition_health=None,
         on_recognition_problem=None,
         on_vad_discard=None,
+        signal_detector_factory=None,
         on_live_audio=None,
         on_received_audio=None,
         input_muted=None,
@@ -93,6 +94,8 @@ class ApplicationSupervisor:
         self.transcriber_abandon = transcriber_abandon
         self.shutdown_timeout_s = shutdown_timeout_s
         self.on_vad_discard = on_vad_discard
+        # Службові сигнали рації (shared/radio_signals.py): окремі сегменти без Whisper.
+        self.signal_detector_factory = signal_detector_factory
         # Мовлення наживо (потік для iPhone): кадри від початку VAD-сегмента до його кінця.
         self.on_live_audio = on_live_audio
         self.on_received_audio = on_received_audio
@@ -214,6 +217,8 @@ class ApplicationSupervisor:
             )
             if self.on_vad_discard is not None:
                 segmenter.on_discard = self.on_vad_discard
+            if self.signal_detector_factory is not None:
+                segmenter.signals = self.signal_detector_factory()
             return segmenter
 
         segmenter = new_segmenter()

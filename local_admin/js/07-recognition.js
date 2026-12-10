@@ -1063,11 +1063,15 @@
     TEXT_FIX_CLOSING_TURN: "Кінцеве «прийом» + випадкове слово → «прийнято, прийом»",
     TEXT_FIX_JOIN_NUMBERS: "Розірваний номер позивного разом: «Клен, 700, 73» → «Клен 773»",
     TEXT_FIX_I_BEFORE_CALLSIGN: "«і» перед позивним → «я»: «Клен 700 і Клен 708»",
+    SIGNAL_PTT_TEXT: "Тангента (власна передача) — текст запису",
+    SIGNAL_ALERT_TEXT: "Нове повідомлення на рації — текст запису",
   };
   const SETTINGS_SECTIONS = [
     { title: "Звук і нарізка на фрази", about: "Що вважати фразою — ще до Whisper.", fields: [
       ["restart", "VAD_LEVEL"], ["restart", "SILENCE_END_MS"], ["restart", "MIN_SPEECH_MS"], ["restart", "MAX_SEGMENT_S"],
       ["runtime", "MIN_RMS"], ["runtime", "LIVE_MIN_RMS"]] },
+    { title: "Сигнали рації", about: "Писк тангенти й сигнал повідомлення: окремий запис без Whisper із цим текстом. Порожньо — лише в архів.", fields: [
+      ["runtime", "SIGNAL_PTT_TEXT"], ["runtime", "SIGNAL_ALERT_TEXT"]] },
     { title: "Whisper", about: "Підказка, другий шанс і шматки відповіді, що відкидаються мовчки.", fields: [
       ["runtime", "WHISPER_RETRY_WITHOUT_PROMPT"], ["runtime", "WHISPER_PROMPT_DAILY_CODE"],
       ["runtime", "WHISPER_COMPRESSION_LIMIT"], ["runtime", "WHISPER_NO_SPEECH_PROB"], ["runtime", "WHISPER_NO_SPEECH_LOGPROB"],
@@ -1086,10 +1090,11 @@
   const SETTINGS_ELSEWHERE = new Set(["TELEGRAM_AUTO_DELETE_HOURS"]);
   const RUNTIME_CHOICES = { off: "вимкнено",  };
   let runtimeCurrent = null, restartCurrent = null;
-  const showValue = (value, limits) => limits.type === "str" ? RUNTIME_CHOICES[value] || value
+  const showValue = (value, limits) => limits.type === "text" ? `«${value}»`
+    : limits.type === "str" ? RUNTIME_CHOICES[value] || value
     : limits.type === "bool" ? (value ? "так" : "ні") : String(value).replace(".", ",");
   const settingInput = (source, key) => $(`${source === "runtime" ? "runtime" : "setting"}-${key}`);
-  const readInput = (input, limits) => limits.type === "bool" ? input.checked : limits.type === "str" ? input.value
+  const readInput = (input, limits) => limits.type === "bool" ? input.checked : limits.type === "str" || limits.type === "text" ? input.value
     : limits.type === "int" ? parseInt(input.value, 10) : Number(input.value);
   function settingSpec(source, key) {
     if (source === "runtime") {
@@ -1160,6 +1165,10 @@
         chips.append(b);
       }
       control.append(chips, input);
+    } else if (limits.type === "text") {
+      input = el("input"); input.type = "text"; input.value = value; input.maxLength = limits.max;
+      input.className = "setting-text-input";
+      control.append(input);
     } else {
       input = el("input"); input.type = "number"; input.value = value; input.required = true;
       if (limits.min !== undefined) input.min = limits.min;
@@ -1192,6 +1201,7 @@
       reset.addEventListener("click", e => {
         e.preventDefault();
         if (limits.type === "bool") input.checked = fallback;
+        else if (limits.type === "text") input.value = fallback;
         else if (limits.type === "str") control.querySelector(`[data-value="${fallback}"]`)?.click();
         else { input.value = fallback; const r = control.querySelector(".setting-range"); if (r) r.value = fallback; }
         settingsDirty();

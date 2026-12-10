@@ -195,6 +195,7 @@
 /shared/pull_backup.py
 /shared/r345_control.py
 /shared/radio_access.py
+/shared/radio_signals.py
 /shared/radio_stream.py
 /shared/receiver_control.py
 /shared/recording_trace.py

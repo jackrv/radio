@@ -19,6 +19,14 @@ import threading
 from shared.paths import place
 
 
+def signal_factory(config):
+    """Сигнали тангенти й повідомлення рації — окремими сегментами; RADIO_SIGNALS=False вимикає."""
+    if not getattr(config, "RADIO_SIGNALS", True):
+        return None
+    from shared.radio_signals import SignalDetector
+    return lambda: SignalDetector(config.SR)
+
+
 def build_node(config, log, *, segment_sink=None, stream_starter=None, supervisor_cls=None, control=None):
     """Збирає вузол; повертає (supervisor, stream) або (None, None), якщо потік не стартував."""
     from shared.audio import apply_gain
@@ -97,6 +105,7 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
         on_live_audio=live_audio,
         on_received_audio=on_received_audio,
         input_muted=stream.input_muted,
+        signal_detector_factory=signal_factory(config),
         transcriber_stop=stop.set,
         transcriber_abandon=stop.set,
         **({} if control is None else {"pause_checker": control.request, "runtime_state": control,

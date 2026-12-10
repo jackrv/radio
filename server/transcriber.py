@@ -73,6 +73,8 @@ class Transcriber:
         self._dry = False          # доробка накопиченого: без подій і Telegram
         self._deferred_idle_until = 0.0   # накопиченого немає — не питати архів щосекунди
         self.daily_code_formatter = None
+        # Текст службових сигналів рації ({"ptt": .., "alert": ..}); задає фабрика з налаштувань.
+        self.signal_texts = None
 
     @staticmethod
     def _blacklist_key(value: str) -> str:
@@ -153,6 +155,12 @@ class Transcriber:
         if not is_current():
             runtime.count("asr.stale_generation")
             runtime.asr_status("stale")
+            return
+
+        vad = getattr(pcm, "vad", None)
+        signal = vad.get("signal") if isinstance(vad, dict) else None
+        if signal:
+            self._process_signal(pcm, signal, vad)
             return
 
         audio, rms = prepare_audio(
@@ -325,6 +333,31 @@ class Transcriber:
             self.log.exception(
                 "Помилка обробки події; продовжуємо прослуховування ефіру"
             )
+
+    def _process_signal(self, pcm, signal, vad):
+        """Сигнал рації (shared/radio_signals.py): текст із налаштувань, без Whisper і виправлень."""
+        from shared.recording_trace import note
+        texts = self.signal_texts
+        if texts is None:
+            import config
+            texts = {"ptt": config.SIGNAL_PTT_TEXT, "alert": config.SIGNAL_ALERT_TEXT}
+        text = (texts.get(signal) or "").strip()
+        runtime.count(f"asr.signal_{signal}")
+        note(radio_signal=signal, signal_repeats=vad.get("repeats"), raw_text=text)
+        if not text:
+            runtime.asr_status("empty_text")
+            return
+        note(filtered_text=text, final_text=text)
+        runtime.asr_text_ready()
+        self.log.info("Сигнал рації (%s): %s", signal, text)
+        if self._dry:
+            return
+        try:
+            with runtime.timed("asr.event_processing"):
+                self.event_processor.process(text, pcm, raw_text=text)
+        except Exception:
+            runtime.count("asr.event_error")
+            self.log.exception("Помилка обробки події; продовжуємо прослуховування ефіру")
 
     def _tracked(self, pcm):
         """Обробка сегмента з відміткою початку й результату для контролю прогресу."""

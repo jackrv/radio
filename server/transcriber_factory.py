@@ -208,6 +208,7 @@ def build_transcriber(
         template_text.CLOSING_TURN = values["TEXT_FIX_CLOSING_TURN"]
         template_text.JOIN_NUMBERS = values["TEXT_FIX_JOIN_NUMBERS"]
         template_text.I_BEFORE_CALLSIGN = values["TEXT_FIX_I_BEFORE_CALLSIGN"]
+        worker.signal_texts = {"ptt": values["SIGNAL_PTT_TEXT"], "alert": values["SIGNAL_ALERT_TEXT"]}
         if code_cache["enabled"] != values["WHISPER_PROMPT_DAILY_CODE"]:
             code_cache["enabled"], code_cache["at"] = values["WHISPER_PROMPT_DAILY_CODE"], None
             update_prompt()

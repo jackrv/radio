@@ -40,6 +40,9 @@ FIELDS = {
     "TEXT_FIX_CLOSING_TURN": (bool, None, None),
     "TEXT_FIX_JOIN_NUMBERS": (bool, None, None),
     "TEXT_FIX_I_BEFORE_CALLSIGN": (bool, None, None),
+    # Вільний текст (str без варіантів): (str, None, макс. довжина).
+    "SIGNAL_PTT_TEXT": (str, None, 60),
+    "SIGNAL_ALERT_TEXT": (str, None, 60),
 }
 
 
@@ -58,6 +61,11 @@ def validate(values):
     clean = {}
     for key, value in values.items():
         kind, low, high = FIELDS[key]
+        if kind is str and low is None:
+            if type(value) is not str or len(value.strip()) > high or any(c in value for c in "\r\n\t"):
+                raise ValueError(f"{key}: текст в один рядок, до {high} символів")
+            clean[key] = " ".join(value.split())
+            continue
         if kind is str:
             if value not in low:
                 raise ValueError(f"{key}: допустимо {', '.join(low)}")
@@ -102,7 +110,8 @@ def read_runtime_settings(db_path):
     with get_db(db_path) as db:
         values, revision = _read(db)
     return {"values": values, "revision": revision, "defaults": defaults(),
-            "limits": {k: ({"type": "str", "choices": list(low)} if kind is str else
+            "limits": {k: ({"type": "text", "max": high} if kind is str and low is None else
+                           {"type": "str", "choices": list(low)} if kind is str else
                            {"min": low, "max": high, "type": kind.__name__})
                        for k, (kind, low, high) in FIELDS.items()}}
 

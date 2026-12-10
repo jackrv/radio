@@ -2,7 +2,7 @@
 
 Служба radio345-wifi (root, лише stdlib і nmcli). Якщо після ввімкнення чи обриву
 немає жодного з'єднання (Ethernet чи Wi-Fi), Pi піднімає точку доступу
-`Radio345-Setup`; будь-яка адреса в ній веде на сторінку http://10.42.0.1/ —
+`Radio345-Setup` (типово відкриту; пароль задається на сторінці); будь-яка адреса в ній веде на сторінку http://10.42.0.1/ —
 список знайдених мереж, поле прихованої мережі й пароль. Без клієнтів точка
 періодично гасне, щоб NetworkManager спробував знайомі мережі.
 """
@@ -25,7 +25,7 @@ IFACE = os.environ.get("RADIO_SETUP_WIFI_IFACE", "wlan0")
 AP_NAME = "radio345-setup"              # профіль NetworkManager
 AP_SSID = "Radio345-Setup"
 AP_ADDR = "10.42.0.1"
-PASSWORD_KEY = "RADIO_SETUP_WIFI_PASSWORD"
+PASSWORD_FILE = Path("/var/lib/radio345-wifi/ap-password")   # StateDirectory служби
 DNSMASQ_CONF = Path("/etc/NetworkManager/dnsmasq-shared.d/radio345-portal.conf")
 
 BOOT_GRACE = 60          # с після старту: NetworkManager сам під'єднує знайомі мережі
@@ -95,18 +95,6 @@ def validate(ssid: str, password: str) -> str | None:
     return None
 
 
-def read_env_value(path: Path, key: str) -> str:
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return ""
-    for line in lines:
-        name, sep, value = line.partition("=")
-        if sep and name.strip() == key:
-            return value.strip().strip("'\"")
-    return ""
-
-
 def run_cmd(args: list[str], timeout: float = 30) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
@@ -117,8 +105,8 @@ def run_cmd(args: list[str], timeout: float = 30) -> subprocess.CompletedProcess
 class WifiSetup:
     """Стан точки доступу. `run` і `clock` підмінюються в тестах."""
 
-    def __init__(self, password: str = "", run=run_cmd, clock=time.monotonic, sleep=time.sleep):
-        self.password = password
+    def __init__(self, password_file: Path = PASSWORD_FILE, run=run_cmd, clock=time.monotonic, sleep=time.sleep):
+        self.password_file = password_file
         self.sleep = sleep
         self.run = run
         self.clock = clock
@@ -132,6 +120,33 @@ class WifiSetup:
         self.ap_since = 0.0
         self.retry_until: float | None = None
         self.grace = BOOT_GRACE
+        self.was_online: bool | None = None
+
+    # --- пароль точки ---
+    @property
+    def password(self) -> str:
+        try:
+            return self.password_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    def save_password(self, password: str) -> str:
+        """Порожній — відкрита точка. Діє з наступного підняття, щоб не обірвати телефон."""
+        if password and not 8 <= len(password) <= 63:
+            return "Пароль точки — від 8 до 63 символів."
+        try:
+            if not password:
+                self.password_file.unlink(missing_ok=True)
+                return "Точка доступу буде відкритою з наступного підняття."
+            self.password_file.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(self.password_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(password + "\n")
+        except OSError as exc:
+            LOG.warning("Пароль точки не збережено: %s", exc)
+            return "Не вдалося зберегти пароль точки."
+        LOG.info("Пароль точки доступу змінено")
+        return "Пароль точки збережено: діятиме з наступного підняття."
 
     # --- nmcli ---
     def online(self) -> bool:
@@ -156,16 +171,16 @@ class WifiSetup:
                "autoconnect", "no", "ssid", AP_SSID,
                "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg", "802-11-wireless.channel", "6",
                "ipv4.method", "shared", "ipv4.addresses", f"{AP_ADDR}/24", "ipv6.method", "disabled"]
-        if self.password:
+        password = self.password
+        if password:
             add += ["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp",
-                    "wifi-sec.group", "ccmp", "wifi-sec.pmf", "disable", "wifi-sec.psk", self.password]
-        else:
-            LOG.warning("%s не задано в .env: точка доступу відкрита", PASSWORD_KEY)
+                    "wifi-sec.group", "ccmp", "wifi-sec.pmf", "disable", "wifi-sec.psk", password]
         if self.run(add).returncode != 0 or self.run(["nmcli", "connection", "up", AP_NAME], timeout=40).returncode != 0:
             LOG.error("Не вдалося підняти точку доступу %s", AP_SSID)
             return False
         self.ap_active, self.ap_since = True, self.clock()
-        LOG.info("Мережі немає: точка доступу %s, сторінка http://%s/", AP_SSID, AP_ADDR)
+        LOG.info("Мережі немає: точка доступу %s (%s), сторінка http://%s/",
+                 AP_SSID, "з паролем" if password else "відкрита", AP_ADDR)
         return True
 
     def stop_ap(self) -> None:
@@ -230,7 +245,14 @@ class WifiSetup:
                     self.stop_ap()
                     self.retry_until = now + KNOWN_RETRY
                 return
-            if self.online():
+            online = self.online()
+            if online != self.was_online:
+                if online:
+                    LOG.info("Мережа є: точка доступу не потрібна")
+                else:
+                    LOG.info("Мережі немає: точка доступу через %d с, якщо не з'явиться", self.grace)
+                self.was_online = online
+            if online:
                 self.offline_since, self.retry_until, self.grace = None, None, OFFLINE_GRACE
                 return
             if self.retry_until is not None:
@@ -279,7 +301,12 @@ def form_page(setup: WifiSetup) -> bytes:
         "<input type=text name=other placeholder='Інша чи прихована мережа' autocapitalize=off autocorrect=off>"
         "<input type=password name=password placeholder='Пароль Wi-Fi'>"
         "<button>Під'єднати</button></form>"
-        "<p><a href='/?rescan=1'>Оновити список</a></p>")
+        "<p><a href='/?rescan=1'>Оновити список</a></p>"
+        "<details><summary>Пароль точки Radio345-Setup</summary>"
+        f"<p>Зараз точка {'з паролем' if setup.password else 'відкрита'}. Порожнє поле — відкрита.</p>"
+        "<form method=post action=/ap-password>"
+        "<input type=password name=ap_password placeholder='Новий пароль точки' autocomplete=new-password>"
+        "<button>Зберегти</button></form></details>")
 
 
 def waiting_page(ssid: str) -> bytes:
@@ -318,10 +345,14 @@ def make_handler(setup: WifiSetup):
 
         def do_POST(self):
             setup.last_request = setup.clock()
-            if urlsplit(self.path).path != "/connect":
+            path = urlsplit(self.path).path
+            if path not in ("/connect", "/ap-password"):
                 return self.send(302, location=f"http://{AP_ADDR}/")
             size = min(int(self.headers.get("Content-Length") or 0), 4096)
             form = parse_qs(self.rfile.read(size).decode("utf-8", "replace"), keep_blank_values=True)
+            if path == "/ap-password":
+                setup.message = setup.save_password((form.get("ap_password") or [""])[0])
+                return self.send(200, form_page(setup))
             other = (form.get("other") or [""])[0].strip()
             ssid = other or (form.get("ssid") or [""])[0]
             password = (form.get("password") or [""])[0]
@@ -348,8 +379,8 @@ def ensure_dns_redirect() -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    root = Path(__file__).resolve().parent.parent
-    setup = WifiSetup(read_env_value(root / ".env", PASSWORD_KEY))
+    setup = WifiSetup()
+    LOG.info("Служба Wi-Fi запущена: точка %s %s", AP_SSID, "з паролем" if setup.password else "без пароля")
     ensure_dns_redirect()
     server: ThreadingHTTPServer | None = None
     while True:

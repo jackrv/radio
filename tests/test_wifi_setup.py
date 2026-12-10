@@ -43,9 +43,12 @@ class Clock:
         return self.t
 
 
-def make(nm, password="synthetic-pass"):
+def make(nm, tmp_path, password="synthetic-pass"):
     clock = Clock()
-    return ws.WifiSetup(password, run=nm, clock=clock, sleep=lambda s: None), clock
+    file = tmp_path / "ap-password"
+    if password:
+        file.write_text(password + "\n")
+    return ws.WifiSetup(file, run=nm, clock=clock, sleep=lambda s: None), clock
 
 
 def test_terse_parsing_and_scan_order():
@@ -65,9 +68,9 @@ def test_validate():
     assert ws.validate("TestNet", "") is None and ws.validate("TestNet", "12345678") is None
 
 
-def test_hotspot_only_after_grace_and_not_when_online():
+def test_hotspot_only_after_grace_and_not_when_online(tmp_path):
     nm = FakeNm(online=True)
-    setup, clock = make(nm)
+    setup, clock = make(nm, tmp_path)
     clock.t += ws.BOOT_GRACE + 1
     setup.step()
     assert not setup.ap_active
@@ -83,18 +86,18 @@ def test_hotspot_only_after_grace_and_not_when_online():
     assert setup.networks[0].ssid == "TestNet"
 
 
-def test_open_hotspot_without_password():
+def test_open_hotspot_without_password(tmp_path):
     nm = FakeNm()
-    setup, clock = make(nm, password="")
+    setup, clock = make(nm, tmp_path, password="")
     clock.t += ws.BOOT_GRACE + 1
     setup.step()
     add = next(c for c in nm.calls if c[:3] == ["nmcli", "connection", "add"])
     assert setup.ap_active and "wpa-psk" not in add
 
 
-def test_idle_hotspot_retries_known_networks_then_returns():
+def test_idle_hotspot_retries_known_networks_then_returns(tmp_path):
     nm = FakeNm()
-    setup, clock = make(nm)
+    setup, clock = make(nm, tmp_path)
     clock.t += ws.BOOT_GRACE + 1
     setup.step()
     clock.t += ws.AP_IDLE_RETRY + 1
@@ -112,15 +115,15 @@ def test_idle_hotspot_retries_known_networks_then_returns():
     assert setup.ap_active
 
 
-def test_connect_success_and_failure_cleanup():
+def test_connect_success_and_failure_cleanup(tmp_path):
     nm = FakeNm()
-    setup, _ = make(nm)
+    setup, _ = make(nm, tmp_path)
     assert setup.connect("TestNet", "12345678", hidden=False)
     cmd = next(c for c in nm.calls if "connect" in c)
     assert cmd[cmd.index("connect") + 1] == "TestNet" and "hidden" not in cmd
 
     nm = FakeNm(connect_ok=False)
-    setup, _ = make(nm)
+    setup, _ = make(nm, tmp_path)
     assert not setup.connect("TestNet", "wrongpass", hidden=True)
     assert ["nmcli", "connection", "delete", "uuid", "u-new"] in nm.calls
     assert ["nmcli", "connection", "delete", "uuid", "u-old"] not in nm.calls
@@ -128,9 +131,9 @@ def test_connect_success_and_failure_cleanup():
     assert "hidden" in next(c for c in nm.calls if "connect" in c)
 
 
-def test_portal_redirects_and_form():
+def test_portal_redirects_and_form(tmp_path):
     nm = FakeNm()
-    setup, _ = make(nm)
+    setup, _ = make(nm, tmp_path)
     setup.networks = [ws.Network("Test<Net>", 80, True)]
     started = []
     setup.request_connect = lambda ssid, pw, hidden: started.append((ssid, pw, hidden))
@@ -156,13 +159,18 @@ def test_portal_redirects_and_form():
         assert status == 200 and started[-1] == ("Test<Net>", "12345678", False)
         call("POST", "/connect", "ssid=Test%3CNet%3E&password=&other=HiddenNet")
         assert started[-1] == ("HiddenNet", "", True)
+        status, _, body = call("POST", "/ap-password", "ap_password=synthetic-pass")
+        assert status == 200 and setup.password == "synthetic-pass" and "з паролем" in body
     finally:
         server.shutdown()
         server.server_close()
 
 
-def test_read_env_value(tmp_path):
-    env = tmp_path / ".env"
-    env.write_text("A=1\nRADIO_SETUP_WIFI_PASSWORD='synthetic-pass'\n")
-    assert ws.read_env_value(env, ws.PASSWORD_KEY) == "synthetic-pass"
-    assert ws.read_env_value(tmp_path / "none", ws.PASSWORD_KEY) == ""
+def test_save_password(tmp_path):
+    setup, _ = make(FakeNm(), tmp_path, password="")
+    assert "8" in setup.save_password("short") and setup.password == ""
+    setup.save_password("synthetic-pass")
+    assert setup.password == "synthetic-pass"
+    assert (tmp_path / "ap-password").stat().st_mode & 0o777 == 0o600
+    setup.save_password("")
+    assert setup.password == "" and not (tmp_path / "ap-password").exists()

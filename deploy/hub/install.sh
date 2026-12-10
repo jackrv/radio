@@ -31,13 +31,7 @@ case "${1:-}" in
     *) echo "Невідомий параметр: $1"; exit 2 ;;
 esac
 case " $units " in *" radio345-wifi "*)   # точка доступу, коли мережі немає
-    command -v nmcli >/dev/null || { echo "Не знайдено nmcli (NetworkManager)"; exit 1; }
-    if ! grep -q '^RADIO_SETUP_WIFI_PASSWORD=..*' "$root/.env" 2>/dev/null; then
-        pass=$(LC_ALL=C tr -dc 0-9 </dev/urandom | head -c 10)
-        echo "RADIO_SETUP_WIFI_PASSWORD=$pass" >> "$root/.env"
-        chown "$user" "$root/.env"
-        echo "Пароль точки доступу Radio345-Setup: $pass (у .env; запишіть на корпусі)"
-    fi ;;
+    command -v nmcli >/dev/null || { echo "Не знайдено nmcli (NetworkManager)"; exit 1; } ;;
 esac
 for unit in $units; do
     sed "s|@USER@|$user|g; s|@ROOT@|$root|g" "$root/deploy/hub/$unit.service" > "/etc/systemd/system/$unit.service"

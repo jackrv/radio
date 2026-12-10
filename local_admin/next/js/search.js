@@ -4,9 +4,10 @@ import { html, useEffect, useMemo, useRef, useState } from "./lib.js";
 import { SECTIONS } from "./routes.js";
 import { navigate, route } from "./router.js";
 import { narrow } from "./media.js";
+import { SETTINGS_ENTRIES } from "./settings-meta.js";
 
 // Картки й дії всередині вкладок: anchor — id елемента на сторінці.
-// Параметри «Порогів» додасть сторінка налаштувань, коли її перенесуть (SETTINGS_ENTRIES).
+// Параметри «Порогів» — із settings-meta.js (SETTINGS_ENTRIES).
 const ANCHORS = [
   { title: "Пристрій і його служби", view: "system", anchor: "devices", keywords: "pi перезапустити зупинити запустити ефір бот тунель звук гул вхід" },
   { title: "Служби й моделі", view: "system", anchor: "workers", keywords: "whisper qwen воркер модель" },
@@ -23,7 +24,7 @@ const ANCHORS = [
   { title: "Пауза мікрофона", view: null, mobileView: "more", path: "Меню", anchor: "pause", keywords: "призупинити приймач тиша" },
   { title: "Історія рішень оператора", view: "checks", anchor: "attention-history", keywords: "готово потребує уваги" },
 ];
-export const SETTINGS_ENTRIES = [];
+export { SETTINGS_ENTRIES };
 
 const norm = text => String(text || "").toLowerCase().replace(/[’'`ʼ]/g, "").replace(/ё/g, "е");
 

@@ -18,7 +18,7 @@ const dayLabel = day => (day === localDay() ? "сьогодні" : `${day.slice(
 
 // Архів із чітко заданими фільтрами: попередній пошук чи вид не ховають потрібне.
 function openRecordings({ view = "", period = "", search = "" } = {}) {
-  const params = Object.fromEntries(Object.entries({ kind: view, period, search }).filter(([, v]) => v));
+  const params = Object.fromEntries(Object.entries({ kind: view, period, q: search }).filter(([, v]) => v));
   navigate("recordings", { params });
 }
 

@@ -41,4 +41,7 @@ test('пошук знаходить копії, Telegram і пороги, а з�
   assert.deepEqual(first('№253').params, { q: '№253' });
   assert.equal(find('ПРИВ\'ЯЗАТИ')[0].anchor, 'tailscale-users');   // регістр і апостроф не заважають
   assert.deepEqual(find('   '), []);
+  // Кожен параметр «Порогів» знаходиться за назвою чи ключем і веде до свого поля.
+  assert.ok(find('min_rms').some(e => e.view === 'settings' && e.anchor === 'set-MIN_RMS'));
+  assert.equal(first('тиша до завершення').anchor, 'set-SILENCE_END_MS');
 });

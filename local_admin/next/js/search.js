@@ -22,6 +22,13 @@ const ANCHORS = [
   { title: "Додати користувача", view: "users", anchor: "user-add", keywords: "новий доступ" },
   // На комп'ютері повзунок у бічному меню (лишаємось на вкладці), на телефоні — на сторінці «Ще».
   { title: "Пауза мікрофона", view: null, mobileView: "more", path: "Меню", anchor: "pause", keywords: "призупинити приймач тиша" },
+  // Окремі списки «Фільтрів тексту» й словники — одразу потрібний список.
+  ...[["blacklist", "Фрази-галюцинації", "чорний список whisper"], ["short_garbage", "Короткий шум", "шум кхм"], ["aliases", "Аліаси тексту", "заміни варіанти"],
+    ["callsign_aliases", "Аліаси позивних", "почутий варіант"], ["phrase_patterns", "Шаблони фраз", "передача {п}"],
+    ["phrase_templates", "Шаблони зворотів", "обороти м'які"], ["whisper_prompt", "Підказка Whisper", "prompt"]]
+    .map(([list, title, keywords]) => ({ title, view: "texts", params: { list }, keywords: `фільтри тексту ${keywords}` })),
+  ...[["callsigns", "Словник позивних", "позивні номери"], ["commands", "Словник команд", "команди"], ["telegram", "Telegram /watch", "підписники watch"]]
+    .map(([list, title, keywords]) => ({ title, view: "dictionaries", params: { list }, keywords: `словники ${keywords}` })),
   { title: "Історія рішень оператора", view: "checks", anchor: "attention-history", keywords: "готово потребує уваги" },
 ];
 export { SETTINGS_ENTRIES };

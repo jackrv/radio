@@ -56,6 +56,7 @@
 /local_admin/next/css/archive.css
 /local_admin/next/css/base.css
 /local_admin/next/css/data.css
+/local_admin/next/css/lists.css
 /local_admin/next/css/overview.css
 /local_admin/next/css/services.css
 /local_admin/next/css/settings.css
@@ -73,11 +74,14 @@
 /local_admin/next/js/jobs.js
 /local_admin/next/js/labels.js
 /local_admin/next/js/lib.js
+/local_admin/next/js/lists/editor.js
+/local_admin/next/js/lists/lines.js
 /local_admin/next/js/main.js
 /local_admin/next/js/media.js
 /local_admin/next/js/page.js
 /local_admin/next/js/pages/backups.js
 /local_admin/next/js/pages/checks.js
+/local_admin/next/js/pages/dictionaries.js
 /local_admin/next/js/pages/flow-model.js
 /local_admin/next/js/pages/flow.js
 /local_admin/next/js/pages/mentions.js
@@ -89,6 +93,7 @@
 /local_admin/next/js/pages/storage.js
 /local_admin/next/js/pages/system.js
 /local_admin/next/js/pages/telegram.js
+/local_admin/next/js/pages/texts.js
 /local_admin/next/js/receiver.js
 /local_admin/next/js/router.js
 /local_admin/next/js/routes.js

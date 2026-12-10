@@ -1,4 +1,4 @@
-// «Служби → Стан»: пристрій, на якому працює панель (Pi), його служби й звук, оновлення, моделі й Telegram.
+// «Служби → Стан»: пристрій, на якому працює панель (Pi), його служби й звук, оновлення й моделі. Telegram — своя вкладка.
 // Сценарій «дві машини» (режими Pi/Mac, переїзд дому, картка Mac) прибрано 10.12.2026: усе працює на Pi.
 // Дані оновлюються за таймером, але картки не перебудовуються: розкриті блоки, вибір звуку
 // й кнопки «натисніть ще раз» лишаються як були.
@@ -300,14 +300,13 @@ function piSelfRows(u, notes) {
   return rows;
 }
 
-// ---------- Моделі й потоки, Telegram (зі знімка діагностики приймача) ----------
+// ---------- Моделі й потоки (зі знімка діагностики приймача) ----------
 const GAUGE_TONE = { ready: "ok", loading: "warn", waiting: "warn", paused: "warn", disabled: "", error: "bad" };
 function ModelsPanel({ data, launcher }) {
   const d = data.diagnostics || {}, g = d.gauges || {};
   const fresh = d.updated_at && now() - d.updated_at < 120;
   const alive = value => (!fresh ? ["немає свіжих даних", "warn"] : value === false ? ["зупинено", "bad"] : value === true ? ["працює", "ok"] : ["—", ""]);
   const [asr, asrTone] = alive(g["workers.transcriber_alive"]);
-  const [tg, tgTone] = alive(g["workers.telegram_alive"]);
   const frames = g["audio.frames_dropped"] ?? 0, segments = g["audio.segments_dropped"] ?? 0;
   const model = (key, where) => {
     const state = g[`models.${key}`];
@@ -322,7 +321,6 @@ function ModelsPanel({ data, launcher }) {
     </div>
     <div class="rows compact">
       ${upRow("wave", "Розпізнавання", "черга фраз → Whisper → текст", asrTone, html`<${Chip} tone=${asrTone}>${asr}<//>`)}
-      ${upRow("telegram", "Відправка в Telegram", "голосові й виправлення", tgTone, html`<${Chip} tone=${tgTone}>${tg}<//>`)}
       ${upRow("disk", "Втрати звуку", "кадри / сегменти за сесію", frames || segments ? "bad" : "ok",
         html`<${Chip} tone=${frames || segments ? "bad" : "ok"} mono>${num(frames)} / ${num(segments)}<//>`)}
     </div>
@@ -335,42 +333,6 @@ function ModelsPanel({ data, launcher }) {
         <dt>Ревізія налаштувань</dt><dd><code>${g["runtime_settings.revision"] ?? "—"}</code></dd>
       </dl>
     </details>
-  </article>`;
-}
-
-function TelegramPanel({ data }) {
-  const c = data.diagnostics?.counters || {}, t = data.telegram_sync || {};
-  const pollFailures = Object.entries(c).filter(([k]) => k.startsWith("telegram.getUpdates.") && !k.endsWith("attempts") && !k.endsWith("http_200"))
-    .reduce((sum, [, v]) => sum + v, 0);
-  const blocked = c["telegram.recipient_blocked"] || 0;
-  async function sync(mode) {
-    const result = await request(`/api/telegram-sync/${mode}`, "POST");
-    note(mode === "retry" ? `Повернуто в чергу: ${result.count}. Приймач оновить повідомлення у фоні.` : `Пропущено: ${result.count}. Текст у базі збережено.`);
-    await refresh("/api/overview");
-  }
-  const healthy = !t.exhausted && !pollFailures;
-  return html`<article class="panel" id="telegram">
-    <div class="panel-head"><h2><${Icon} name="telegram" size=${18} />Telegram</h2>
-      <span class="head-note"><${Chip} tone=${healthy ? "ok" : "bad"}>${healthy ? "без збоїв" : "є збої"}<//></span></div>
-    <div class="stat-row tiles-3">
-      <${StatTile} main label="Голосових за сесію" value=${num(c["telegram.sendVoice.api_confirmed"] || 0)} />
-      <${StatTile} label="Правки в черзі" value=${num(t.pending)} extra="оновлення старих повідомлень" />
-      <${StatTile} label="Не вдалося" value=${num(t.exhausted)} extra="після 8 спроб" tone=${t.exhausted ? "bad" : ""} />
-    </div>
-    <div class="facts">
-      <span class=${pollFailures ? "bad-text" : ""}>Збоїв опитування бота: <b>${num(pollFailures)}</b></span>
-      <span class=${blocked ? "bad-text" : ""}>Заблокували бота: <b>${num(blocked)}</b></span>
-      <span>Копій повідомлень: <b>${num(t.copies)}</b></span>
-      <span>Службових повідомлень: <b>${num(c["telegram.alert_sent"] || 0)}</b></span>
-    </div>
-    ${t.skipped > 0 && html`<p class="muted small">Пропущено за вашим рішенням: ${t.skipped} оновлень старих копій. Нова правка знову стане в чергу.</p>`}
-    ${t.exhausted > 0 && html`
-      <p class="muted small">Вичерпано 8 спроб оновити виправлений текст у старих повідомленнях. Правки в базі збережені. Оберіть повтор або пропуск цих оновлень.</p>
-      <div class="row-actions">
-        <${ActionButton} class="ghost" onClick=${() => sync("retry")}>Повторити невдалі оновлення<//>
-        <${ArmedButton} question="Пропустити? Ще раз" onConfirm=${() => sync("skip")}>Пропустити ці оновлення<//>
-      </div>`}
-    <button type="button" class="link-button small" onClick=${() => navigate("storage", { anchor: "telegram-retention" })}>Автоочищення копій у Telegram →</button>
   </article>`;
 }
 
@@ -390,7 +352,6 @@ export default function System() {
     <div class="sys-main">
       <div class="sys-col">
         <${DevicesPanel} d=${devices} launcher=${launcher} session=${data?.diagnostics?.started_at} />
-        ${data && html`<${TelegramPanel} data=${data} />`}
       </div>
       <div class="sys-col">
         <${UpdatesPanel} d=${devices} piUpdates=${piUpdates} />

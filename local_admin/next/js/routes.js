@@ -24,12 +24,13 @@ export const SECTIONS = [
     { id: "preview", title: "Mini App", page: "preview", keywords: "очима ролі перегляд" },
   ] },
   { id: "services", title: "Служби", tabs: [
-    { id: "system", title: "Стан", page: "system", keywords: "pi пристрій служби моделі whisper telegram бот оновлення перезапуск зупинка звук" },
+    { id: "system", title: "Стан", page: "system", keywords: "pi пристрій служби моделі whisper оновлення перезапуск зупинка звук" },
+    { id: "telegram", title: "Telegram", page: "telegram", keywords: "telegram бот канал повідомлення голосові копії автовидалення черга правок" },
     { id: "flow", title: "Схема", page: "flow", keywords: "рух даних живий стан" },
   ] },
   { id: "data", title: "Дані", tabs: [
     { id: "backups", title: "Резервні копії", page: "backups", keywords: "копії бази бекап backup відновлення" },
-    { id: "storage", title: "Сховище", page: "storage", keywords: "диск очищення цілісність wav telegram видалення" },
+    { id: "storage", title: "Сховище", page: "storage", keywords: "диск очищення цілісність wav видалення" },
     { id: "sessions", title: "Діагностика", page: "sessions", keywords: "історія сесій лічильники json затримки" },
   ] },
   { id: "settings", title: "Налаштування", tabs: [

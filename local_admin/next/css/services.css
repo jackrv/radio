@@ -150,3 +150,12 @@
 .flow .device-title { font-size: 15px; }
 .flow-node.device.idle rect { stroke-dasharray: 5 5; }
 .flow-edge.talk { animation-direction: reverse; }
+
+/* «Служби → Telegram»: одна панель — стан, збої, автовидалення копій. */
+.tg-page { max-width: 1100px; }
+.tg-failed { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; padding: 6px 10px; border-radius: 10px;
+  border: 1px solid rgba(255, 143, 143, .35); background: rgba(255, 143, 143, .06); }
+.tg-retention { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #34485c; }
+/* Назви моделей довгі — дрібніше й в один рядок (повна назва в підказці). */
+#workers .stat-tile .stat-value { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#workers .stat-tile { padding: 7px 12px 8px; }

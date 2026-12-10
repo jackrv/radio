@@ -1,9 +1,9 @@
-// «Дані → Сховище»: ліміт аудіоархіву й автоматичне очищення, копії в Telegram, цілісність архіву, логи й диск.
-import { html, useEffect, useState } from "../lib.js";
+// «Дані → Сховище»: ліміт аудіоархіву й автоматичне очищення, цілісність архіву, логи й диск.
+import { html } from "../lib.js";
 import { request } from "../api.js";
-import { refresh, useResource } from "../store.js";
+import { useResource } from "../store.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
-import { ActionButton, Chip, Panel, Row, StatTile, note } from "../ui.js";
+import { Chip, Panel, Row, StatTile } from "../ui.js";
 import { Icon } from "../icons.js";
 import { num, storageSize } from "../format.js";
 
@@ -59,31 +59,6 @@ function Archive({ audio }) {
     </details>`;
 }
 
-// Автовидалення копій фраз у Telegram: година налаштування набуває чинності за кілька секунд.
-function TelegramRetention() {
-  const settings = useResource("/api/runtime-settings", 60000).data.value;
-  const saved = settings?.values?.TELEGRAM_AUTO_DELETE_HOURS ?? 0;
-  const [hours, setHours] = useState(null);
-  useEffect(() => setHours(null), [saved]);
-  const value = hours ?? String(saved);
-  const changed = settings && Number(value) !== Number(saved);
-  async function save() {
-    await request("/api/runtime-settings", "PUT", { values: { TELEGRAM_AUTO_DELETE_HOURS: Number(value) }, expected_revision: settings.revision });
-    await refresh("/api/runtime-settings");
-    note("Строк збереження копій у Telegram оновлено.");
-  }
-  return html`<${Panel} id="telegram-retention" title=${html`<${Icon} name="telegram" size=${18} />Копії в Telegram`}>
-    <div class="inline-field">
-      <label for="telegram-hours">Видаляти копії фраз через</label>
-      <input id="telegram-hours" type="number" min="0" max="47" inputmode="numeric" value=${value} disabled=${!settings}
-        onInput=${e => setHours(e.currentTarget.value)} />
-      <span class="muted">год</span>
-      ${changed && html`<${ActionButton} busyText="Зберігаю…" onClick=${save}>Зберегти<//>`}
-    </div>
-    <p class="muted small">0 — вимкнено; 1–47 — увімкнено. Лише копії з відомим часом доставки. Аудіоархів і навчання не видаляються.</p>
-  <//>`;
-}
-
 function Inventory() {
   const task = useServerJob({ kind: "archive_inventory", start: () => request("/api/archive-inventory", "POST") });
   const r = task.job?.status === "done" ? task.job.result : null;
@@ -124,7 +99,6 @@ export default function Storage() {
         : html`<p class="muted">Завантаження…</p>`}
     <//>
     <div class="sys-grid data-grid">
-      <${TelegramRetention} />
       <${Inventory} />
       ${s && html`<${Other} s=${s} />`}
     </div>

@@ -52,7 +52,7 @@ export const SECTIONS = [
   { id: "events", icon: "telegram", title: "Події й сповіщення", about: "Коли фраза стає подією й повідомленням.", fields: [
     ["runtime", "COOLDOWN_S"], ["runtime", "LOG_CALLSIGNS_ONLY"], ["runtime", "PHRASE_FRESH_S"]] },
 ];
-// Має своє місце: «Дані → Сховище» поруч з іншими строками зберігання.
+// Має своє місце: «Служби → Telegram» поруч зі станом відправки.
 export const ELSEWHERE = new Set(["TELEGRAM_AUTO_DELETE_HOURS"]);
 export const CHOICES = { off: "вимкнено" };
 // Зручний діапазон повзунка: [мін, макс, крок]. Поле числа поруч приймає й значення поза ним (у межах limits).

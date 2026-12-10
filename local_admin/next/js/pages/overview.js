@@ -155,8 +155,8 @@ function Problems({ data }) {
   const items = [];
   if (health !== "ok" && health !== "unknown") items.push(["Розпізнавання", { stuck: "зависло", failing: "помилки" }[health] || health, "bad", () => navigate("system", { anchor: "workers" })]);
   if (state === "listening" && age !== null && age > 120) items.push(["Метрики", `не оновлювались ${ago(age)}`, "warn", () => navigate("sessions")]);
-  if (fresh && g["workers.telegram_alive"] === false) items.push(["Telegram", "потік зупинено", "bad", () => navigate("system", { anchor: "telegram" })]);
-  else if (sync.exhausted) items.push(["Telegram", `не дійшло правок: ${sync.exhausted}`, "bad", () => navigate("system", { anchor: "telegram" })]);
+  if (fresh && g["workers.telegram_alive"] === false) items.push(["Telegram", "потік зупинено", "bad", () => navigate("telegram")]);
+  else if (sync.exhausted) items.push(["Telegram", `не дійшло правок: ${sync.exhausted}`, "bad", () => navigate("telegram")]);
   if (backupAge === null || backupAge > 30 * 3600) items.push(["Копія бази", backupAge === null ? "немає" : `${ago(backupAge)} тому`, backupAge === null ? "bad" : "warn", () => navigate("backups")]);
   if (!items.length) return null;
   return html`<div class="ov-health warn" role="status">

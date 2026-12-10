@@ -23,7 +23,7 @@ function urlFor(view, params) {
   return location.pathname + (text ? `?${text}` : "");
 }
 
-// navigate("codes"), navigate("recordings", { params: { q: "253" } }), navigate("system", { anchor: "telegram" }).
+// navigate("codes"), navigate("recordings", { params: { q: "253" } }), navigate("telegram").
 // anchor — id елемента на сторінці: прокрутимо до нього й підсвітимо, щойно з'явиться.
 export function navigate(view, { params = {}, anchor = null, replace = false } = {}) {
   view = viewFromName(view);

@@ -34,8 +34,8 @@ test('пошук знаходить копії, Telegram і пороги, а з�
   const { find } = await import(js('search.js'));
   const first = query => find(query)[0];
   assert.equal(first('копі').view, 'backups');
-  assert.ok(find('telegram').some(e => e.view === 'system' && e.anchor === 'telegram'));
-  assert.ok(find('telegram').some(e => e.view === 'storage' && e.anchor === 'telegram-retention'));
+  assert.ok(find('telegram').some(e => e.view === 'telegram' && !e.anchor));   // своя вкладка «Служби → Telegram»
+  assert.ok(find('telegram').some(e => e.view === 'telegram' && e.anchor === 'telegram-retention'));
   assert.equal(first('пороги').view, 'settings');
   assert.deepEqual(first('1a2b3c4d').params, { q: '1a2b3c4d' });
   assert.deepEqual(first('№253').params, { q: '№253' });

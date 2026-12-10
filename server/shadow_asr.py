@@ -14,6 +14,7 @@ from collections import Counter
 from contextlib import closing
 from statistics import median
 
+from shared import daily_codes
 from shared.audio import prepare_audio
 from shared.instance_lock import acquire_instance_lock
 from shared.paths import place
@@ -46,6 +47,11 @@ def open_results(path, now):
                 raw_text TEXT, text TEXT
             )""")
             results.execute("CREATE INDEX IF NOT EXISTS shadow_pending ON clips(status, captured_at, id)")
+            columns = {row[1] for row in results.execute("PRAGMA table_info(clips)")}
+            # Оцінки сегментів — для перевірки правила вигадок на немовленні; prompted — чи була підказка кодів.
+            for name, kind in (("segments", "TEXT"), ("prompted", "INTEGER")):
+                if name not in columns:
+                    results.execute(f"ALTER TABLE clips ADD COLUMN {name} {kind}")
         return results
     except BaseException:
         results.close()
@@ -65,14 +71,36 @@ def enqueue(archive, results, now):
                            WHERE status='pending' AND captured_at < ?""", (now, now - MAX_WAIT_S))
 
 
-def recognize_next(archive, results, recognize, clock=time.time):
-    item = results.execute("""SELECT id FROM clips WHERE status='pending'
+def code_prompt(db_path, cache=None, clock=time.monotonic):
+    """prompt_for(captured_at): коди доби запису через кому (без постійних), як у навчанні tiny v2."""
+    cache = {} if cache is None else cache
+
+    def prompt_for(captured_at):
+        day = daily_codes.local_day(captured_at)
+        cached = cache.get(day)
+        if cached is None or clock() - cached[0] >= 60:
+            try:
+                with closing(read_only(db_path, timeout=0.5)) as db:
+                    row = db.execute("SELECT codes FROM daily_codes WHERE day=?", (day,)).fetchone()
+                codes = json.loads(row[0]) if row else []
+            except (sqlite3.Error, OSError, ValueError) as exc:
+                LOG.warning("Коди доби для тіньової підказки не прочитано: %s", type(exc).__name__)
+                codes = cached[1] if cached else []
+            cache[day] = cached = (clock(), [c for c in codes if isinstance(c, str)])
+        return ", ".join(cached[1]) or None
+
+    return prompt_for
+
+
+def recognize_next(archive, results, recognize, clock=time.time, prompt_for=None):
+    item = results.execute("""SELECT id, captured_at FROM clips WHERE status='pending'
                               ORDER BY captured_at,id LIMIT 1""").fetchone()
     if item is None:
         return False
     ident = item["id"]
+    prompt = prompt_for(item["captured_at"]) if prompt_for else None
     started = clock()
-    raw = text = duration = None
+    raw = text = duration = segments = None
     try:
         with wave.open(str(archive / (ident + ".wav")), "rb") as audio:
             if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (1, 2, SAMPLE_RATE):
@@ -88,7 +116,8 @@ def recognize_next(archive, results, recognize, clock=time.time):
         status = "invalid_audio"
     else:
         try:
-            raw, text = recognize(prepare_audio(pcm, 0, True)[0])
+            raw, text, *rest = recognize(prepare_audio(pcm, 0, True)[0], prompt)
+            segments = json.dumps(rest[0]) if rest else None
         except (RuntimeError, ValueError) as exc:
             LOG.warning("Тіньове розпізнавання пропустило фрагмент: %s", type(exc).__name__)
             status = "recognition_error"
@@ -96,8 +125,9 @@ def recognize_next(archive, results, recognize, clock=time.time):
             status = "done"
     finished = clock()
     with results:
-        results.execute("""UPDATE clips SET finished_at=?,audio_s=?,inference_s=?,status=?,raw_text=?,text=?
-                           WHERE id=?""", (finished, duration, finished - started, status, raw, text, ident))
+        results.execute("""UPDATE clips SET finished_at=?,audio_s=?,inference_s=?,status=?,raw_text=?,text=?,
+                           segments=?,prompted=? WHERE id=?""",
+                        (finished, duration, finished - started, status, raw, text, segments, int(bool(prompt)), ident))
     return True
 
 
@@ -106,13 +136,14 @@ def load_recognizer(model_path):
 
     model = WhisperModel(str(model_path), device="cpu", compute_type="int8", cpu_threads=2)
 
-    def recognize(audio):
+    def recognize(audio, prompt=None):
         segments, _ = model.transcribe(audio, language="uk", temperature=0.0, condition_on_previous_text=False,
-                                       vad_filter=False)
+                                       vad_filter=False, initial_prompt=prompt)
         parts = [{"text": s.text, "avg_logprob": s.avg_logprob,
                   "no_speech_prob": s.no_speech_prob, "compression_ratio": s.compression_ratio}
                  for s in segments]
-        return " ".join(s["text"].strip() for s in parts).strip(), extract_text({"segments": parts})
+        scores = [{k: round(s[k], 4) for k in ("avg_logprob", "no_speech_prob", "compression_ratio")} for s in parts]
+        return " ".join(s["text"].strip() for s in parts).strip(), extract_text({"segments": parts}), scores
 
     return recognize
 
@@ -187,11 +218,12 @@ def main():
     try:
         with closing(open_results(path, time.time())) as results:
             recognize = load_recognizer(target / "model")
+            prompt_for = code_prompt(Path(config.DB_PATH))
             LOG.info("Тіньовий приймач tiny готовий")
             while not stopping.is_set():
                 if (archive / "index.sqlite3").is_file():
                     enqueue(archive, results, time.time())
-                    if recognize_next(archive, results, recognize):
+                    if recognize_next(archive, results, recognize, prompt_for=prompt_for):
                         continue
                 stopping.wait(2)
     finally:

@@ -61,8 +61,12 @@ def read_pcm(path):
         return audio.readframes(audio.getnframes()), duration
 
 
-def prepare(archive, output, seed=345, profile=None):
-    """profile — лише цей канал запису (shared.capture_profiles); інакше всі, з підсумком по каналах."""
+def prepare(archive, output, seed=345, profile=None, negative_ratio=4, prompt_of=None):
+    """profile — лише цей канал запису (shared.capture_profiles); інакше всі, з підсумком по каналах.
+
+    negative_ratio — до 1 запису немовлення на стільки записів мовлення у train/validation.
+    prompt_of(record) — необов’язкова підказка запису (напр. коди його доби); еталон у неї не потрапляє.
+    """
     archive, output = Path(archive).resolve(), Path(output).resolve()
     if output.exists():
         raise FileExistsError('Каталог набору вже існує')
@@ -83,7 +87,8 @@ def prepare(archive, output, seed=345, profile=None):
             continue
         candidates.append({'id': r['id'], 'created': r['created'], 'label': label, 'profile': r.get('profile'),
                            'text': text, 'duration_s': duration, 'split': partition(r['created'], seed),
-                           'pcm_sha256': hashlib.sha256(pcm).hexdigest(), 'source': str(source)})
+                           'pcm_sha256': hashlib.sha256(pcm).hexdigest(), 'source': str(source),
+                           'prompt': prompt_of(r) if prompt_of else None})
     rows, duplicates = separate_duplicates(candidates)
     rejected.update(duplicates)
     rejected['boundary'] = sum(r['split'] == 'boundary' for r in rows)
@@ -94,7 +99,7 @@ def prepare(archive, output, seed=345, profile=None):
         negatives = [r for r in rows if r['split'] == split and r['label'] != 'speech']
         # Test тут — лише список виключення; його не скорочуємо і не копіюємо.
         if split != 'test':
-            negatives = rng.sample(negatives, min(len(negatives), len(speech) // 4))
+            negatives = rng.sample(negatives, min(len(negatives), len(speech) // negative_ratio))
         selected.extend(speech + negatives)
     for split in ('train', 'validation'):
         if not any(r['split'] == split and r['label'] == 'speech' for r in selected):
@@ -115,7 +120,8 @@ def prepare(archive, output, seed=345, profile=None):
     manifest = output / 'manifest.json'
     manifest.write_text(json.dumps(selected, ensure_ascii=False, indent=2))
     manifest.chmod(0o600)
-    summary = {'seed': seed, 'profile': profile, 'rejected': dict(rejected),
+    summary = {'seed': seed, 'profile': profile, 'negative_ratio': negative_ratio,
+               'prompted': sum(bool(r.get('prompt')) for r in selected), 'rejected': dict(rejected),
                'manifest_sha256': hashlib.sha256(manifest.read_bytes()).hexdigest(),
                'splits': {s: {'labels': dict(Counter(r['label'] for r in selected if r['split'] == s)),
                               'seconds': round(sum(r['duration_s'] for r in selected if r['split'] == s), 2),
@@ -142,14 +148,27 @@ def checked_manifest(dataset, seed):
     return rows
 
 
-def target_sequence(tokenizer, text, label, max_context):
+def target_sequence(tokenizer, text, label, max_context, prompt=None):
+    """(inputs, targets, masked): перші masked цілей — підказка, вони не входять у втрату.
+
+    Підказка — як initial_prompt у faster-whisper: <|startofprev|> + encode(' ' + prompt).
+    """
+    prefix = [tokenizer.sot_prev] + tokenizer.encode(' ' + prompt.strip()) if prompt else []
     if label == 'speech':
-        sequence = list(tokenizer.sot_sequence_including_notimestamps) + tokenizer.encode(text) + [tokenizer.eot]
+        sequence = prefix + list(tokenizer.sot_sequence_including_notimestamps) + tokenizer.encode(text) + [tokenizer.eot]
     else:
-        sequence = [tokenizer.sot, tokenizer.no_speech, tokenizer.eot]
+        sequence = prefix + [tokenizer.sot, tokenizer.no_speech, tokenizer.eot]
     if len(sequence) - 1 > max_context:
         raise ValueError('Еталон не вміщується у контекст; текст не обрізається')
-    return sequence[:-1], sequence[1:]
+    return sequence[:-1], sequence[1:], len(prefix)
+
+
+def uses_prompt(row, seed, epoch, rate):
+    """Детерміновано: чи подавати підказку рядка в цій епосі (validation — epoch=-1)."""
+    if not rate or not row.get('prompt'):
+        return False
+    digest = hashlib.sha256(f'prompt:{seed}:{epoch}:{row["id"]}'.encode()).digest()
+    return int.from_bytes(digest[:8], 'big') / 2**64 < rate
 
 
 def train(args):
@@ -192,7 +211,9 @@ def _train(args):
         if row['split'] not in ('train', 'validation'):
             continue
         try:
-            row['inputs'], row['targets'] = target_sequence(tokenizer, row['text'], row['label'], model.dims.n_text_ctx)
+            for key, prompt in (('plain', None), ('prompted', row.get('prompt') if args.prompt_rate else None)):
+                if key == 'plain' or prompt:
+                    row[key] = target_sequence(tokenizer, row['text'], row['label'], model.dims.n_text_ctx, prompt)
         except ValueError:
             too_long += 1
             continue
@@ -209,7 +230,7 @@ def _train(args):
     (output / 'params.json').write_text(json.dumps(provenance, indent=2))
     optimizer = optim.AdamW(learning_rate=args.learning_rate, weight_decay=0.01)
 
-    def example(row):
+    def example(row, epoch):
         path = (dataset / row['audio']).resolve()
         if not path.is_relative_to(dataset):
             raise ValueError('Шлях аудіо за межами набору')
@@ -218,10 +239,13 @@ def _train(args):
             raise ValueError('Змінено аудіо набору')
         audio, _ = prepare_audio(pcm, 0, True)
         mel = pad_or_trim(log_mel_spectrogram(audio, n_mels=80, padding=N_SAMPLES)[:N_FRAMES], N_FRAMES, axis=0)
-        return mel[None], mx.array([row['inputs']]), mx.array([row['targets']])
+        inputs, targets, masked = row['prompted' if uses_prompt(row, args.seed, epoch, args.prompt_rate) else 'plain']
+        weights = [0.0] * masked + [1.0] * (len(targets) - masked)
+        return mel[None], mx.array([inputs]), mx.array([targets]), mx.array([weights])
 
-    def loss_fn(m, mel, inputs, targets):
-        return nn.losses.cross_entropy(m(mel, inputs), targets, reduction='mean')
+    def loss_fn(m, mel, inputs, targets, weights):
+        losses = nn.losses.cross_entropy(m(mel, inputs), targets, reduction='none')
+        return (losses * weights).sum() / weights.sum()
 
     value_grad = nn.value_and_grad(model, loss_fn)
 
@@ -229,10 +253,11 @@ def _train(args):
         model.eval()
         numerator = denominator = 0
         for row in validation:
-            inputs = example(row)
+            inputs = example(row, -1)
             loss = float(loss_fn(model, *inputs).item())
-            numerator += loss * len(row['targets'])
-            denominator += len(row['targets'])
+            count = float(inputs[3].sum().item())
+            numerator += loss * count
+            denominator += count
         model.train()
         value = numerator / denominator
         if not math.isfinite(value):
@@ -267,7 +292,7 @@ def _train(args):
                 index = (step - 1) * args.accumulate + micro
                 epoch, offset = divmod(index, len(training))
                 order = np.random.default_rng(args.seed + epoch).permutation(len(training))
-                loss, grads = value_grad(model, *example(training[int(order[offset])]))
+                loss, grads = value_grad(model, *example(training[int(order[offset])], epoch))
                 mx.eval(loss, grads)
                 value = float(loss.item())
                 if not math.isfinite(value):
@@ -315,6 +340,7 @@ def main():
     prep.add_argument('--archive', default=str(config.RECORDINGS_DIR))
     prep.add_argument('--output', required=True)
     prep.add_argument('--seed', type=int, default=345)
+    prep.add_argument('--negative-ratio', type=int, default=4)
     prep.add_argument('--profile', help='лише цей канал запису: mac-mic, pi-webcam… (docs/data.md)')
     run = subs.add_parser('train')
     run.add_argument('--dataset', required=True)
@@ -328,14 +354,17 @@ def main():
     run.add_argument('--validate-every', type=int, default=25)
     run.add_argument('--val-limit', type=int, default=32)
     run.add_argument('--seed', type=int, default=345)
+    run.add_argument('--prompt-rate', type=float, default=0.0, help='частка прикладів із підказкою рядка набору')
     args = parser.parse_args()
     if args.command == 'prepare':
-        print(json.dumps(prepare(args.archive, args.output, args.seed, args.profile), indent=2, ensure_ascii=False))
+        print(json.dumps(prepare(args.archive, args.output, args.seed, args.profile, args.negative_ratio), indent=2, ensure_ascii=False))
     else:
         for key in ('steps', 'accumulate', 'validate_every', 'val_limit', 'max_seconds', 'max_memory_gb', 'learning_rate'):
             value = getattr(args, key)
             if not math.isfinite(value) or value <= 0:
                 parser.error(f'{key}: потрібне скінченне додатне значення')
+        if not 0 <= args.prompt_rate <= 1:
+            parser.error('prompt_rate: від 0 до 1')
         train(args)
 
 

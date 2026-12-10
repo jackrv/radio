@@ -53,19 +53,37 @@ def test_boundary_guard_excludes_only_non_test_blocks():
 
 @pytest.fixture
 def tokenizer():
-    return SimpleNamespace(sot=1, no_speech=8, eot=9,
+    return SimpleNamespace(sot=1, no_speech=8, eot=9, sot_prev=0,
                            sot_sequence_including_notimestamps=(1, 2, 3, 4),
                            encode=lambda text: [5, 6, 7])
 
 
 def test_speech_teacher_forcing_targets_shift_without_losing_eot(tokenizer):
-    inputs, targets = ft.target_sequence(tokenizer, 'Вишня 210', 'speech', 448)
+    inputs, targets, masked = ft.target_sequence(tokenizer, 'Вишня 210', 'speech', 448)
+    assert masked == 0
     assert inputs == [1, 2, 3, 4, 5, 6, 7]
     assert targets == [2, 3, 4, 5, 6, 7, 9]
 
 
 def test_negative_teaches_nospeech_immediately_after_sot(tokenizer):
-    assert ft.target_sequence(tokenizer, '', 'noise', 448) == ([1, 8], [8, 9])
+    assert ft.target_sequence(tokenizer, '', 'noise', 448) == ([1, 8], [8, 9], 0)
+
+
+def test_prompt_is_prefixed_like_faster_whisper_and_masked(tokenizer):
+    inputs, targets, masked = ft.target_sequence(tokenizer, '', 'noise', 448, prompt=' 11 22 ')
+    assert inputs == [0, 5, 6, 7, 1, 8]
+    assert targets == [5, 6, 7, 1, 8, 9]
+    assert masked == 4 and targets[masked:] == [8, 9]
+
+
+def test_prompt_choice_is_deterministic_and_respects_rate():
+    row = {'id': 'a' * 32, 'prompt': '11 22'}
+    assert not ft.uses_prompt(row, 345, 0, 0.0)
+    assert ft.uses_prompt(row, 345, 0, 1.0)
+    assert not ft.uses_prompt({'id': 'b', 'prompt': None}, 345, 0, 1.0)
+    picks = [ft.uses_prompt({'id': str(i), 'prompt': 'x'}, 345, 0, 0.5) for i in range(400)]
+    assert picks == [ft.uses_prompt({'id': str(i), 'prompt': 'x'}, 345, 0, 0.5) for i in range(400)]
+    assert 150 < sum(picks) < 250
 
 
 def test_long_reference_is_rejected_without_silent_truncation(tokenizer):

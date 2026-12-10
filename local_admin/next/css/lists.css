@@ -101,7 +101,7 @@
 .codes-help > summary { font-size: 12.5px; color: var(--muted); }
 
 /* «Навчання»: фільтри станів, пошук і таблиця на висоту вікна */
-.learning-page { display: grid; gap: 8px; }
+.learning-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .learning-bar { display: grid; gap: 6px; }
 .learning-note { margin-left: auto; white-space: nowrap; }
 .nav-chip.warn:not(.on) b { color: var(--warn); } .nav-chip.bad:not(.on) b { color: var(--bad); }

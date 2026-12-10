@@ -58,6 +58,7 @@
 /local_admin/next/css/data.css
 /local_admin/next/css/lists.css
 /local_admin/next/css/overview.css
+/local_admin/next/css/quality.css
 /local_admin/next/css/services.css
 /local_admin/next/css/settings.css
 /local_admin/next/css/shell.css
@@ -89,6 +90,7 @@
 /local_admin/next/js/pages/mentions.js
 /local_admin/next/js/pages/more.js
 /local_admin/next/js/pages/overview.js
+/local_admin/next/js/pages/quality.js
 /local_admin/next/js/pages/recordings.js
 /local_admin/next/js/pages/sessions.js
 /local_admin/next/js/pages/settings.js

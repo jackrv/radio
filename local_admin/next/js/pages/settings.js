@@ -65,12 +65,13 @@ function Field({ spec, value, dirty, set, reset, stats }) {
   </div>`;
 }
 
-export default function Settings() {
+export default function Settings({ params = {} }) {
   const runtime = useResource(RUNTIME, 15000).data.value;
   const summary = useResource(SUMMARY, 60000).data.value;
   const stats = useResource(STATS, 300000).data.value;
   const [draft, setDraft] = useState({});
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(params.q || "");
+  useEffect(() => { if (params.q) setQuery(params.q); }, [params.q]);   // перехід зі звіту впливу правил
   // Один розділ на екрані — без довгої прокрутки; пошук показує збіги з усіх розділів.
   const [current, setCurrent] = useState(() => { try { return localStorage.getItem("radio345:settings-section"); } catch (_) { return null; } });
   const open = id => { setCurrent(id); setQuery(""); try { localStorage.setItem("radio345:settings-section", id); } catch (_) { /* сесія */ } };

@@ -12,6 +12,7 @@ import html
 import logging
 import os
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -89,6 +90,31 @@ def is_online(device_text: str) -> bool:
         if len(parts) >= 3 and parts[0] in ("ethernet", "wifi") and parts[1] == "connected" and parts[2] != AP_NAME:
             return True
     return False
+
+
+def nmcli_error(text: str) -> str:
+    """Рядок «Error: …» з відповіді nmcli; підказки «Hint: …» пропускаються."""
+    lines = [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("Hint:")]
+    return next((l for l in lines if l.startswith("Error:")), lines[-1] if lines else "немає відповіді")
+
+
+def explain(reason: str) -> str:
+    low = reason.lower()
+    if "secrets were required" in low or "802-1x supplicant" in low or "psk" in low and "invalid" in low:
+        return "схоже, невірний пароль."
+    if "no network with ssid" in low or "not found" in low:
+        return "мережу не знайдено — Pi далеко від роутера чи назва з помилкою."
+    if "timeout" in low or "timed out" in low:
+        return "роутер не відповів вчасно — спробуйте ще раз ближче до нього."
+    return "перевірте пароль і відстань до роутера."
+
+
+class QuietServer(ThreadingHTTPServer):
+    """Телефон часто рве з'єднання (перевірки captive portal, зникнення точки): без трасування в журналі."""
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 def key_mgmt(security: str) -> str:
@@ -227,9 +253,9 @@ class WifiSetup:
             return True
         for uuid in self.uuids() - before:
             self.run(["nmcli", "connection", "delete", "uuid", uuid])
-        reason = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["немає відповіді"]
-        LOG.warning("Не вдалося під'єднатися до «%s»: %s", ssid, reason[0])
-        self.message = f"Не вдалося під'єднатися до «{ssid}»: перевірте пароль і відстань до роутера."
+        reason = nmcli_error(result.stderr + "\n" + result.stdout)
+        LOG.warning("Не вдалося під'єднатися до «%s»: %s", ssid, reason)
+        self.message = f"Не вдалося під'єднатися до «{ssid}»: {explain(reason)}"
         self.start_ap()
         return False
 
@@ -472,7 +498,7 @@ def main() -> None:
         setup.step()
         if setup.ap_active and server is None:
             try:
-                server = ThreadingHTTPServer((AP_ADDR, 80), make_handler(setup))
+                server = QuietServer((AP_ADDR, 80), make_handler(setup))
                 threading.Thread(target=server.serve_forever, daemon=True).start()
             except OSError as exc:
                 LOG.error("Сторінка налаштування не стартувала: %s", exc)

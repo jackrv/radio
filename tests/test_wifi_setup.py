@@ -192,3 +192,11 @@ def test_save_password(tmp_path):
     assert (tmp_path / "ap-password").stat().st_mode & 0o777 == 0o600
     setup.save_password("")
     assert setup.password == "" and not (tmp_path / "ap-password").exists()
+
+
+def test_nmcli_error_skips_hint_and_explains():
+    text = "Error: Connection activation failed: Secrets were required, but not provided.\nHint: use 'journalctl -xe'\n"
+    reason = ws.nmcli_error(text)
+    assert reason.startswith("Error:") and "пароль" in ws.explain(reason)
+    assert "не знайдено" in ws.explain(ws.nmcli_error("Error: No network with SSID 'TestNet' found."))
+    assert ws.nmcli_error("") == "немає відповіді"

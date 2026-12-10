@@ -64,6 +64,14 @@ export function useResource(path, every = 10000) {
   return r;
 }
 
+// Свіжі дані, отримані іншим запитом (напр. /api/devices?fresh=true), — у ресурс без зайвого запиту.
+export function put(path, value) {
+  const r = resource(path), text = JSON.stringify(value);
+  if (text !== r.text) { r.text = text; r.data.value = value; }
+  r.at = Date.now();
+  r.loadedAt.value = r.at;
+}
+
 // Позачергово: після запису чи на вимогу. Повертає проміс із даними.
 export const refresh = path => resource(path).load();
 // Усі активні ресурси, що починаються з prefix (напр. "/api/devices").

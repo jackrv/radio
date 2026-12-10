@@ -1,0 +1,126 @@
+/* «Служби»: пристрої, служби, оновлення, моделі, Telegram, схема. Спільні дрібниці (kv, рядки стану, перемикач) — теж тут. */
+
+/* ---------- Спільне ---------- */
+.kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; font-size: 13px; }
+.kv > span:nth-child(odd) { color: var(--muted); }
+.kv > span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.link-button { background: none; border: 0; padding: 0; min-height: 0; margin-top: 10px; color: var(--lime); font-weight: 600; }
+.link-button:hover { text-decoration: underline; filter: none; }
+.switch { position: relative; display: inline-flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; padding: 6px 12px;
+  color: #c9d6e2; border: 1px solid #3d5266; background: #172433; border-radius: 99px; cursor: pointer; user-select: none; max-width: 100%; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch:has(input:checked) { color: var(--text); background: #253b31; border-color: var(--lime2); }
+.switch:has(input:focus-visible) { outline: 2px solid var(--lime); outline-offset: 2px; }
+/* Рядок стану з дією праворуч; лівий край — колір стану. */
+.state-list { display: grid; gap: 4px; }
+/* Назва над поясненням, дія праворуч: так рядок читається і у вузькій картці, і на телефоні. */
+.state-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 40px;
+  padding: 4px 0 4px 10px; border-left: 3px solid var(--border); }
+.state-row > .state-name { grid-column: 1; }
+.state-row > .muted { grid-column: 1; grid-row: 2; }
+.state-row > .state-action { grid-column: 2; grid-row: 1 / span 2; }
+.state-row.new { border-left-color: var(--lime); background: linear-gradient(90deg, rgba(184, 239, 134, .08), transparent 70%); }
+.state-row.warn { border-left-color: var(--warn); }
+.state-row.busy { border-left-color: var(--cyan); }
+.state-name { font-weight: 600; }
+.state-action:empty { display: none; }
+.update-packages { margin: 4px 0 0; padding-left: 18px; columns: 2; font-size: 12px; color: var(--muted); }
+
+/* ---------- Сітка карток ---------- */
+.sys-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.sys-grid > .panel { margin-bottom: 0; }
+.panel.sys { padding: 14px 16px; }
+@media (max-width: 1300px) { .sys-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .sys-grid { grid-template-columns: 1fr; } .sys-grid > .panel { margin-bottom: 0; } }
+
+/* ---------- Режим і переїзд ---------- */
+.mode-bar { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.mode-bar p { margin: 0; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.segmented > button { border-radius: 0; background: transparent; color: var(--muted); border: 0; border-left: 1px solid var(--border); font-weight: 600; }
+.segmented > button:first-child { border-left: 0; }
+.segmented > button.selected { background: var(--lime-tint); color: var(--lime); box-shadow: inset 0 -2px 0 var(--lime); }
+.segmented > button.armed { color: var(--warn); background: rgba(240, 196, 108, .14); }
+.move-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 12px;
+  border: 1px solid var(--cyan); border-radius: 10px; color: var(--cyan); font-size: 13px; }
+.move-state.bad { border-color: var(--warn); color: var(--warn); }
+
+/* ---------- Пристрої ---------- */
+.device-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.device-grid.single { grid-template-columns: minmax(0, 1fr); }
+.pi-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+.pi-split > .panel { margin-bottom: 0; }
+@media (max-width: 1100px) { .pi-split { grid-template-columns: 1fr; } }
+.device { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); min-width: 0; }
+.device.home { border-color: var(--lime2); background: linear-gradient(160deg, rgba(184, 239, 134, .07), transparent 60%), var(--surface2); }
+.device-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.device-head h3 { margin: 0; font-size: 18px; }
+.device p { margin: 0; }
+.device-line { font-weight: 600; }
+.service-list { display: grid; margin: 6px 0; border-top: 1px solid var(--border); }
+.service-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 38px;
+  border-bottom: 1px solid var(--border); }
+.service-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+.service-dot.on { background: var(--ok); }
+.service-dot.wait { background: var(--warn); animation: pill-busy 1s ease-in-out infinite; }
+.service-buttons { display: flex; gap: 4px; min-width: 68px; justify-content: flex-end; }
+.icon-button { width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0; line-height: 1; }
+.icon-button.armed { width: auto; padding: 0 10px; font-size: 12px; }
+.device-audio-box summary, .device-all summary { color: var(--muted); }
+.device-audio { display: grid; gap: 8px; margin: 6px 0 4px; }
+.device-audio label:not(.switch) { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.device-audio select { width: 100%; }
+.device-audio > button { justify-self: start; }
+.device-audio > .switch { justify-self: start; }
+.device-ask { margin-top: 6px; padding: 12px; border: 1px solid #4f7359; border-radius: 10px; display: grid; gap: 8px; background: var(--lime-tint); }
+.device-ask ul { margin: 0; padding-left: 18px; }
+.device-all { margin-top: 12px; }
+.device-all .row-actions { margin-top: 6px; }
+
+/* ---------- Телефон ---------- */
+@media (max-width: 900px) {
+  .device-grid { grid-template-columns: 1fr; }
+  .device { padding: 12px; }
+  .service-row { min-height: 48px; }
+  .icon-button { width: 44px; min-width: 44px; height: 44px; font-size: 16px; }
+  .service-buttons { min-width: 92px; gap: 6px; }
+  .mode-bar { display: grid; }
+  .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .update-packages { columns: 1; }
+}
+
+/* ---------- Схема ---------- */
+.flow-scroll { overflow-x: auto; }
+.flow { display: block; width: 100%; max-width: 1200px; max-height: 70vh; margin: 8px auto; }
+.flow text { fill: var(--text); text-anchor: middle; font-size: 13px; }
+.flow .flow-title { font-size: 17px; font-weight: 600; }
+.flow .flow-sub { fill: var(--muted); }
+.flow .flow-home-title { fill: var(--cyan); font-size: 16px; font-weight: 600; text-anchor: start; }
+.flow-home { fill: #142036; stroke: var(--cyan); stroke-width: 2; stroke-dasharray: 7 6; }
+.flow-node { color: var(--off); }
+.flow-node rect { fill: var(--surface2); stroke: currentColor; stroke-width: 1.5; transition: stroke .3s; }
+.flow-node circle { fill: currentColor; }
+.flow-node.ok, .flow-legend .ok { color: var(--ok); }
+.flow-node.busy, .flow-legend .busy { color: var(--lime); }
+.flow-node.warn, .flow-legend .warn { color: var(--warn); }
+.flow-node.bad, .flow-legend .bad { color: var(--bad); }
+.flow-node.busy rect { stroke-width: 3; filter: drop-shadow(0 0 7px rgba(184, 239, 134, .5)); }
+.flow-level-now { font-weight: 600; font-variant-numeric: tabular-nums; }
+.flow-level-track { fill: var(--surface2); stroke: var(--border); }
+.flow .flow-level-bar { fill: var(--off); transition: width .25s linear, fill .3s; }
+.flow-level.above .flow-level-bar { fill: var(--lime); }
+.flow-level.clip .flow-level-bar { fill: var(--bad); }
+.flow-level-mark { stroke: var(--warn); stroke-width: 2; }
+.flow-level.off .flow-level-bar, .flow-level.off .flow-level-mark { visibility: hidden; }
+.flow-edge { fill: none; stroke: var(--border); stroke-width: 3; stroke-linecap: round; }
+.flow-edge.on { stroke: var(--lime); stroke-width: 4; stroke-dasharray: 5 9; animation: flow-run .7s linear infinite; }
+@keyframes flow-run { to { stroke-dashoffset: -14; } }
+.flow-phones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.flow-phone-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; padding: 8px 12px; border: 1px solid var(--border);
+  border-radius: 12px; min-width: 160px; max-width: 100%; }
+.flow-phone-card strong { overflow-wrap: anywhere; }
+.flow-phone-card > .small { grid-column: 2; }
+.flow-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; }
+.flow-legend span::before { content: "● "; }
+@media (max-width: 700px) { .flow { max-height: none; } .flow .flow-sub { font-size: 14px; } }

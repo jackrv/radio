@@ -45,6 +45,14 @@ export function StatTile({ label, value, extra, tone = "", main = false, bar = n
 
 export const Pill = ({ tone = "", title, children }) => html`<span class=${`pill ${tone}`} title=${title}>${children}</span>`;
 
+// Пари «назва — значення»: [[назва, значення, tone]], tone = ok | warn | bad.
+export const KV = ({ rows }) => html`<div class="kv">${rows.filter(Boolean).map(([key, value, tone]) => html`
+  <span key=${`k${key}`}>${key}</span><span key=${`v${key}`} class=${tone ? `${tone}-text` : ""}>${value}</span>`)}</div>`;
+
+// Рядок стану з дією праворуч: tone = new | warn | busy.
+export const StateRow = ({ title, text, tone = "", children }) => html`<div class=${`state-row ${tone}`}>
+  <span class="state-name">${title}</span><span class="muted small">${text}</span><span class="state-action">${children}</span></div>`;
+
 export const Empty = ({ children }) => html`<p class="empty">${children}</p>`;
 
 // ---------- Кнопки ----------

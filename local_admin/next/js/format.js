@@ -17,3 +17,9 @@ export const stamp = unix => new Date(unix * 1000).toLocaleString("uk-UA",
 export const clock = unix => new Date(unix * 1000).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
 // Рядок часу з бази (UTC без зони) → unix.
 export const utcTs = text => (text ? Date.parse(text.replace(" ", "T") + "Z") / 1000 : null);
+
+// Розміри: файли копій — КБ/МБ; диск і архів — МіБ/ГіБ.
+export const size = bytes => (typeof bytes !== "number" ? "—" : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} МБ` : `${Math.round(bytes / 1024)} КБ`);
+export const storageSize = value => (typeof value !== "number" ? "—"
+  : value >= 1073741824 ? `${(value / 1073741824).toFixed(2)} ГіБ` : `${(value / 1048576).toFixed(1)} МіБ`);
+export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));

@@ -80,6 +80,7 @@
 /local_admin/next/js/main.js
 /local_admin/next/js/media.js
 /local_admin/next/js/page.js
+/local_admin/next/js/pages/activity.js
 /local_admin/next/js/pages/backups.js
 /local_admin/next/js/pages/checks.js
 /local_admin/next/js/pages/codes.js
@@ -91,6 +92,7 @@
 /local_admin/next/js/pages/mentions.js
 /local_admin/next/js/pages/more.js
 /local_admin/next/js/pages/overview.js
+/local_admin/next/js/pages/preview.js
 /local_admin/next/js/pages/quality.js
 /local_admin/next/js/pages/recordings.js
 /local_admin/next/js/pages/sessions.js
@@ -99,6 +101,8 @@
 /local_admin/next/js/pages/system.js
 /local_admin/next/js/pages/telegram.js
 /local_admin/next/js/pages/texts.js
+/local_admin/next/js/pages/users.js
+/local_admin/next/js/people.js
 /local_admin/next/js/receiver.js
 /local_admin/next/js/router.js
 /local_admin/next/js/routes.js

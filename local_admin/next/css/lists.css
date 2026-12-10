@@ -121,3 +121,66 @@
   .learning-note { display: none; }
   .learning-table { overflow-x: auto; }
 }
+
+/* ---------- Люди ---------- */
+.users-page, .activity-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.users-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.users-archived { margin-left: auto; }
+.user-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.user-add input { width: 150px; }
+.user-who input.user-name { min-height: 26px; padding: 2px 6px; font-weight: 700; border-color: transparent; background: transparent; }
+.user-who input.user-name:hover, .user-who input.user-name:focus { border-color: var(--border); background: var(--surface2); }
+.user-row .switch { justify-content: center; padding: 6px 8px; }
+.user-listeners { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.users-list { padding: 2px 10px; margin: 0; }
+@media (min-width: 1001px) { .users-list { max-height: calc(100dvh - 290px); overflow-y: auto; scrollbar-width: thin; } }
+.user-row { display: grid; grid-template-columns: 84px minmax(110px, 1fr) 130px 140px 64px 136px auto; gap: 6px; align-items: center;
+  padding: 6px 0; border-top: 1px solid var(--border); }
+.user-row:first-child { border-top: 0; }
+.user-row.off .user-who b { opacity: .6; }
+.user-row.dirty { box-shadow: inset 3px 0 0 var(--warn); padding-left: 6px; }
+.user-row.archived { grid-template-columns: minmax(0, 1fr) auto; }
+.user-row select { min-height: 30px; min-width: 0; padding-left: 6px; padding-right: 4px; }
+.user-row .user-actions button { padding: 0 10px; min-height: 30px; }
+.user-who input.user-name::placeholder { color: var(--text); opacity: .8; }
+.user-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.user-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-ts { color: var(--muted); }
+.user-ts-x { min-height: 0; padding: 0 5px; margin-left: 2px; }
+.user-actions { display: flex; gap: 4px; }
+.user-access { justify-content: center; }
+.user-ts-panel { padding: 6px 10px; margin: 0; }
+.user-ts-panel h3 { margin: 0 0 4px; font-size: 13px; }
+.user-ts-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
+.user-ts-row .user-who { min-width: 180px; }
+.users-help, .act-help { margin: 0; }
+@media (max-width: 1000px) {
+  .user-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .user-row > .user-who { grid-column: 1 / -1; grid-row: 1; }
+  .user-row > .user-actions, .user-row > select:last-of-type { grid-column: 1 / -1; }
+  .user-actions > * { flex: 1; }
+  .user-add input, .user-add select { flex: 1 1 140px; }
+}
+.act-people .nav-chip.off { opacity: .6; }
+.act-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.act-facts .link-button { min-height: 0; padding: 0; }
+.act-facts b.ok { color: var(--lime); } .act-facts b.bad { color: var(--bad); }
+.act-total { margin-left: auto; white-space: nowrap; }
+.act-table { padding: 4px 8px; margin: 0; }
+@media (min-width: 1001px) { .act-table { max-height: calc(100dvh - 300px); overflow-y: auto; scrollbar-width: thin; } }
+.act-table td { vertical-align: top; }
+.act-table td .link-button { min-height: 0; padding: 0; }
+.preview-page { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.preview-side { flex: 1 1 260px; display: grid; gap: 6px; max-width: 420px; }
+.preview-side p { margin: 0; }
+iframe.phone-preview { flex: 0 1 400px; width: 400px; max-width: 100%; height: calc(100dvh - 175px); min-height: 480px; border: 1px solid var(--border); border-radius: 18px; background: #0d1410; }
+.preview-side .seg { justify-self: start; }
+.act-filters { display: flex; gap: 8px; align-items: center; }
+.act-table td .link-button { display: inline; vertical-align: baseline; }
+@media (max-width: 700px) {
+  .act-total { display: none; }
+  .act-table thead { display: none; }
+  .act-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; padding: 4px 0; border-top: 1px solid var(--border); }
+  .act-table td { padding: 1px 2px; border: 0; }
+  .act-table td:nth-child(4):not(:empty) { grid-column: 1 / -1; }
+}

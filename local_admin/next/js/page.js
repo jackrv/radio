@@ -7,7 +7,7 @@ import { TABS } from "./routes.js";
 import { flash } from "./ui.js";
 
 // Вкладки, уже перенесені в нову панель (модуль pages/<page>.js). Решта — посилання на стару.
-const PORTED = new Set(["overview", "recordings", "mentions", "dictionaries", "codes", "texts", "learning", "quality", "experiments", "settings", "checks", "more", "system", "telegram", "flow", "backups", "storage", "sessions"]);
+const PORTED = new Set(["overview", "recordings", "mentions", "dictionaries", "codes", "texts", "learning", "quality", "experiments", "settings", "checks", "more", "system", "telegram", "flow", "backups", "storage", "sessions", "users", "activity", "preview"]);
 // Нові вкладки, яких у старій панелі немає окремо.
 const OLD_VIEW = { backups: "storage", telegram: "system" };
 

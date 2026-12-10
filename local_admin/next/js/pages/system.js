@@ -1,4 +1,5 @@
-// «Служби → Стан»: де працює система (Mac, Pi), служби кожного пристрою, оновлення, моделі й Telegram.
+// «Служби → Стан»: пристрій, на якому працює панель (Pi), його служби й звук, оновлення, моделі й Telegram.
+// Сценарій «дві машини» (режими Pi/Mac, переїзд дому, картка Mac) прибрано 10.12.2026: усе працює на Pi.
 // Дані оновлюються за таймером, але картки не перебудовуються: розкриті блоки, вибір звуку
 // й кнопки «натисніть ще раз» лишаються як були.
 import { html, signal, useEffect, useState } from "../lib.js";
@@ -6,7 +7,7 @@ import { request } from "../api.js";
 import { put, refresh, resource, useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { ActionButton, ArmedButton, KV, Panel, Pill, StateRow, note } from "../ui.js";
-import { ago, fix, now, num, size, sleep, stamp, storageSize } from "../format.js";
+import { ago, fix, now, num, sleep, stamp, storageSize } from "../format.js";
 
 const DEVICES = "/api/devices";
 const PROCESS_NAMES = { node: "Ефір", asr: "Розпізнавання й бот", panel: "Панель", api: "API Mini App", tunnel: "Тунель Mini App", worker: "Whisper" };
@@ -14,12 +15,6 @@ const CONTROLLED = { mac: ["worker", "node", "asr", "api", "tunnel"], pi: ["node
 const VERB_TEXT = { start: "Запустити", stop: "Зупинити", restart: "Перезапустити" };
 const VERB_ICON = { start: "▶", stop: "■", restart: "↻" };
 const PENDING_TEXT = { start: "запускається…", stop: "зупиняється…", restart: "перезапускається…" };
-const HOME_CORE = ["asr", "api", "node"];   // без них дім працює не повністю
-const MOVE_PHASE = { checking: "перевіряю", stopping: "зупиняю служби", copying: "копіюю базу", installing: "записую базу",
-  starting: "запускаю служби", rolling_back: "повертаю, як було" };
-const MODE_NAMES = { pi: "Працює Pi", mac: "Усе на Mac", off: "Вимкнено" };
-const MODE_HINTS = { pi: "Ефір, бот і база — на Pi, Mac лише розпізнає (Whisper).", mac: "Усе працює на Mac, Pi відпочиває.",
-  off: "Ефір, бот і розпізнавання зупинено на обох. Панель працює." };
 const UPDATE_PHASE = { copying: "беру з GitHub", sending: "передаю на Pi", checking: "перевіряю", restarting: "перезапускаю служби" };
 const SYSTEM_PHASE = { checking: "перевіряю оновлення…", upgrading: "оновлюю систему, кілька хвилин…" };
 const SERVICE_MODE = { r345: "r345", systemd: "systemd (Pi)", none: "запущено окремо" };
@@ -30,8 +25,6 @@ const shortModel = name => (name || "—").replace(/^mlx-community\//, "").repla
 
 // Команда службі видима від натискання до підтвердженого результату, а не до відповіді на запит.
 const pending = signal({});
-// Питання про перенесення дому — у картці пристрою, куди переносимо.
-const moveAsk = signal(null);
 
 // true — виконано, false — не вийшло, null — ще триває.
 function serviceDone(p, verb, pid) {
@@ -71,85 +64,17 @@ async function runService(name, process, verb) {
   return done;
 }
 
-function serviceNeed(name, process, p, d) {
-  if (process === "panel") return p.alive ? "працює" : "зупинено";
-  const home = d.marker || d.home;
-  if (p.blocked && !p.alive) return ["asr", "api"].includes(process) && home && home !== name ? `дім на ${deviceTitle(home)}` : "зайнято на іншому пристрої";
-  if (process === "tunnel") return p.alive ? "працює" : d.mode === name ? "за потреби" : "не потрібно";
-  if (!d.needed) return p.alive ? "працює" : "зупинено";
-  return p.alive ? (d.needed[name].includes(process) ? "працює" : "працює поза обраним режимом") : "зупинено";
-}
 
-// ---------- Режим: де працює система ----------
-function ModeBar({ d, locked }) {
-  const [busy, setBusy] = useState(false);
-  async function choose(mode) {
-    const home = d.marker || d.home;
-    if (mode !== "off" && d.configured && home && home !== mode) {   // база має переїхати
-      const check = await request(`/api/home-move/check?target=${mode}`);
-      if (check.problems.length) { note(check.problems.join(" ")); return; }
-      moveAsk.value = { target: mode, warnings: check.warnings };
-      return;
-    }
-    setBusy(true); moveAsk.value = null;
-    try {
-      const result = await request(`/api/devices-mode/${mode}`, "POST");
-      note(result.note || `${MODE_NAMES[mode]}: служби перемикаються.`);
-    } finally { setBusy(false); refresh(DEVICES).catch(() => {}); }
-    setTimeout(() => refresh(DEVICES).catch(() => {}), 12000);
-  }
-  const modes = d.configured ? ["pi", "mac", "off"] : ["mac", "off"];
-  return html`<div class="mode-bar">
-    <div class="segmented" role="group" aria-label="Де працює система">
-      ${modes.map(mode => {
-        const props = { key: mode, class: d.mode === mode ? "selected" : "", title: MODE_HINTS[mode], "aria-pressed": d.mode === mode, disabled: busy || locked };
-        return mode === "off"
-          ? html`<${ArmedButton} ...${props} question="Зупинити все?" onConfirm=${() => choose(mode)}>${MODE_NAMES[mode]}<//>`
-          : html`<${ActionButton} ...${props} onClick=${() => choose(mode)}>${MODE_NAMES[mode]}<//>`;
-      })}
-    </div>
-    <p class="muted small">${MODE_HINTS[d.mode] || "Виберіть, де має працювати система."}</p>
-  </div>`;
-}
-
-// Перенесення дому (бази, бота, ефіру) між пристроями: хід і помилки.
-function MoveState({ move }) {
-  if (!move) return null;
-  const route = move.target ? `${deviceTitle(move.source)} → ${deviceTitle(move.target)}` : "";
-  const phase = MOVE_PHASE[move.phase] || move.phase;
-  const text = move.active ? `Перенесення ${route}: ${phase}…`
-    : move.interrupted ? `Перенесення ${route} перервано на кроці «${phase}».`
-    : move.phase === "rolled_back" ? `Перенесення ${route} не вдалося, усе повернуто. ${move.error}`
-    : move.phase === "failed" ? `Перенесення ${route} не вдалося, перевірте пристрої. ${move.error}` : "";
-  if (!text) return null;
-  const bad = move.interrupted || ["failed", "rolled_back"].includes(move.phase);
-  return html`<div class=${`move-state${bad ? " bad" : ""}`} role="status">
-    <span>${text}</span>
-    ${move.interrupted && html`<${ArmedButton} question="Повернути? Ще раз"
-      onConfirm=${async () => { await request("/api/home-move/rollback", "POST"); await refresh("/api/home-move"); }}>Повернути, як було<//>`}
-  </div>`;
-}
-
-function MoveQuestion({ name }) {
-  const ask = moveAsk.value;
-  return html`<div class="device-ask">
-    <p>Перенести все на ${deviceTitle(name)}? Бот, Mini App та ефір кілька хвилин не працюватимуть.</p>
-    ${ask.warnings.length > 0 && html`<ul class="small">${ask.warnings.map(w => html`<li>${w}</li>`)}</ul>`}
-    <div class="row-actions">
-      <${ActionButton} onClick=${async () => {
-        moveAsk.value = null;
-        await request("/api/home-move", "POST", { target: name, accept_warnings: true });
-        await refresh("/api/home-move");
-      }}>Перенести<//>
-      <button type="button" class="ghost" onClick=${() => { moveAsk.value = null; }}>Скасувати</button>
-    </div>
-  </div>`;
+function serviceNeed(process, p) {
+  if (p.blocked && !p.alive) return "зайнято іншим процесом";
+  if (process === "tunnel") return p.alive ? "працює" : "за потреби";
+  return p.alive ? "працює" : "зупинено";
 }
 
 // ---------- Картка пристрою ----------
 function ServiceRow({ name, process, p, d, canControl }) {
   const waiting = pending.value[`${name}/${process}`];
-  const state = waiting ? PENDING_TEXT[waiting] : serviceNeed(name, process, p, d);
+  const state = waiting ? PENDING_TEXT[waiting] : serviceNeed(process, p);
   const verbs = !canControl ? [] : p.alive ? (d.self === "pi" && process === "panel" ? ["restart"] : ["restart", "stop"]) : ["start"];
   const run = verb => runService(name, process, verb).catch(error => note(error.message));
   return html`<div class="service-row">
@@ -170,16 +95,6 @@ function ServiceRow({ name, process, p, d, canControl }) {
   </div>`;
 }
 
-function homeBadge(name, d, device) {
-  const home = d.home === name || d.home === "both" || (!d.home && d.marker === name);
-  if (!device.reachable) return [home, html`<${Pill} tone="bad">недоступна<//>`];
-  if (home && HOME_CORE.some(n => pending.value[`${name}/${n}`])) return [home, html`<${Pill} tone="warn">зміна стану…<//>`];
-  if (home) {
-    const missing = HOME_CORE.some(n => device.processes[n] && !device.processes[n].alive);
-    return [home, html`<${Pill} tone=${missing ? "warn" : "ok"}>${d.home === "both" ? "працює на двох!" : d.home ? "працює тут" : "дім, зупинено"}<//>`];
-  }
-  return [home, html`<${Pill} tone="off">запасний<//>`];
-}
 
 // Модель Whisper на пристрої: рядок або { state }.
 const MODEL_STATE = { ready: "готова", loading: "завантажується", waiting: "чекає модель", paused: "віддано лабораторії" };
@@ -188,18 +103,24 @@ function modelText(model) {
   return state ? `модель: ${MODEL_STATE[state] || state}` : "";
 }
 
-function DeviceCard({ name, d, moving, canControl, piBackups }) {
+
+// Головні служби: без них прийом не працює повністю.
+const CORE = ["node", "asr", "api"];
+
+function DeviceCard({ name, d, canControl, actions }) {
   const device = d[name];
-  if (!device) return html`<div class="device"><div class="device-head"><h3>${deviceTitle(name)}</h3><${Pill} tone="off">не налаштовано<//></div>
-    <p class="muted small">Додайте RADIO345_PI_SSH у .env на Mac.</p></div>`;
-  const [home, badge] = homeBadge(name, d, device);
+  if (!device) return html`<article id="devices" class="panel device"><p class="muted small">Стан пристрою недоступний.</p></article>`;
+  const busy = CORE.some(n => pending.value[`${name}/${n}`]);
+  const missing = CORE.some(n => device.processes?.[n] && !device.processes[n].alive);
+  const badge = !device.reachable ? html`<${Pill} tone="bad">недоступний<//>`
+    : busy ? html`<${Pill} tone="warn">зміна стану…<//>`
+    : html`<${Pill} tone=${missing ? "warn" : "ok"}>${missing ? "не все працює" : "працює"}<//>`;
   const processes = Object.entries(device.processes || {});
   const on = processes.filter(([, p]) => p.alive).length;
   const facts = [`вільно ${storageSize(device.disk_free)}`, device.temp_c == null ? "" : `${fix(device.temp_c, 1)} °C`,
     modelText(device.model)].filter(Boolean).join(" · ");
-  const ask = moveAsk.value?.target === name && d.configured && !home && device.reachable && !moving;
-  return html`<div class=${`device${home ? " home" : ""}`}>
-    <div class="device-head"><h3>${deviceTitle(name)}</h3>${badge}</div>
+  return html`<article id="devices" class="panel device">
+    <div class="device-head"><h2>${deviceTitle(name)}</h2>${badge}<span class="device-tools">${actions}</span></div>
     ${!device.reachable ? html`<p class="muted small">${device.error || ""}</p>` : html`
       <p class="device-line">Служб працює: ${on} з ${processes.length}</p>
       <p class="muted small">Подій ${device.events == null ? "—" : num(device.events)} · остання ${device.last_event ? ago(now() - device.last_event) : "—"}${device.queue ? ` · у черзі ${num(device.queue)}` : ""}</p>
@@ -209,9 +130,7 @@ function DeviceCard({ name, d, moving, canControl, piBackups }) {
       </div>
       <p class="muted small">${facts}</p>
       <${AudioSection} name=${name} alive=${Boolean(device.processes?.node?.alive)} canControl=${canControl} />`}
-    ${name === "pi" && piBackups?.count > 0 && html`<p class="muted small">Копії баз Pi на Mac: ${num(piBackups.count)} з ${num(piBackups.keep)} · ${storageSize(piBackups.bytes)}${piBackups.age_h == null ? "" : ` · остання ${num(Math.round(piBackups.age_h))} год тому`}</p>`}
-    ${ask && html`<${MoveQuestion} name=${name} />`}
-  </div>`;
+  </article>`;
 }
 
 // ---------- Звук пристрою: вантажиться, коли блок розкривають ----------
@@ -300,92 +219,26 @@ function AudioSettings({ name, alive, canControl }) {
   </div>`;
 }
 
-// ---------- Усі служби пристрою (r345) ----------
-function LauncherActions({ launcher }) {
-  const own = launcher?.mode === "r345";
-  const hint = own ? "Зупинка закриє й цю панель; запустити знову: ./r345 up."
-    : launcher?.mode === "systemd" ? "Службами керує systemd: sudo systemctl restart radio345-…" : "Панель запущено окремо, без r345.";
-  async function waitForComeback() {
-    // Панель перезапускається разом з усіма службами; сесія зберігається.
-    for (let i = 0; i < 90; i++) {
-      await sleep(2000);
-      try { const s = await request("/api/launcher"); if (s.mode === "r345" && i > 2) { location.reload(); return; } } catch (_) { /* ще перезапускається */ }
-    }
-    note("Панель не повернулась за 3 хв. Перевірте вікно r345.");
-  }
-  return html`<details class="small device-all">
-    <summary>Усі служби цього пристрою</summary>
-    <p class="muted small">${hint}</p>
-    <div class="row-actions">
-      <${ArmedButton} disabled=${!own} question="Перезапустити? Ще раз" onConfirm=${async () => {
-        await request("/api/launcher/restart", "POST");
-        note("Перезапуск… Сторінка оновиться сама, коли панель повернеться.");
-        waitForComeback();
-      }}>↻ Перезапустити всі служби<//>
-      <${ArmedButton} class="danger" disabled=${!own} question="Зупинити й цю панель? Ще раз" onConfirm=${async () => {
-        await request("/api/launcher/stop", "POST");
-        note("Служби зупиняються. Запустити знову: ./r345 up у папці проєкту.");
-      }}>⏻ Зупинити всі служби<//>
-    </div>
-  </details>`;
+
+function DevicesPanel({ d, launcher }) {
+  // Панель показує пристрій, на якому працює сама (зазвичай Pi).
+  const name = d?.self || (d?.pi ? "pi" : "mac");
+  const canControl = name === "pi" || launcher?.mode === "r345";
+  const actions = html`<${ActionButton} class="ghost small-button" onClick=${() => refresh(DEVICES)}>Оновити<//>`;
+  return d ? html`<${DeviceCard} name=${name} d=${d} canControl=${canControl} actions=${actions} />`
+    : html`<${Panel} id="devices" title="Пристрій"><p class="muted">Читаю стан пристрою…</p><//>`;
 }
 
-function DevicesPanel({ d, move, piBackups, launcher }) {
-  const moving = Boolean(move?.active || move?.interrupted);
-  const pi = d?.self === "pi";
-  const canControl = name => name === "pi" || launcher?.mode === "r345";
-  let body;
-  if (!d) body = html`<p class="muted">Читаю стан пристроїв… Pi може відповідати до 12 с.</p>`;
-  else if (pi) body = html`<div class="device-grid single"><${DeviceCard} name="pi" d=${d} moving=${false} canControl=${true} piBackups=${null} /></div>`;
-  else if (!d.mac) body = html`<p class="muted small">Керування пристроями — у панелі на Mac.</p>`;
-  else body = html`
-    <${MoveState} move=${move} />
-    <${ModeBar} d=${d} locked=${moving} />
-    <div class="device-grid">
-      <${DeviceCard} name="mac" d=${d} moving=${moving} canControl=${canControl("mac")} piBackups=${null} />
-      <${DeviceCard} name="pi" d=${d} moving=${moving} canControl=${true} piBackups=${piBackups} />
-    </div>`;
-  return html`<${Panel} id="devices" title="Пристрої" actions=${html`<${ActionButton} class="ghost small-button"
-      onClick=${() => refresh(`${DEVICES}`)}>Оновити<//>`}>
-    ${body}
-    ${!pi && html`<${LauncherActions} launcher=${launcher} />`}
-  <//>`;
-}
-
-// ---------- Оновлення: код Mac, код Pi, система Pi ----------
-function UpdatesPanel({ d, macUpdate, piUpdate, piUpdates }) {
-  if (!d) return null;
-  const rows = [], notes = [];
-  if (d.mac && macUpdate) {
-    const m = macUpdate;
-    if (m.active) rows.push(html`<${StateRow} title="Код Mac" text=${`оновлення: ${UPDATE_PHASE[m.phase] || "…"}`} tone="busy" />`);
-    else if (m.available) rows.push(html`<${StateRow} title="Код Mac" text=${`на GitHub новіший ${short(m.available)}`} tone="new">
-      <${ArmedButton} class="ghost small-button" question="Перезапустити служби?" onConfirm=${async () => {
-        await request("/api/devices/mac/update", "POST"); await refresh("/api/devices/mac/update"); }}>Оновити<//><//>`);
-    else rows.push(html`<${StateRow} title="Код Mac" text="актуальний" />`);
-    if (m.phase === "failed") notes.push(m.error);
-    if (m.phase === "done" && m.supervisor) notes.push("Змінився сам r345: ./r345 stop, потім ./r345 up");
-  }
-  if (d.mac && d.configured && piUpdate) {
-    const u = piUpdate;
-    if (u.active) rows.push(html`<${StateRow} title="Код Pi" text=${`оновлення: ${UPDATE_PHASE[u.phase] || "…"}`} tone="busy" />`);
-    else if (d.code_matches === false) rows.push(html`<${StateRow} title="Код Pi" tone="new"
-      text=${`інший: ${short(d.pi?.commit)}, на Mac ${short(d.mac.commit)}`}>
-      <${ActionButton} class="ghost small-button" onClick=${async () => {
-        await request("/api/devices/pi/update", "POST"); await refresh("/api/devices/pi/update"); }}>Оновити код Pi<//><//>`);
-    else rows.push(html`<${StateRow} title="Код Pi" text=${d.code_matches ? "як на Mac" : "—"} />`);
-    if (u.phase === "failed") notes.push(u.error);
-    if (u.phase === "done" && u.units?.length) notes.push("Змінилися файли служб: на Pi один раз sudo sh deploy/hub/install.sh --units");
-  }
-  if (d.self === "pi") rows.push(...piSelfRows(piUpdates, notes));
-  if (!rows.length) return null;
+// ---------- Оновлення: код radio345 з GitHub, система, Tailscale, перезавантаження ----------
+function UpdatesPanel({ d, piUpdates }) {
+  if (d?.self !== "pi") return null;
+  const notes = [], rows = piSelfRows(piUpdates, notes);
   return html`<${Panel} id="updates" title="Оновлення" class="sys">
     <div class="state-list">${rows}</div>
     ${notes.filter(Boolean).map(text => html`<p class="warn-text small">${text}</p>`)}
   <//>`;
 }
 
-// Панель на самій Pi: код radio345 з GitHub, система (apt, разом із Tailscale), перезавантаження.
 function piSelfRows(u, notes) {
   if (!u) return [html`<${StateRow} title="Оновлення" text="стан недоступний" tone="warn" />`];
   const rows = [], c = u.code, s = u.system, packages = s.packages || [];
@@ -437,7 +290,7 @@ function WorkersPanel({ data, launcher }) {
     <${KV} rows=${[
       ["Службами керує", SERVICE_MODE[launcher?.mode] || launcher?.mode || "—", launcher?.mode && launcher.mode !== "none" ? "ok" : ""],
       ["Сесія приймача", d.started_at ? `з ${stamp(d.started_at)} · ${ago(now() - d.started_at)}` : "—"],
-      ["Whisper", `${shortModel(data.models?.whisper)} · ${g["models.whisper"] || "—"}`],
+      ["Whisper (на Mac)", `${shortModel(data.models?.whisper)} · ${g["models.whisper"] || "—"}`],
       ["Qwen", `${shortModel(data.models?.qwen)} · ${g["models.qwen"] || "—"}`],
       ["Потік розпізнавання", asr, asrTone], ["Потік Telegram", tg, tgTone],
       ["Втрачено кадрів / сегментів", `${num(g["audio.frames_dropped"] ?? 0)} / ${num(g["audio.segments_dropped"] ?? 0)}`, dropped ? "bad" : ""],
@@ -481,26 +334,19 @@ function useLive(path, busy, fast = 2000) {
   return r.data.value;
 }
 
+
 export default function System() {
-  // Під час переїзду й оновлень стан перевіряється частіше.
-  const piUpdate0 = resource("/api/devices/pi/update").data.peek(), move0 = resource("/api/home-move").data.peek();
-  const devices = useResource(DEVICES, piUpdate0?.active || move0?.active ? 3000 : 10000).data.value;
-  const onMac = Boolean(devices?.mac), configured = onMac && devices?.configured;
-  const move = useLive(onMac && "/api/home-move", m => m?.active);
-  const macUpdate = useLive(onMac && "/api/devices/mac/update", m => m?.active);
-  const piUpdate = useLive(configured && "/api/devices/pi/update", u => u?.active);
-  const piBackups = useResource(configured ? "/api/pi-backups" : null, 60000).data.value;
-  const piUpdates = useLive(devices?.self === "pi" && "/api/pi/updates", u => u && (u.code?.active || Boolean(SYSTEM_PHASE[u.system?.phase])), 3000);
+  const devices = useResource(DEVICES, 10000).data.value;
+  const piUpdates = useLive(devices?.self === "pi" && "/api/pi/updates",
+    u => u && (u.code?.active || Boolean(SYSTEM_PHASE[u.system?.phase])), 3000);
   const launcher = useResource("/api/launcher", 30000).data.value;
   const data = useResource("/api/overview", 10000).data.value;
-  const updates = html`<${UpdatesPanel} d=${devices} macUpdate=${macUpdate} piUpdate=${piUpdate} piUpdates=${piUpdates} />`;
-  const panels = html`<${DevicesPanel} d=${devices} move=${move} piBackups=${piBackups} launcher=${launcher} />`;
-  // На самій Pi одна картка пристрою: оновлення стають поруч із нею.
-  const onPi = devices?.self === "pi";
   return html`<div class="system-page">
-    ${onPi ? html`<div class="pi-split">${panels}${updates}</div>` : panels}
+    <div class="pi-split">
+      <${DevicesPanel} d=${devices} launcher=${launcher} />
+      <${UpdatesPanel} d=${devices} piUpdates=${piUpdates} />
+    </div>
     <div class="sys-grid">
-      ${!onPi && updates}
       ${data && html`<${WorkersPanel} data=${data} launcher=${launcher} />`}
       ${data && html`<${TelegramPanel} data=${data} />`}
     </div>

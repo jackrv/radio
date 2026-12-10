@@ -8,10 +8,10 @@ import { narrow } from "./media.js";
 // Картки й дії всередині вкладок: anchor — id елемента на сторінці.
 // Параметри «Порогів» додасть сторінка налаштувань, коли її перенесуть (SETTINGS_ENTRIES).
 const ANCHORS = [
-  { title: "Пристрої: Mac і Pi", view: "system", anchor: "devices", keywords: "перезапустити зупинити режим дім переїзд" },
+  { title: "Пристрій і його служби", view: "system", anchor: "devices", keywords: "pi перезапустити зупинити запустити ефір бот тунель звук гул вхід" },
   { title: "Служби й моделі", view: "system", anchor: "workers", keywords: "whisper qwen воркер модель" },
   { title: "Telegram", view: "system", anchor: "telegram", keywords: "бот канал повідомлення" },
-  { title: "Оновлення коду й системи", view: "system", anchor: "updates", keywords: "github git оновити pi перезавантаження" },
+  { title: "Оновлення коду й системи", view: "system", anchor: "updates", keywords: "github git оновити pi система apt tailscale перезавантаження" },
   { title: "Створити резервну копію бази", view: "backups", anchor: "backup-now", keywords: "бекап backup зберегти" },
   { title: "Усі резервні копії", view: "backups", anchor: "backups", keywords: "бекап backup" },
   { title: "Цілісність аудіоархіву", view: "storage", anchor: "archive-inventory", keywords: "wav індекс звірити" },

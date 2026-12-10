@@ -31,31 +31,20 @@
 .sys-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .sys-grid > .panel { margin-bottom: 0; }
 .panel.sys { padding: 14px 16px; }
+.system-page .sys-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1300px) { .sys-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 800px) { .sys-grid { grid-template-columns: 1fr; } .sys-grid > .panel { margin-bottom: 0; } }
 
-/* ---------- Режим і переїзд ---------- */
-.mode-bar { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 12px; }
-.mode-bar p { margin: 0; }
-.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-.segmented > button { border-radius: 0; background: transparent; color: var(--muted); border: 0; border-left: 1px solid var(--border); font-weight: 600; }
-.segmented > button:first-child { border-left: 0; }
-.segmented > button.selected { background: var(--lime-tint); color: var(--lime); box-shadow: inset 0 -2px 0 var(--lime); }
-.segmented > button.armed { color: var(--warn); background: rgba(240, 196, 108, .14); }
-.move-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 12px;
-  border: 1px solid var(--cyan); border-radius: 10px; color: var(--cyan); font-size: 13px; }
-.move-state.bad { border-color: var(--warn); color: var(--warn); }
-
 /* ---------- Пристрої ---------- */
-.device-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.device-grid.single { grid-template-columns: minmax(0, 1fr); }
 .pi-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
 .pi-split > .panel { margin-bottom: 0; }
+.pi-split:not(:has(#updates)) { grid-template-columns: minmax(0, 760px); }
 @media (max-width: 1100px) { .pi-split { grid-template-columns: 1fr; } }
-.device { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); min-width: 0; }
-.device.home { border-color: var(--lime2); background: linear-gradient(160deg, rgba(184, 239, 134, .07), transparent 60%), var(--surface2); }
+.device { display: flex; flex-direction: column; gap: 6px; }
 .device-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.device-head h3 { margin: 0; font-size: 18px; }
+.device-head h2 { margin: 0; font-size: 18px; }
+.device-head .pill { margin-right: auto; }
+.device-tools:empty { display: none; }
 .device p { margin: 0; }
 .device-line { font-weight: 600; }
 .service-list { display: grid; margin: 6px 0; border-top: 1px solid var(--border); }
@@ -67,26 +56,18 @@
 .service-buttons { display: flex; gap: 4px; min-width: 68px; justify-content: flex-end; }
 .icon-button { width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0; line-height: 1; }
 .icon-button.armed { width: auto; padding: 0 10px; font-size: 12px; }
-.device-audio-box summary, .device-all summary { color: var(--muted); }
+.device-audio-box summary { color: var(--muted); }
 .device-audio { display: grid; gap: 8px; margin: 6px 0 4px; }
 .device-audio label:not(.switch) { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .device-audio select { width: 100%; }
 .device-audio > button { justify-self: start; }
 .device-audio > .switch { justify-self: start; }
-.device-ask { margin-top: 6px; padding: 12px; border: 1px solid #4f7359; border-radius: 10px; display: grid; gap: 8px; background: var(--lime-tint); }
-.device-ask ul { margin: 0; padding-left: 18px; }
-.device-all { margin-top: 12px; }
-.device-all .row-actions { margin-top: 6px; }
 
 /* ---------- Телефон ---------- */
 @media (max-width: 900px) {
-  .device-grid { grid-template-columns: 1fr; }
-  .device { padding: 12px; }
   .service-row { min-height: 48px; }
   .icon-button { width: 44px; min-width: 44px; height: 44px; font-size: 16px; }
   .service-buttons { min-width: 92px; gap: 6px; }
-  .mode-bar { display: grid; }
-  .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
   .update-packages { columns: 1; }
 }
 

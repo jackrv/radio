@@ -24,7 +24,7 @@ export const SECTIONS = [
     { id: "preview", title: "Mini App", page: "preview", keywords: "очима ролі перегляд" },
   ] },
   { id: "services", title: "Служби", tabs: [
-    { id: "system", title: "Стан", page: "system", keywords: "mac pi пристрої служби моделі whisper telegram бот оновлення перезапуск зупинка" },
+    { id: "system", title: "Стан", page: "system", keywords: "pi пристрій служби моделі whisper telegram бот оновлення перезапуск зупинка звук" },
     { id: "flow", title: "Схема", page: "flow", keywords: "рух даних живий стан" },
   ] },
   { id: "data", title: "Дані", tabs: [

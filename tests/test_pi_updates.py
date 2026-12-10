@@ -66,11 +66,13 @@ def test_failed_update_keeps_reason(tmp_path, monkeypatch):
 class FakeSystemctl:
     def __init__(self, active=(), code=0, stderr=""):
         self.active, self.code, self.stderr, self.calls = set(active), code, stderr, []
+        self.oneshot = "active"
 
     def __call__(self, args, **kw):
         self.calls.append(args)
         if "is-active" in args:
-            return subprocess.CompletedProcess(args, 0 if args[-1] in self.active else 3, "", "")
+            state = self.oneshot if args[-1] in self.active else "inactive"
+            return subprocess.CompletedProcess(args, 0 if state == "active" else 3, state + "\n", "")
         return subprocess.CompletedProcess(args, self.code, "", self.stderr)
 
 
@@ -79,6 +81,7 @@ def test_system_read_phases_and_reboot(tmp_path, monkeypatch):
     system_upgrade.save({"phase": "upgrading", "reboot_boot_id": "boot-1"}, state)
     monkeypatch.setattr(system_upgrade, "boot_id", lambda: "boot-1")
     run = FakeSystemctl(active={"radio345-upgrade.service"})
+    run.oneshot = "activating"          # так systemd показує oneshot, поки він працює
     updates = pi_updates.SystemUpdates(run=run, state=state)
     assert updates.read()["phase"] == "upgrading"
     run.active.clear()

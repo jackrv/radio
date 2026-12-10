@@ -328,8 +328,11 @@
     if (question) armed(b, question, run); else b.addEventListener("click", () => action(run));
     return b;
   }
+  let piUpdatesBox = null;
   function piUpdatesSection() {
-    const u = piUpdates, box = el("div", "pi-updates"), notes = [];
+    // Кнопка чекає другого натискання — не перемальовувати: оновлення панелі кожні 3–10 с скидало підтвердження.
+    if (piUpdatesBox?.querySelector(".armed")) return piUpdatesBox;
+    const u = piUpdates, box = piUpdatesBox = el("div", "pi-updates"), notes = [];
     box.append(el("h4", "", "Оновлення"));
     if (!u) { box.append(el("p", "muted small", "Стан оновлень недоступний.")); return box; }
     const c = u.code, short = v => (v || "—").slice(0, 7);

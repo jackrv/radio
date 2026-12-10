@@ -17,6 +17,7 @@ from shared.paths import place
 
 # Служби, які перезапускаються після оновлення коду; панель — останньою, без очікування.
 RESTART = ("node", "asr", "api", "tunnel", "wifi")
+RUNNING = {"active", "activating", "deactivating", "reloading"}
 DENIED = ("authentication", "access denied", "not authorized", "permission", "interactive")
 SETUP_HINT = "на Pi один раз sudo sh deploy/hub/control.sh"
 
@@ -109,11 +110,13 @@ class SystemUpdates:
         return state
 
     def active(self, unit) -> bool:
+        """Oneshot-служба весь час роботи — «activating», не «active» (перевірено на Pi 10.12)."""
         try:
-            return self.run(["systemctl", "is-active", "--quiet", unit], stdin=subprocess.DEVNULL,
-                            capture_output=True, timeout=10).returncode == 0
+            done = self.run(["systemctl", "is-active", unit], stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.TimeoutExpired):
             return False
+        return (done.stdout or "").strip() in RUNNING
 
     def start(self, kind: str) -> None:
         if not self.installed():

@@ -3,6 +3,7 @@ import { html, render, useState } from "./lib.js";
 import { request } from "./api.js";
 import { refresh } from "./store.js";
 import { Shell } from "./shell.js";
+import { installAudio } from "./audio.js";
 
 // Де ця панель, видно з адреси: 127.0.0.1 — Mac, інакше — Pi через Tailscale. Текст у `…` — команда.
 function accessHelp(host, origin) {
@@ -53,6 +54,7 @@ async function start() {
     if (token) await request("/session", "POST", { token });
     await refresh("/api/overview");
   } catch (failure) { error = failure; }
+  installAudio();
   const root = document.getElementById("app");
   root.replaceChildren();
   render(html`<${App} initialError=${error} hadToken=${Boolean(token)} />`, root);

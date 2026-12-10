@@ -53,16 +53,18 @@ export function ReceiverPill() {
       await setPause(resume ? 0 : pauseMinutes);
     } catch (error) { pending.value = null; note(error.message); }
   }
-  const loadedAt = overview.loadedAt.value;
-  const cls = wait ? "pill pill-button busy" : `pill pill-button ${receiverTone(state)}`;
-  // Кільце заповнюється до наступного оновлення: новий key перезапускає лише його анімацію, не кнопку.
-  return html`<span class=${`refresh-ring${overview.error.value ? " failed" : ""}`}>
-    <i class="ring" key=${loadedAt} aria-hidden="true"></i>
-    <button type="button" class=${cls} disabled=${Boolean(wait)} aria-busy=${Boolean(wait)} onClick=${toggle}
-      title=${`Натисніть, щоб поставити приймач на паузу чи відновити\nОновлено ${new Date(loadedAt || Date.now()).toLocaleTimeString("uk-UA")}`}>
-      ${wait ? wait.text : LABELS[state] || state || "—"}
-    </button>
-  </span>`;
+  const loadedAt = overview.loadedAt.value, failed = Boolean(overview.error.value);
+  const tone = wait ? "busy" : receiverTone(state);
+  const act = wait ? null : state === "listening" ? "pause" : state === "paused" ? "play" : null;
+  // Тонка смужка внизу заповнюється до наступного оновлення: новий key перезапускає лише її.
+  return html`<button type="button" class=${`air-button ${tone}${failed ? " failed" : ""}`} disabled=${Boolean(wait)} aria-busy=${Boolean(wait)} onClick=${toggle}
+    title=${`${failed ? "Стан не оновлюється — немає зв’язку з панеллю\n" : ""}Натисніть, щоб поставити приймач на паузу чи відновити\nОновлено ${new Date(loadedAt || Date.now()).toLocaleTimeString("uk-UA")}`}>
+    <span class="air-dot" aria-hidden="true"></span>
+    <span class="air-label">${wait ? wait.text : LABELS[state] || state || "—"}</span>
+    ${act && html`<span class="air-act" aria-hidden="true"><svg viewBox="0 0 12 12" width="10" height="10">${act === "pause"
+      ? html`<path d="M3 2v8M9 2v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />` : html`<path d="M3 1.8v8.4L10.4 6z" fill="currentColor" />`}</svg></span>`}
+    <i class="air-tick" key=${loadedAt} aria-hidden="true"></i>
+  </button>`;
 }
 
 // Потягнули й відпустили — пауза на стільки хвилин; на паузі повзунок сам повзе до нуля. 0 — відновити.

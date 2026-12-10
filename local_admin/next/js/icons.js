@@ -2,7 +2,7 @@
 import { html } from "./lib.js";
 
 const PATHS = {
-  overview: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+  overview: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
   archive: "M4 5h16v14H4zM9.5 9.2v5.6L14.5 12z",
   recognition: "M4 6h16M4 10h10M4 14h16M4 18h8",
   quality: "M4 19h16M6 16l4-5 3 3 5-7",

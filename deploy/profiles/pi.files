@@ -53,6 +53,7 @@
 /local_admin/js/13-refresh-login.js
 /local_admin/js/14-mentions.js
 /local_admin/js/15-flow.js
+/local_admin/next/css/archive.css
 /local_admin/next/css/base.css
 /local_admin/next/css/data.css
 /local_admin/next/css/overview.css
@@ -61,6 +62,10 @@
 /local_admin/next/css/shell.css
 /local_admin/next/index.html
 /local_admin/next/js/api.js
+/local_admin/next/js/archive/editor.js
+/local_admin/next/js/archive/player.js
+/local_admin/next/js/archive/wave.js
+/local_admin/next/js/audio.js
 /local_admin/next/js/badges.js
 /local_admin/next/js/emblem.js
 /local_admin/next/js/format.js
@@ -77,6 +82,7 @@
 /local_admin/next/js/pages/flow.js
 /local_admin/next/js/pages/more.js
 /local_admin/next/js/pages/overview.js
+/local_admin/next/js/pages/recordings.js
 /local_admin/next/js/pages/sessions.js
 /local_admin/next/js/pages/settings.js
 /local_admin/next/js/pages/storage.js

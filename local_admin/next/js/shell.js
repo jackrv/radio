@@ -28,7 +28,7 @@ function NavButton({ section, current, compact }) {
   const active = current?.id === section.id;
   return html`<button type="button" class=${active ? "active" : ""} aria-current=${active ? "page" : undefined}
     title=${compact ? section.title : undefined} onClick=${() => openSection(section)}>
-    <span class="nav-icon"><${Icon} name=${section.id} /></span><span class="nav-label">${section.title}</span>
+    <span class="nav-icon"><${Icon} name=${section.id} size=${24} /></span><span class="nav-label">${section.title}</span>
     ${section.id === "archive" && html`<${ArchiveBadges} />`}
   </button>`;
 }
@@ -59,7 +59,7 @@ function BottomBar({ current, view }) {
   return html`<nav class="bottom-bar" aria-label="Розділи">
     ${MOBILE_BAR.map(id => html`<${NavButton} key=${id} section=${SECTION[id]} current=${current} />`)}
     <button type="button" class=${view === "more" ? "active" : ""} aria-current=${view === "more" ? "page" : undefined}
-      onClick=${() => navigate("more")}><span class="nav-icon"><${Icon} name="more" /></span><span class="nav-label">Ще</span></button>
+      onClick=${() => navigate("more")}><span class="nav-icon"><${Icon} name="more" size=${24} /></span><span class="nav-label">Ще</span></button>
   </nav>`;
 }
 

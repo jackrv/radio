@@ -5,15 +5,22 @@ from pathlib import Path
 import radio345
 
 HUB = Path(__file__).resolve().parent.parent / "deploy" / "hub"
+SYSTEM_UNITS = {"radio345-wifi"}   # root і системний Python: не процеси r345
 
 
 def test_every_unit_runs_profile_process():
     commands = {c for c in ("-m " + v[1] for v in radio345.COMMANDS.values())}
-    units = {p.stem: p.read_text(encoding="utf-8") for p in HUB.glob("*.service")}
+    units = {p.stem: p.read_text(encoding="utf-8") for p in HUB.glob("*.service") if p.stem not in SYSTEM_UNITS}
     assert set(units) == set(radio345.UNITS)
     for text in units.values():
         assert re.search(r"^ExecStart=@ROOT@/\.venv/bin/python (-m \S+)$", text, re.M).group(1) in commands
         assert "NoNewPrivileges=yes" in text and "User=@USER@" in text
+
+
+def test_wifi_unit_uses_only_system_python():
+    text = (HUB / "radio345-wifi.service").read_text(encoding="utf-8")
+    assert re.search(r"^ExecStart=/usr/bin/python3 -m server\.wifi_setup$", text, re.M)
+    assert "User=" not in text and ".venv" not in text.split("[Service]")[1]
 
 
 def test_public_access_is_explicit():

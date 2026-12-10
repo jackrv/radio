@@ -23,6 +23,7 @@
 /deploy/hub/radio345-node.service
 /deploy/hub/radio345-panel.service
 /deploy/hub/radio345-tunnel.service
+/deploy/hub/radio345-wifi.service
 /deploy/hub/user/radio345-shadow.service
 /deploy/profiles/pi.files
 /deploy/profiles/pi.toml
@@ -127,6 +128,7 @@
 /server/transcriber_factory.py
 /server/user_activity.py
 /server/user_profiles.py
+/server/wifi_setup.py
 /shared/__init__.py
 /shared/alias_candidates.py
 /shared/analyzer.py

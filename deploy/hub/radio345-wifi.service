@@ -1,0 +1,20 @@
+# Wi-Fi без мережі: точка доступу Radio345-Setup і сторінка вибору мережі (server/wifi_setup.py).
+# Від root: nmcli, порт 80 і dnsmasq-shared.d. Лише stdlib системного Python — не залежить від .venv.
+[Unit]
+Description=Radio 345 Wi-Fi setup hotspot
+After=NetworkManager.service
+Wants=NetworkManager.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/python3 -m server.wifi_setup
+Restart=always
+RestartSec=10
+TimeoutStopSec=15
+MemoryMax=100M
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

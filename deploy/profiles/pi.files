@@ -81,9 +81,11 @@
 /local_admin/next/js/page.js
 /local_admin/next/js/pages/backups.js
 /local_admin/next/js/pages/checks.js
+/local_admin/next/js/pages/codes.js
 /local_admin/next/js/pages/dictionaries.js
 /local_admin/next/js/pages/flow-model.js
 /local_admin/next/js/pages/flow.js
+/local_admin/next/js/pages/learning.js
 /local_admin/next/js/pages/mentions.js
 /local_admin/next/js/pages/more.js
 /local_admin/next/js/pages/overview.js

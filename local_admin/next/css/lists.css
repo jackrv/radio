@@ -75,3 +75,49 @@
   .lr-row input.lr-line { height: 40px; font-size: 16px; }
   .lr-row .lr-remove { opacity: .7; width: 36px; height: 36px; }
 }
+
+/* «Коди доби»: два рядки полів і картки останніх днів */
+.codes-panel { display: grid; gap: 10px; max-width: 1100px; }
+.codes-line { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto auto; gap: 10px; align-items: start; }
+.codes-label { padding-top: 7px; color: var(--muted); font-size: 13px; }
+.codes-label b { color: var(--text); }
+.codes-entry { display: grid; gap: 6px; min-width: 0; }
+.codes-entry input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; letter-spacing: .03em; }
+.code-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.code-chip { min-height: 24px; padding: 0 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.codes-day { display: inline-flex; align-items: center; gap: 4px; }
+.codes-day input { width: 150px; }
+.codes-line > button { min-width: 110px; }
+.codes-line > button.needs-save { box-shadow: 0 0 0 3px rgba(240, 196, 108, .25); }
+.codes-period { margin: -6px 0 0 180px; }
+.code-days { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; border-top: 1px dashed #34485c; padding-top: 10px; }
+.code-day { display: inline-flex; align-items: stretch; padding: 0; min-height: 0; border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(255, 255, 255, .02); color: var(--text); font-weight: 400; overflow: hidden; }
+.code-day:hover { border-color: rgba(184, 239, 134, .55); filter: none; }
+.code-day.on { border-color: var(--lime); background: rgba(184, 239, 134, .08); }
+.code-day.draft .code-day-num { color: var(--warn); }
+.code-day-num { display: grid; place-items: center; min-width: 40px; padding: 4px 8px; font-size: 20px; border-right: 1px solid var(--border); }
+.code-day-codes { display: grid; align-content: center; padding: 3px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.35; }
+.codes-help > summary { font-size: 12.5px; color: var(--muted); }
+
+/* «Навчання»: фільтри станів, пошук і таблиця на висоту вікна */
+.learning-page { display: grid; gap: 8px; }
+.learning-bar { display: grid; gap: 6px; }
+.learning-note { margin-left: auto; white-space: nowrap; }
+.nav-chip.warn:not(.on) b { color: var(--warn); } .nav-chip.bad:not(.on) b { color: var(--bad); }
+.learning-table { padding: 4px 8px; margin: 0; }
+@media (min-width: 1001px) { .learning-table { max-height: calc(100dvh - 262px); overflow-y: auto; scrollbar-width: thin; } }
+.learning-table td { vertical-align: top; }
+.learning-table .small-button { min-height: 26px; }
+.learning-conflict { display: grid; gap: 1px; margin-top: 3px; padding: 2px 8px; border-left: 3px solid var(--bad); }
+.learning-conflict .link-button { display: inline; padding: 0; min-height: 0; }
+.learning-table td .link-button { min-height: 0; padding: 0; }
+.learning-help { margin: 0; }
+
+@media (max-width: 700px) {
+  .codes-line { grid-template-columns: 1fr; }
+  .codes-label { padding-top: 0; }
+  .codes-period { margin: -6px 0 0; }
+  .learning-note { display: none; }
+  .learning-table { overflow-x: auto; }
+}

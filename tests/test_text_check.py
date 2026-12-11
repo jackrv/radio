@@ -192,3 +192,11 @@ def test_unknown_word_before_a_number_offers_a_new_callsign_entry():
     assert entries("Бериза 56, прийом") == [], "схоже на відомий позивний — підказка написання, не новий"
     assert entries("Береза 18, прийом") == ["береза: 18"], "відомий позивний з новим номером"
     assert entries("прийом 5") == [] and entries("злива 42 42") == [] and entries("квадрат 12") == []
+
+
+def test_operator_word_before_final_over_is_not_rewritten():
+    """Угадування «прийнято, прийом» (R3) — для тексту Whisper, не для еталона: «очікуйте» лишається."""
+    from shared.template_text import template_text
+    text = "Береза 31, прийнято / Клен 15, очікуйте, прийом"
+    assert not [i for i in check(text)["issues"] if i["kind"] == "spelling"]
+    assert template_text("Клен 15, очікуйте, прийом", CALLSIGNS) == "Клен 15, прийнято, прийом", "приймач — як і раніше"

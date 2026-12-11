@@ -234,8 +234,11 @@ def _phrases():
     return [(tuple(p.split()), _fold(p)) for p in sorted(PHRASES, key=lambda p: -len(p.split()))]
 
 
-def template_text(text, callsigns, known_names=()):
+def template_text(text, callsigns, known_names=(), *, closing_turn=True):
     """Текст, у якому схожі позивні й обороти написано як у словнику.
+
+    ``closing_turn=False`` — без угадування кінцевого «прийнято, прийом» (R1–R3): перевірка тексту, який
+    вводить людина, не має замінювати незнайоме слово («…, очікуйте, прийом»).
 
     ``callsigns`` — словник позивних (Callsigns): назви з номерами;
     ``known_names`` — назви з усіх словників, які не можна переписувати.
@@ -317,6 +320,7 @@ def template_text(text, callsigns, known_names=()):
     callsign_names = {_fold(n) for n in callsigns.names}
     # Лише назви позивних: «і» перед назвою команди може бути справжнім.
     text = fix_i_before_callsign(text, lambda w: _fold(w) in callsign_names)
-    text = fix_closing_turn(text, lambda w: protected(w) or _fold(w) in vocabulary,
-                            lambda w: _fold(w) in callsign_names or basic_normalize(w) in address_forms)
+    if closing_turn:
+        text = fix_closing_turn(text, lambda w: protected(w) or _fold(w) in vocabulary,
+                                lambda w: _fold(w) in callsign_names or basic_normalize(w) in address_forms)
     return strip_final_period(split_code_pairs(text))

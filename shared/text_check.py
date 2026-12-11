@@ -127,7 +127,7 @@ def _spelling_issues(text, callsigns, known):
     text = split_code_pairs(text)
     issues = _dictionary_spelling(text, set(callsigns.names) | set(known))
     canonical_callsigns = {name.translate(FOLD): name for name in callsigns.names}
-    suggested = template_text(text, callsigns, known)
+    suggested = template_text(text, callsigns, known, closing_turn=False)   # угадування R1–R3 — лише для Whisper
     if suggested == text:
         return issues
     old = list(_TOKEN.finditer(text))

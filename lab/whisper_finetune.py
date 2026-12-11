@@ -163,6 +163,11 @@ def target_sequence(tokenizer, text, label, max_context, prompt=None):
     return sequence[:-1], sequence[1:], len(prefix)
 
 
+def training_rows(rows):
+    """Рядки train з повторами: repeat — скільки разів рядок трапляється за епоху (рідкісні фрази)."""
+    return [r for r in rows if r['split'] == 'train' for _ in range(max(1, int(r.get('repeat') or 1)))]
+
+
 def uses_prompt(row, seed, epoch, rate):
     """Детерміновано: чи подавати підказку рядка в цій епосі (validation — epoch=-1)."""
     if not rate or not row.get('prompt'):
@@ -218,7 +223,7 @@ def _train(args):
             too_long += 1
             continue
         token_rows.append(row)
-    training = [r for r in token_rows if r['split'] == 'train']
+    training = training_rows(token_rows)
     validation = [r for r in token_rows if r['split'] == 'validation']
     rng = random.Random(args.seed)
     validation = rng.sample(validation, min(args.val_limit, len(validation)))

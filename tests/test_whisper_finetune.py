@@ -158,3 +158,9 @@ def test_prepare_keeps_profile_filter_and_counts_profiles(tmp_path, monkeypatch)
     assert seen['profile'] == 'pi-webcam' and summary['profile'] == 'pi-webcam'
     assert set(summary['splits']['train']['profiles']) == {'pi-webcam'}
     assert all(r['profile'] == 'pi-webcam' for r in ft.checked_manifest(tmp_path / 'dataset', 345))
+
+
+def test_training_rows_repeat_rare_rows_only_in_train():
+    rows = [{'id': 'a', 'split': 'train', 'repeat': 3}, {'id': 'b', 'split': 'train'},
+            {'id': 'c', 'split': 'validation', 'repeat': 5}, {'id': 'd', 'split': 'train', 'repeat': 0}]
+    assert [r['id'] for r in ft.training_rows(rows)] == ['a', 'a', 'a', 'b', 'd']

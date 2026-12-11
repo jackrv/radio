@@ -6,7 +6,7 @@ import { refresh, useResource } from "../store.js";
 import { navigate, route } from "../router.js";
 import { ActionButton, Chip, note } from "../ui.js";
 import { Icon } from "../icons.js";
-import { CHOICES, ELSEWHERE, FILTER_OF, SECTIONS, SLIDERS, fieldId, labelOf } from "../settings-meta.js";
+import { CHOICES, ELSEWHERE, FILTER_OF, HELP, SECTIONS, SLIDERS, fieldId, labelOf } from "../settings-meta.js";
 
 const RUNTIME = "/api/runtime-settings", SUMMARY = "/api/summary", STATS = "/api/filter-stats";
 const VERDICT = { off: ["bad", "вимкнути"], relax: ["warn", "послабити"], keep: ["ok", "працює"], label: ["", "мало розмітки"], info: ["warn", "втрачене мовлення"] };
@@ -51,7 +51,7 @@ function Field({ spec, value, dirty, set, reset, stats }) {
   const changed = fallback !== undefined && !same(saved, fallback);
   return html`<div id=${fieldId(key)} class=${`setting-row${changed ? " changed" : ""}${dirty ? " dirty" : ""}`}>
     <div class="setting-text">
-      <span class="setting-name">${spec.label}</span>
+      <span class="setting-name" title=${HELP[key] || key}>${spec.label}</span>
       <span class="setting-hint">
         ${source === "restart" && html`<span class="restart-mark" title="Діє лише після перезапуску приймача">⟳ після перезапуску</span>`}
         ${fallback !== undefined && html`<span>${changed ? "змінено · " : ""}типово ${show(fallback, limits)}</span>`}

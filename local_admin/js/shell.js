@@ -2,14 +2,14 @@
 import { html, useEffect, useRef, useState } from "./lib.js";
 import { MOBILE_BAR, SECTION, SECTIONS, TABS } from "./routes.js";
 import { navigate, openSection, route } from "./router.js";
-import { link, useResource } from "./store.js";
+import { useResource } from "./store.js";
 import { narrow } from "./media.js";
 import { archiveDrafts } from "./badges.js";
 import { Toast } from "./ui.js";
 import { GlobalSearch } from "./search.js";
-import { LauncherLine, PauseSlider, ReceiverPill } from "./receiver.js";
+import { LauncherLine, PauseSlider, PauseToggle } from "./receiver.js";
+import { StatusPill } from "./health.js";
 import { Page } from "./page.js";
-import { ago, now } from "./format.js";
 import { Emblem } from "./emblem.js";
 import { Icon } from "./icons.js";
 
@@ -79,30 +79,6 @@ function BottomBar({ current, view }) {
   </nav>`;
 }
 
-// Плашка в шапці — лише коли є проблема: немає зв'язку, сесія завершилась, застаріла діагностика.
-function HeaderAlert() {
-  const overview = useResource("/api/overview", 10000).data.value;
-  const problem = link.value;
-  let text = "", title = "";
-  if (!problem.ok && !problem.status) {
-    text = "Немає зв’язку · повтор…";
-    title = `Панель не відповідає (зв’язок, сон Mac чи перезапуск служб). Повторюємо автоматично.\n${problem.message}`;
-  } else if (!problem.ok && [401, 403].includes(problem.status)) {
-    text = "Сесія панелі завершилась · оновіть сторінку";
-    title = `Сервер відповів ${problem.status}: панель, імовірно, перезапускали.\n${problem.message}`;
-  } else if (!problem.ok) {
-    text = "Помилка оновлення";
-    title = `Сервер відповів ${problem.status} на ${problem.path}; приймач і решта панелі можуть працювати.\n${problem.message}`;
-  } else if (overview) {
-    const updated = overview.diagnostics?.updated_at, age = updated ? now() - updated : null;
-    if (["listening", "paused"].includes(overview.receiver) && age !== null && age > 120) {
-      text = `Діагностика застаріла · ${ago(age)}`;
-      title = "Приймач працює, але його діагностика не оновлювалась понад 2 хв. Подробиці — у «Служби».";
-    }
-  }
-  return text ? html`<span class="header-alert" title=${title}>${text}</span>` : null;
-}
-
 export function Shell() {
   const { view, anchor, params } = route.value;
   const current = sectionOf(view);
@@ -125,7 +101,7 @@ export function Shell() {
         <div class="topbar-row">
           ${phone && html`<button type="button" class="brand brand-mini" title="Огляд" onClick=${() => navigate("overview")}><${Emblem} /></button>`}
           <h1>${view === "more" ? "Ще" : current?.title}</h1>
-          <div class="top-status"><${HeaderAlert} /><${ReceiverPill} /></div>
+          <div class="top-status"><${StatusPill} /><${PauseToggle} /></div>
         </div>
         <${GlobalSearch} />
       </header>

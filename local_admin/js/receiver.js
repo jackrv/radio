@@ -6,7 +6,6 @@ import { note } from "./ui.js";
 
 const OVERVIEW = "/api/overview";
 const PAUSE = "/api/receiver-pause";
-const LABELS = { listening: "Слухає ефір", paused: "Призупинено", stopped: "Зупинено", offline: "Не працює" };
 export const receiverTone = state => (state === "listening" ? "ok" : state === "paused" ? "warn" : "bad");
 
 // Остання обрана тривалість паузи — для кнопки в шапці.
@@ -26,7 +25,7 @@ async function setPause(minutes) {
 // Поки команда виконується, кнопка показує дію й не реагує; знімається, щойно приймач у потрібному стані.
 const pending = signal(null);
 
-export function ReceiverPill() {
+export function PauseToggle() {
   const overview = useResource(OVERVIEW, 10000);
   const state = overview.data.value?.receiver;
   const wait = pending.value;
@@ -53,17 +52,14 @@ export function ReceiverPill() {
       await setPause(resume ? 0 : pauseMinutes);
     } catch (error) { pending.value = null; note(error.message); }
   }
-  const loadedAt = overview.loadedAt.value, failed = Boolean(overview.error.value);
-  const tone = wait ? "busy" : receiverTone(state);
+  // Лише дія: стан показує плашка поруч (health.js). Немає приймача — кнопки немає.
   const act = wait ? null : state === "listening" ? "pause" : state === "paused" ? "play" : null;
-  // Тонка смужка внизу заповнюється до наступного оновлення: новий key перезапускає лише її.
-  return html`<button type="button" class=${`air-button ${tone}${failed ? " failed" : ""}`} disabled=${Boolean(wait)} aria-busy=${Boolean(wait)} onClick=${toggle}
-    title=${`${failed ? "Стан не оновлюється — немає зв’язку з панеллю\n" : ""}Натисніть, щоб поставити приймач на паузу чи відновити\nОновлено ${new Date(loadedAt || Date.now()).toLocaleTimeString("uk-UA")}`}>
-    <span class="air-dot" aria-hidden="true"></span>
-    <span class="air-label">${wait ? wait.text : LABELS[state] || state || "—"}</span>
-    ${act && html`<span class="air-act" aria-hidden="true"><svg viewBox="0 0 12 12" width="10" height="10">${act === "pause"
-      ? html`<path d="M3 2v8M9 2v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />` : html`<path d="M3 1.8v8.4L10.4 6z" fill="currentColor" />`}</svg></span>`}
-    <i class="air-tick" key=${loadedAt} aria-hidden="true"></i>
+  if (!act && !wait) return null;
+  const what = wait ? wait.text : act === "pause" ? `Пауза приймання на ${pauseMinutes} хв` : "Відновити приймання";
+  return html`<button type="button" class=${`air-toggle${wait ? " busy" : ""}${act === "play" ? " paused" : ""}`} disabled=${Boolean(wait)} aria-busy=${Boolean(wait)}
+    onClick=${toggle} title=${what} aria-label=${what}>
+    <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">${act === "play" || wait
+      ? html`<path d="M3 1.8v8.4L10.4 6z" fill="currentColor" />` : html`<path d="M3 2v8M9 2v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />`}</svg>
   </button>`;
 }
 
@@ -89,9 +85,9 @@ export function PauseSlider() {
     try { await setPause(value); } catch (error) { note(error.message); }
   }
   return html`<div class="pause-slider">
-    <div class="pause-head">⏸ Пауза мікрофона</div>
+    <div class="pause-head">⏸ Пауза приймання</div>
     <div class="pause-bar">
-      <input type="range" min="0" max="60" step="any" value=${minutes} aria-label="Пауза мікрофона, хвилин"
+      <input type="range" min="0" max="60" step="any" value=${minutes} aria-label="Пауза приймання, хвилин"
         class=${active ? "active" : ""} style=${{ "--fill": `${Math.min(100, (minutes / 60) * 100)}%` }}
         onInput=${event => setDragging(Math.round(Number(event.currentTarget.value)))} onChange=${release} />
       <b class=${`pause-value${active ? " active" : ""}`}>${p ? label : "—"}</b>
@@ -100,11 +96,12 @@ export function PauseSlider() {
   </div>`;
 }
 
-const SERVICE_MODE = { r345: "r345", systemd: "systemd (Pi)", none: "запущено окремо" };
+// Рядок про служби — лише коли щось зупинено; назви процесів людською мовою.
+const PROCESS = { node: "приймач", asr: "розпізнавання", api: "Mini App", panel: "панель", tunnel: "тунель", worker: "Whisper на Mac" };
 export function LauncherLine() {
   const s = useResource("/api/launcher", 30000).data.value;
-  const text = !s ? "—" : s.stopped?.length ? `не працює: ${s.stopped.join(", ")}` : SERVICE_MODE[s.mode] || s.mode;
-  return html`<span class="small muted">Служби: <b>${text}</b></span>`;
+  if (!s?.stopped?.length) return null;
+  return html`<span class="small warn-text" title=${`Зупинені процеси: ${s.stopped.join(", ")}`}>Не працює: <b>${s.stopped.map(p => PROCESS[p] || p).join(", ")}</b></span>`;
 }
 
 export const overviewResource = () => resource(OVERVIEW);

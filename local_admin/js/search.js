@@ -21,7 +21,7 @@ const ANCHORS = [
   { title: "Неприв’язані профілі Tailscale", view: "users", anchor: "tailscale-users", keywords: "гість прив'язати" },
   { title: "Додати користувача", view: "users", anchor: "user-add", keywords: "новий доступ" },
   // На комп'ютері повзунок у бічному меню (лишаємось на вкладці), на телефоні — на сторінці «Ще».
-  { title: "Пауза мікрофона", view: null, mobileView: "more", path: "Меню", anchor: "pause", keywords: "призупинити приймач тиша" },
+  { title: "Пауза приймання", view: null, mobileView: "more", path: "Меню", anchor: "pause", keywords: "призупинити приймач тиша" },
   // Окремі списки «Фільтрів тексту» й словники — одразу потрібний список.
   ...[["blacklist", "Фрази-галюцинації", "чорний список whisper"], ["short_garbage", "Короткий шум", "шум кхм"], ["aliases", "Аліаси тексту", "заміни варіанти"],
     ["callsign_aliases", "Аліаси позивних", "почутий варіант"], ["phrase_patterns", "Шаблони фраз", "передача {п}"],

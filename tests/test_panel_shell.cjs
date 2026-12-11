@@ -51,5 +51,6 @@ test('пошук знаходить копії, Telegram і пороги, а з�
   assert.deepEqual(find('   '), []);
   // Кожен параметр «Порогів» знаходиться за назвою чи ключем і веде до свого поля.
   assert.ok(find('min_rms').some(e => e.view === 'settings' && e.anchor === 'set-MIN_RMS'));
-  assert.equal(first('тиша до завершення').anchor, 'set-SILENCE_END_MS');
+  assert.equal(first('тиша до завершення').anchor, 'set-SILENCE_END_MS');   // стара назва
+  assert.equal(first('скільки тиші').anchor, 'set-SILENCE_END_MS');
 });

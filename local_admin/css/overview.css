@@ -134,3 +134,4 @@ button.ov-card:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
   .ov-label-main .accent-button { min-height: 44px; }
   .attention-panel .row-actions { justify-content: flex-start; }
 }
+.ov-health-item:disabled { opacity: 1; cursor: default; }

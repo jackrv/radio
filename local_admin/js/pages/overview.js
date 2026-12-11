@@ -7,8 +7,9 @@ import { navigate } from "../router.js";
 import { useServerJob } from "../jobs.js";
 import { ArmedButton, Chip, Dot, Panel, Row, note } from "../ui.js";
 import { Icon } from "../icons.js";
-import { ago, fix, now, num } from "../format.js";
+import { fix, num } from "../format.js";
 import { LATENCY, STATUS, handoff } from "../labels.js";
+import { useHealth } from "../health.js";
 
 const ATTENTION = "/api/attention";
 const share = v => (v == null ? "—" : `${Math.round(v * 100)} %`);
@@ -139,25 +140,15 @@ function Desk() {
   </div>`;
 }
 
-// ---------- Лише проблеми служб (приймач і так видно у шапці) ----------
-function Problems({ data }) {
-  const d = data.diagnostics || {}, g = d.gauges || {}, state = data.receiver;
-  const age = d.updated_at ? now() - d.updated_at : null;
-  const fresh = age !== null && age <= 120 && (state === "listening" || state === "paused");
-  const health = !fresh ? "unknown" : g["asr.health"] || (g["workers.transcriber_alive"] === false ? "failing" : "ok");
-  const sync = data.telegram_sync || {};
-  const backup = data.backups?.[0], backupAge = backup ? now() - backup.created : null;
-  const items = [];
-  if (health !== "ok" && health !== "unknown") items.push(["Розпізнавання", { stuck: "зависло", failing: "помилки" }[health] || health, "bad", () => navigate("system", { anchor: "workers" })]);
-  if (state === "listening" && age !== null && age > 120) items.push(["Метрики", `не оновлювались ${ago(age)}`, "warn", () => navigate("sessions")]);
-  if (fresh && g["workers.telegram_alive"] === false) items.push(["Telegram", "потік зупинено", "bad", () => navigate("telegram")]);
-  else if (sync.exhausted) items.push(["Telegram", `не дійшло правок: ${sync.exhausted}`, "bad", () => navigate("telegram")]);
-  if (backupAge === null || backupAge > 30 * 3600) items.push(["Копія бази", backupAge === null ? "немає" : `${ago(backupAge)} тому`, backupAge === null ? "bad" : "warn", () => navigate("backups")]);
+// ---------- Стан: лише проблеми (той самий список, що в шапці; health.js) ----------
+function Problems() {
+  const { items } = useHealth();
+  // Усе гаразд — і так видно в шапці; рядок лише для проблем.
   if (!items.length) return null;
-  return html`<div class="ov-health warn" role="status">
-    <span class="ov-health-sum">Не все гаразд</span>
-    ${items.map(([label, value, tone, go]) => html`<button type="button" key=${label} class=${`ov-health-item ${tone}`} onClick=${go}>
-      <${Dot} tone=${tone} /><span>${label}</span><b>${value}</b></button>`)}
+  return html`<div class="ov-health warn" id="health" role="status">
+    <span class="ov-health-sum">Потребує уваги</span>
+    ${items.map(i => html`<button type="button" key=${i.key} class=${`ov-health-item ${i.tone}`} title=${i.title || ""} disabled=${!i.go} onClick=${i.go}>
+      <${Dot} tone=${i.tone} /><span>${i.label}</span><b>${i.value}</b></button>`)}
   </div>`;
 }
 
@@ -300,7 +291,7 @@ export default function Overview({ active }) {
   const data = useResource("/api/overview", 10000).data.value;
   return html`<div class="overview-page">
     <${Desk} />
-    ${data && html`<${Problems} data=${data} />`}
+    <${Problems} />
     <${Attention} />
     <div class="ov-grid">
       <div class="ov-col">

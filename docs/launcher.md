@@ -10,7 +10,7 @@ Whisper tiny (`.local-data/models/whisper-tiny`), бот, панель, API Mini
 
 | Команда | Дія |
 | --- | --- |
-| `./r345 up` | `RADIO345_PROFILE` і `RADIO345_ONLY` з `.env`; `--profile`, `--only node asr` — явно |
+| `./r345 up` | `RADIO345_PROFILE` і `RADIO345_ONLY` з `.env`; `--profile`, `--only node asr bot` — явно |
 | `./r345 status` / `stop` / `restart [процес …]` | стан / зупинити / перезапустити |
 | `./r345 link` | посилання з ключем панелі дому — у буфер обміну |
 | `./r345 check` | що запуститься й чого бракує |
@@ -20,8 +20,8 @@ API з публічним тунелем — лише явно: `./r345 up --onl
 
 ## Pi: systemd
 
-Служби `radio345-node`, `-asr` (з ботом), `-panel`, `-api`, `-tunnel`: `sudo systemctl restart radio345-asr`,
-`journalctl -u radio345-asr -f`. Встановлення й оновлення — [Pi](raspberry-pi.md).
+Служби `radio345-node`, `-asr`, `-bot`, `-panel`, `-api`, `-tunnel`: `sudo systemctl restart radio345-bot`,
+`journalctl -u radio345-bot -f`. Встановлення й оновлення — [Pi](raspberry-pi.md).
 
 ## Замки
 

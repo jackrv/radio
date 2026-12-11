@@ -74,7 +74,30 @@ def read_diagnostics(path):
     if path.stat().st_size > 2_000_000:
         raise ValueError("Файл діагностики завеликий")
     data = json.loads(path.read_text())
-    return diagnostics_view(data)
+    return with_bot(diagnostics_view(data), path.with_name(BOT_DIAGNOSTICS))
+
+
+BOT_DIAGNOSTICS = "diagnostics-bot.json"   # пише server.bot_service
+BOT_FRESH_S = 120.0                        # знімок пишеться щонайменше раз на 30 с
+
+
+def with_bot(view, path, now=None):
+    """Додати лічильники Telegram зі знімка служби бота; давній чи завершений знімок — бот не працює."""
+    try:
+        if not path.is_file() or path.stat().st_size > 2_000_000:
+            return view
+        bot = diagnostics_view(json.loads(path.read_text()))
+    except (OSError, ValueError):
+        return view
+    for part in ("counters", "gauges", "timings"):
+        mine = {k: v for k, v in (bot.get(part) or {}).items() if k.startswith(("telegram.", "workers.telegram"))}
+        if mine:
+            view[part] = {**(view.get(part) or {}), **mine}
+    updated = bot.get("updated_at")
+    stale = not isinstance(updated, (int, float)) or (time.time() if now is None else now) - updated > BOT_FRESH_S
+    if stale or bot.get("session_status") == "finished":
+        view.setdefault("gauges", {})["workers.telegram_alive"] = False
+    return view
 
 
 def diagnostics_view(data):

@@ -44,7 +44,7 @@ def test_upgrade_units_are_oneshot_and_only_started_by_panel():
 def test_public_access_is_explicit():
     profile = radio345.load_profile("pi")
     assert set(profile["manual"]) == {"api", "tunnel"}
-    assert radio345.selected(profile) == [n for n in radio345.COMMANDS if n in ("node", "asr", "panel")]
+    assert radio345.selected(profile) == [n for n in radio345.COMMANDS if n in ("node", "asr", "bot", "panel")]
     script = (HUB / "install.sh").read_text(encoding="utf-8")
     default = re.search(r'"" \) ?|""\) units="([^"]+)"', script).group(1)
     assert "api" not in default and "tunnel" not in default
@@ -53,5 +53,13 @@ def test_public_access_is_explicit():
 def test_import_stops_everything_that_opens_database():
     script = (HUB / "import.sh").read_text(encoding="utf-8")
     before = script.split('mv "$root')[0].split("for f in")[0]
-    for unit in ("radio345-api", "radio345-panel", "radio345-asr", "radio345-node"):
+    for unit in ("radio345-api", "radio345-panel", "radio345-asr", "radio345-bot", "radio345-node"):
         assert re.search(rf"systemctl stop [^\n]*{unit}", before)
+
+
+def test_bot_is_its_own_service_and_reaches_old_installs():
+    unit = (HUB / "radio345-bot.service").read_text(encoding="utf-8")
+    assert "-m server.bot_service" in unit and "RestartPreventExitStatus=75" in unit
+    assert "bot" not in (HUB / "radio345-asr.service").read_text(encoding="utf-8").split("Description=")[1].split("\n")[0]
+    script = (HUB / "install.sh").read_text(encoding="utf-8")
+    assert "systemctl enable --now radio345-bot" in script.split("--units)")[1].split(";;")[0]

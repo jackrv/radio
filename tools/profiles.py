@@ -14,7 +14,7 @@ from tools import components
 
 ROOT = components.ROOT
 FOLDER = ROOT / "deploy" / "profiles"
-KEYS = {"description", "processes", "requirements", "bot", "extra", "extra_modules", "exclude_modules",
+KEYS = {"description", "processes", "requirements", "extra", "extra_modules", "exclude_modules",
         "full_checkout", "manual", "sets", "env", "required_env"}
 
 

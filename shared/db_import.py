@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 
 REQUIRED = ("dictionary_entries",)
-UNITS = ("node", "asr", "api", "tunnel")   # пишуть у базу; панель — ні, вона й виконує перенесення
+UNITS = ("node", "asr", "bot", "api", "tunnel")   # пишуть у базу; панель — ні, вона й виконує перенесення
 
 
 class ImportRefused(Exception):

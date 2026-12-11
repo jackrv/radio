@@ -15,6 +15,9 @@ NAMES = {
     ".local-commit": "commit", ".local-code.git": "code.git", ".import-move": "import-move",
     ".radio345-launcher": "run", ".radio345-local-admin": "panel-key", ".radio345.lock": "model.lock",
     ".radio345-owner.lock": "owner.lock", ".radio345-worker.lock": "worker.lock", ".asr-lab.lock": "lab.lock",
+    # Служба бота (server.bot_service): черга від розпізнавання, замок і власна діагностика.
+    "bot-outbox": "bot-outbox", "bot.lock": "bot.lock", "diagnostics-bot.json": "diagnostics-bot.json",
+    "diagnostics-bot": "diagnostics-bot",
 }
 
 

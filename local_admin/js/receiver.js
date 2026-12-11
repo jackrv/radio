@@ -97,7 +97,7 @@ export function PauseSlider() {
 }
 
 // Рядок про служби — лише коли щось зупинено; назви процесів людською мовою.
-const PROCESS = { node: "приймач", asr: "розпізнавання", api: "Mini App", panel: "панель", tunnel: "тунель" };
+const PROCESS = { node: "приймач", asr: "розпізнавання", bot: "бот", api: "Mini App", panel: "панель", tunnel: "тунель" };
 export function LauncherLine() {
   const s = useResource("/api/launcher", 30000).data.value;
   if (!s?.stopped?.length) return null;

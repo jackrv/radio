@@ -42,7 +42,7 @@ def test_profile_is_valid(name):
 def test_every_profile_runs_the_same_stack():
     """Будь-який пристрій запускає той самий стек із ботом; другий бот зупиняє свою службу."""
     stacks = {n: [p for p in profiles.load(n)["processes"] if p != "lab"] for n in profiles.names()}
-    assert all(profiles.load(n)["bot"] for n in stacks) and len({tuple(v) for v in stacks.values()}) == 1
+    assert all("bot" in v for v in stacks.values()) and len({tuple(v) for v in stacks.values()}) == 1
 
 
 @pytest.mark.parametrize("name", SPARSE)

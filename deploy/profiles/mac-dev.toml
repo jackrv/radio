@@ -1,11 +1,10 @@
 # Mac: той самий стек, що на Pi (ефір, tiny, бот, панель, API Mini App), плюс лабораторія MLX.
 # Одночасно працює лише один пристрій: другий бот зупиняє свою службу (shared/conflict.py).
 description = "Mac: система й лабораторія"
-processes = ["node", "asr", "panel", "api", "lab", "tunnel"]
-# Публічна адреса API — лише явно: ./r345 up --only node asr panel api tunnel
+processes = ["node", "asr", "bot", "panel", "api", "lab", "tunnel"]
+# Публічна адреса API — лише явно: ./r345 up --only node asr bot panel api tunnel
 manual = ["api", "tunnel"]
 requirements = "deploy/requirements/dev.txt"
-bot = true
 full_checkout = true
 
 [env]

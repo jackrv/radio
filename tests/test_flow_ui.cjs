@@ -20,7 +20,7 @@ test('listener cards show audio sessions rather than online devices',()=>{
  assert.equal(c.cards(flow)[0].tone,'');
  assert.equal(c.cards({data:{listeners_now:null}}).length,0);
 });
-const devices={self:'pi',mac:null,pi:{processes:{node:{alive:true},asr:{alive:true}}}};
+const devices={self:'pi',mac:null,pi:{processes:{node:{alive:true},asr:{alive:true},bot:{alive:true}}}};
 const snap=extra=>({home:'pi',age_s:1,data:{node:'listening',queue:0,segment:null,event:1,sent:1,air:false,transmitting:false,listeners:0,...extra}});
 test('idle system shows services without moving data',()=>{
  const r=c.m(snap(),devices,{},0);assert.equal(r.nodes.asr[0],'ok');assert.ok(Object.values(r.edges).every(v=>v===false));

@@ -94,13 +94,6 @@ def test_backoff_grows_and_resets_after_stable_run():
     assert one.next_start == 202.0
 
 
-def test_bot_token_reaches_asr_only_in_a_bot_profile():
-    env = {"TELEGRAM_BOT_TOKEN": "синтетичний"}
-    assert radio345.process_environment("asr", {"bot": False}, env)["TELEGRAM_BOT_TOKEN"] == ""
-    assert radio345.process_environment("asr", {"bot": True}, env)["TELEGRAM_BOT_TOKEN"]
-    assert radio345.process_environment("panel", {"bot": False}, env)["TELEGRAM_BOT_TOKEN"]
-
-
 def test_empty_token_is_not_restored_from_dotenv(tmp_path, monkeypatch):
     from dotenv import load_dotenv
     (tmp_path / ".env").write_text("TELEGRAM_BOT_TOKEN=синтетичний\n")
@@ -220,7 +213,7 @@ def test_status_restart_and_stop_of_real_supervisor(tmp_path, monkeypatch):
     for name in ("radio_node", "asr_service", "miniapp_tunnel"):
         (tmp_path / f"server/{name}.py").write_text("import time\ntime.sleep(300)\n")
     (tmp_path / "deploy/profiles").mkdir(parents=True)
-    (tmp_path / "deploy/profiles/t.toml").write_text('description="t"\nprocesses=["node","asr","tunnel"]\nmanual=["tunnel"]\nbot=false\n[env]\n')
+    (tmp_path / "deploy/profiles/t.toml").write_text('description="t"\nprocesses=["node","asr","tunnel"]\nmanual=["tunnel"]\n[env]\n')
     (tmp_path / ".env").write_text("RADIO345_PROFILE=t\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("RADIO")}
 

@@ -9,7 +9,7 @@ user=${SUDO_USER:?запускайте через sudo від звичайног
 api=$(systemctl is-active radio345-api 2>/dev/null || true)
 systemctl stop radio345-tunnel 2>/dev/null || true
 systemctl stop radio345-api 2>/dev/null || true
-systemctl stop radio345-panel radio345-node radio345-asr 2>/dev/null || true
+systemctl stop radio345-panel radio345-node radio345-asr radio345-bot 2>/dev/null || true
 old="$root/.local-backups/before-import-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$old" "$root/.local-recordings"
 for f in events.db events.db-wal events.db-shm .local-recordings/index.sqlite3 .local-recordings/index.sqlite3-wal .local-recordings/index.sqlite3-shm; do

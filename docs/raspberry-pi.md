@@ -79,7 +79,7 @@ sudo sh deploy/hub/install.sh            # і після оновлення ко
 `.env` на Pi: `RADIO_INPUT_DEVICE=USB`,
 `RADIO_CAPTURE_PROFILE` ([канал запису](data.md#канал-запису-профіль), зараз `pi-usb-audio`), `RADIO_PTT`, токен бота. Бот має працювати
 лише на одному пристрої. Бази з Mac — `deploy/hub/import.sh`.
-Стан: `systemctl is-active radio345-node radio345-panel radio345-asr`, журнал: `journalctl -u radio345-asr -f`.
+Стан: `systemctl is-active radio345-node radio345-panel radio345-asr radio345-bot`, журнал: `journalctl -u radio345-asr -f` (бот — `-u radio345-bot`).
 Доступ і Tailscale (не ставте Pi тег) — [безпека](iphone-radio.md#безпека).
 
 **Гул чи дзижчання на вході — спершу укладка кабелю.** 28.11 USB-мікрофон дзижчав (250–550 Гц), бо його кабель

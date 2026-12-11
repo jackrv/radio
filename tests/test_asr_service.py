@@ -9,7 +9,7 @@ import pytest
 
 from server.segment_timing import SegmentTiming, TimedSegment
 from server.transcriber import Transcriber
-from server.asr_service import AsrService, NullTelegram, SpoolRecorder
+from server.asr_service import AsrService, SpoolRecorder
 from shared.recordings import RecordingStore
 from server.segment_spool import SegmentSpool
 
@@ -138,25 +138,6 @@ def test_fresh_first_and_limit_drops_oldest(tmp_path):
         spool.put(phrase(age=age), 16000)
     assert len(spool.files()) == 2
     assert spool.read(spool.files()[-1])[3] > spool.read(spool.files()[0])[3]
-
-
-def test_telegram_is_never_used():
-    assert NullTelegram().recipients_for(lambda mode: True) == []
-
-
-def test_bot_listener_is_restarted_after_it_dies():
-    from server.asr_service import Bot
-    started = []
-    service = SimpleNamespace(start_maintenance=lambda: None, callback_listener=lambda: started.append(1))
-    bot = Bot(service, LOG)
-    bot.tick()
-    bot.thread.join(2)
-    bot.tick()
-    assert len(started) == 1, "не частіше ніж раз на 10 с"
-    bot.next_start = 0
-    bot.tick()
-    bot.thread.join(2)
-    assert len(started) == 2
 
 
 def test_input_device_reaches_the_archive_record(system):

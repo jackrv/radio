@@ -13,7 +13,7 @@ from pathlib import Path
 from shared.paths import REMOTE_PLACE, place
 
 ROOT = Path(__file__).resolve().parent.parent
-UNITS = ("node", "asr", "panel", "api", "tunnel")
+UNITS = ("node", "asr", "bot", "panel", "api", "tunnel")
 FRESH_S = 10.0
 WATCH_S = 1.0    # панель стежить за командою до кінця
 STATE_TIMEOUT_S = 12
@@ -114,8 +114,8 @@ def local(db_path, root=ROOT):
 
 
 # Що панель може вмикати й зупиняти. Під systemd дозволи — deploy/hub/control.sh; панель під r345 не зупиняє сама себе.
-SYSTEMD_CONTROLLED = ("node", "asr", "panel", "api", "tunnel")
-R345_CONTROLLED = ("node", "asr", "api", "tunnel")
+SYSTEMD_CONTROLLED = ("node", "asr", "bot", "panel", "api", "tunnel")
+R345_CONTROLLED = ("node", "asr", "bot", "api", "tunnel")
 
 
 class Refused(Exception):

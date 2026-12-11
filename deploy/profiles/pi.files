@@ -21,6 +21,7 @@
 /deploy/hub/install.sh
 /deploy/hub/radio345-api.service
 /deploy/hub/radio345-asr.service
+/deploy/hub/radio345-bot.service
 /deploy/hub/radio345-node.service
 /deploy/hub/radio345-panel.service
 /deploy/hub/radio345-setup.service
@@ -132,6 +133,7 @@
 /server/asr_alerts.py
 /server/asr_service.py
 /server/audio_debug.py
+/server/bot_service.py
 /server/bounded_queue.py
 /server/console.py
 /server/cooldown.py
@@ -195,6 +197,7 @@
 /shared/audio.py
 /shared/audio_choice.py
 /shared/audio_devices.py
+/shared/bot_outbox.py
 /shared/bot_settings.py
 /shared/busy.py
 /shared/callsigns.py

@@ -33,13 +33,14 @@ PROFILES = ROOT / "deploy" / "profiles"
 COMMANDS = {
     "node": ("-m", "server.radio_node"),
     "asr": ("-m", "server.asr_service"),
+    "bot": ("-m", "server.bot_service"),
     "api": ("-m", "server.api.local_server"),
     "panel": ("-m", "server.api.local_dashboard"),
     "tunnel": ("-m", "server.miniapp_tunnel"),
 }   # лабораторія — не служба: запускається окремими командами
 MIN_PAUSE_S, MAX_PAUSE_S, STABLE_S = 2.0, 60.0, 60.0
 GRACE_S = 15.0   # скільки служба має на штатне завершення; далі — примусово
-UNITS = ("radio345-node", "radio345-panel", "radio345-asr", "radio345-api", "radio345-tunnel")
+UNITS = ("radio345-node", "radio345-panel", "radio345-asr", "radio345-bot", "radio345-api", "radio345-tunnel")
 
 
 def load_profile(name):
@@ -56,13 +57,6 @@ def base_environment(profile, environ=None, dotenv=None):
         from dotenv import dotenv_values
         dotenv = {k: v for k, v in dotenv_values(ROOT / ".env").items() if v is not None}
     return {**profile.get("env", {}), **dotenv, **(os.environ if environ is None else environ)}
-
-
-def process_environment(name, profile, env):
-    env = dict(env)
-    if name == "asr" and not profile.get("bot"):
-        env["TELEGRAM_BOT_TOKEN"] = ""   # порожнє значення не дає .env повернути токен: бот лише в профілі з bot = true
-    return env
 
 
 def selected(profile, only=()):
@@ -486,7 +480,6 @@ def main(argv=None):
             print(f"  {process}: python {' '.join(COMMANDS[process])}")
         for key, processes in profile.get("sets", {}).items():
             print(f"  набір {key}: {' '.join(processes)}")
-        print(f"  бот: {'так' if profile.get('bot') else 'ні'}")
         for key in missing:
             print(f"  бракує в .env: {key} — {profile['required_env'][key]}")
         return 1 if missing else 0
@@ -504,7 +497,7 @@ def main(argv=None):
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda *a: stop.set())
-    children = [Child(n, COMMANDS[n], process_environment(n, profile, env), output, lease=control.lock_fd, wanted=n in names)
+    children = [Child(n, COMMANDS[n], dict(env), output, lease=control.lock_fd, wanted=n in names)
                 for n in COMMANDS if n in profile["processes"]]   # решту профілю можна запустити з панелі
 
     def on_tick():

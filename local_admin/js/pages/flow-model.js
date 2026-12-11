@@ -28,7 +28,7 @@ export function flowModel(flow, devicesState, until, at) {
     asr: service("asr", queue ? `у черзі ${queue}` : "чекає фразу"),
     db: hot("db") ? ["busy", "запис"] : live ? ["ok", "й архів"] : ["", "немає даних"],
     whisper,
-    telegram: service("asr", process("tunnel") ? "бот, Mini App" : "бот"),
+    telegram: service("bot", process("tunnel") ? "бот, Mini App" : "бот"),
     panel: ["ok", "ви тут"],
     iphone: tx ? ["busy", "передає"] : phones ? [phones.length ? "ok" : "", `пристроїв: ${phones.length}`]
       : listeners ? ["ok", `потоків: ${listeners}`]

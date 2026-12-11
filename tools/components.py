@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROCESSES = {
     "node": ("server", ("server.radio_node", "server.segment_spool", "server.node_control", "server.phrase_feed")),
     "asr": ("server", ("server.asr_service",)),
+    "bot": ("server", ("server.bot_service",)),
     "panel": ("server", ("server.api.local_dashboard",)),
     "api": ("server", ("server.api.app", "server.api.local_server")),
     "tunnel": ("server", ("server.miniapp_tunnel",)),

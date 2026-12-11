@@ -38,6 +38,42 @@ def build_caption(watch_str, to_str, from_str, text, commands_str=""):
         lines.append(f"Кому: {to_str or '-'} | Від: {from_str or '-'}")
     return "\n".join(lines) + f"\n\n{text}"
 
+def recipients_for(db_path, wants, log):
+    """Активні користувачі, чий особистий режим приймає фразу.
+
+    ``wants(mode)`` — чи підходить фраза під режим. Якщо прочитати права з
+    бази не вдалося, не надсилаємо нікому.
+    """
+    try:
+        users = list_recipients(db_path)
+    except sqlite3.Error:
+        runtime.count("telegram.recipients_unavailable")
+        log.exception("Не вдалося прочитати отримувачів сповіщень; сповіщення пропущено")
+        return []
+    matches = {mode: bool(wants(mode)) for mode in ("all", "watch", "commands")}
+    return [
+        {**u, "matches": matches}
+        for u in users if u["mode"] != "off" and wants(u["mode"])
+    ]
+
+
+def phrase_for_fix(db_path, text, event_id, log, max_phrases=200):
+    """Ідентифікатор фрази для редактора Mini App.
+
+    ``db:<id>`` — подія SQLite; ``mem:<token>`` — тимчасова фраза на 24 години.
+    None — фразу не вдалося зберегти: повідомлення матиме лише «Видалити».
+    """
+    if event_id is not None:
+        return f"db:{event_id}"
+    token = secrets.token_hex(16)
+    try:
+        register_phrase(db_path, token, text, max_phrases=min(max_phrases, 200))
+    except (sqlite3.Error, ValueError) as exc:
+        log.warning("Не вдалося зберегти тимчасову фразу в SQLite: %s; виправлення в редакторі недоступне", exc)
+        return None
+    return f"mem:{token}"
+
+
 class OutboxMixin:
     def _init_outbox(self):
         # Обмежена черга вихідних голосових сповіщень.
@@ -53,22 +89,7 @@ class OutboxMixin:
     # ---------- Отримувачі ----------
 
     def recipients_for(self, wants):
-        """Активні користувачі, чий особистий режим приймає фразу.
-
-        ``wants(mode)`` — чи підходить фраза під режим. Якщо прочитати права з
-        бази не вдалося, не надсилаємо нікому.
-        """
-        try:
-            users = list_recipients(self.db_path)
-        except sqlite3.Error:
-            runtime.count("telegram.recipients_unavailable")
-            self.log.exception("Не вдалося прочитати отримувачів сповіщень; сповіщення пропущено")
-            return []
-        matches = {mode: bool(wants(mode)) for mode in ("all", "watch", "commands")}
-        return [
-            {**u, "matches": matches}
-            for u in users if u["mode"] != "off" and wants(u["mode"])
-        ]
+        return recipients_for(self.db_path, wants, self.log)
 
     def _current_role(self, recipient):
         """Актуальна роль отримувача, якщо фраза досі йому належить, інакше None.
@@ -86,6 +107,9 @@ class OutboxMixin:
         return role
 
     # ---------- Черга ----------
+
+    def outbox_full(self):
+        return self._outgoing_queue.full()
 
     def notify(self, watch_str, to_str, from_str, text, pcm, fix_id=None, recipients=(), commands_str=""):
         """Повертає випадковий ID прийнятого сповіщення або None, якщо черга його не прийняла."""
@@ -363,21 +387,6 @@ class OutboxMixin:
     # ---------- Фрази для редактора ----------
 
     def register_phrase_for_fix(self, text: str, event_id: int | None) -> str | None:
-        """Ідентифікатор фрази для редактора Mini App.
-
-        ``db:<id>`` — подія SQLite; ``mem:<token>`` — тимчасова фраза на 24 години.
-        None — фразу не вдалося зберегти: повідомлення матиме лише «Видалити».
-        """
-        if event_id is not None:
-            return f"db:{event_id}"
-        if not self.bot_token:
+        if event_id is None and not self.bot_token:
             return None
-        token = secrets.token_hex(16)
-        try:
-            register_phrase(self.db_path, token, text, max_phrases=min(self.recent_phrases_max, 200))
-        except (sqlite3.Error, ValueError) as exc:
-            self.log.warning(
-                "Не вдалося зберегти тимчасову фразу в SQLite: %s; виправлення в редакторі недоступне", exc,
-            )
-            return None
-        return f"mem:{token}"
+        return phrase_for_fix(self.db_path, text, event_id, self.log, self.recent_phrases_max)

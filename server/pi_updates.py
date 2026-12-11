@@ -17,7 +17,7 @@ from server.mac_update import MacUpdate, UpdateError
 from shared.paths import place
 
 # Служби, які перезапускаються після оновлення коду; панель — останньою, без очікування.
-RESTART = ("node", "asr", "api", "tunnel", "wifi")
+RESTART = ("node", "asr", "bot", "api", "tunnel", "wifi")
 RUNNING = {"active", "activating", "deactivating", "reloading"}
 DENIED = ("authentication", "access denied", "not authorized", "permission", "interactive")
 SETUP_HINT = "один раз sudo sh deploy/hub/control.sh"

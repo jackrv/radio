@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import radio345
-from server import asr_service
+from server import bot_service
 from shared import conflict as c
 
 
@@ -80,8 +80,8 @@ def test_listener_stops_on_confirmed_conflict(monkeypatch):
 
 def test_service_exits_after_conflict():
     service = SimpleNamespace(bot_conflict=True, start_maintenance=lambda: pytest.fail("служба має зупинитися"))
-    with pytest.raises(asr_service.BotConflict):
-        asr_service.Bot(service, logging.getLogger("t")).tick()
+    with pytest.raises(bot_service.BotConflict):
+        bot_service.Bot(service, logging.getLogger("t")).tick()
 
 
 def test_stop_uses_the_code_without_restart():

@@ -11,8 +11,8 @@ import { Icon } from "../icons.js";
 import { ago, fix, now, num, sleep, stamp, storageSize } from "../format.js";
 
 const DEVICES = "/api/devices";
-const PROCESS_NAMES = { node: "Ефір", asr: "Розпізнавання й бот", panel: "Панель", api: "Дані Mini App", tunnel: "Адреса Mini App" };
-const CONTROLLED = { mac: ["node", "asr", "api", "tunnel"], pi: ["node", "asr", "panel", "api", "tunnel"] };
+const PROCESS_NAMES = { node: "Ефір", asr: "Розпізнавання", bot: "Бот Telegram", panel: "Панель", api: "Дані Mini App", tunnel: "Адреса Mini App" };
+const CONTROLLED = { mac: ["node", "asr", "bot", "api", "tunnel"], pi: ["node", "asr", "bot", "panel", "api", "tunnel"] };
 const VERB_TEXT = { start: "Запустити", stop: "Зупинити", restart: "Перезапустити" };
 const VERB_ICON = { start: "▶", stop: "■", restart: "↻" };
 const PENDING_TEXT = { start: "запускається…", stop: "зупиняється…", restart: "перезапускається…" };
@@ -72,10 +72,10 @@ function serviceNeed(process, p) {
 }
 
 // ---------- Пристрій і служби ----------
-const PROCESS_HINT = { node: "прийом і передача звуку", asr: "мова → текст, Telegram-бот", panel: "ця сторінка",
-  api: "відповідає телефонам", tunnel: "публічна адреса, вмикається окремо", worker: "модель розпізнавання" };
+const PROCESS_HINT = { node: "прийом і передача звуку", asr: "мова → текст, архів", bot: "команди, правки й сповіщення в Telegram", panel: "ця сторінка",
+  api: "відповідає телефонам", tunnel: "публічна адреса, вмикається окремо" };
 // Головні служби: без них прийом не працює повністю.
-const CORE = ["node", "asr", "api"];
+const CORE = ["node", "asr", "bot", "api"];
 const MODEL_STATE = { ready: "готова", loading: "завантажується", waiting: "чекає модель", paused: "віддано лабораторії", disabled: "вимкнено" };
 const modelState = model => { const state = typeof model === "object" && model ? model.state : model; return state ? MODEL_STATE[state] || state : ""; };
 

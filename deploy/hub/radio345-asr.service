@@ -1,6 +1,6 @@
-# Розпізнавання через вузол Mac: окремо від ефіру й панелі.
+# Розпізнавання Whisper tiny: черга фраз від ефіру → архів і база; сповіщення — в черзі бота.
 [Unit]
-Description=Radio 345 recognition and bot (Whisper tiny)
+Description=Radio 345 recognition (Whisper tiny)
 After=network-online.target tailscaled.service
 Wants=network-online.target
 StartLimitIntervalSec=0
@@ -10,7 +10,7 @@ User=@USER@
 WorkingDirectory=@ROOT@
 ExecStart=@ROOT@/.venv/bin/python -m server.asr_service
 Restart=always
-# 75 — зайнято на іншому пристрої: самі не повторюємо.
+# 75 — приймач уже працює з цією базою: самі не повторюємо.
 RestartPreventExitStatus=75
 RestartSec=10
 TimeoutStopSec=75

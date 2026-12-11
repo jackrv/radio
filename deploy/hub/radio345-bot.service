@@ -1,0 +1,24 @@
+# Бот Telegram: слухач, обслуговування й надсилання сповіщень із черги розпізнавання.
+[Unit]
+Description=Radio 345 Telegram bot
+After=network-online.target tailscaled.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+WorkingDirectory=@ROOT@
+ExecStart=@ROOT@/.venv/bin/python -m server.bot_service
+Restart=always
+# 75 — зайнято на іншому пристрої: самі не повторюємо.
+RestartPreventExitStatus=75
+RestartSec=10
+TimeoutStopSec=30
+CPUWeight=100
+MemoryHigh=250M
+MemoryMax=400M
+OOMScoreAdjust=300
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

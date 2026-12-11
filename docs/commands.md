@@ -36,7 +36,7 @@
 | Команда | Коли |
 | --- | --- |
 | `./r345 status` або `./r345 doctor` | що працює |
-| `journalctl -u radio345-asr -f` | журнал (Ctrl+C — вийти) |
+| `journalctl -u radio345-asr -f` | журнал розпізнавання; бота — `-u radio345-bot` (Ctrl+C — вийти) |
 | `sudo sh deploy/hub/install.sh --units` | лише якщо панель просить після оновлення коду |
 
 ## Що лежить поза проєктом

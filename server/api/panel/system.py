@@ -148,7 +148,7 @@ def register(app, ctx):
             raise HTTPException(422, str(exc)) from None
 
     @app.post("/api/devices/{device}/{process}/{verb}")
-    def device_action(device: Literal["mac", "pi"], process: Literal["node", "asr", "panel", "api", "tunnel"],
+    def device_action(device: Literal["mac", "pi"], process: Literal["node", "asr", "bot", "panel", "api", "tunnel"],
                       verb: Literal["start", "stop", "restart"], admin=Depends(actor)):
         try:
             device_state.act(device, process, verb)

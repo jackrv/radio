@@ -2,7 +2,7 @@
 
 Запуск: ``.venv/bin/python -m server.asr_service``. Модель — config.TINY_MODEL_DIR. Збій розпізнавання або
 стара фраза — вона йде в архів як deferred і розпізнається пізніше без подій.
-Бот працює тут, якщо задано TELEGRAM_BOT_TOKEN; другий такий самий бот на іншому пристрої зупиняє службу.
+Сповіщення Telegram кладе в чергу бота (shared.bot_outbox); надсилає їх окрема служба server.bot_service.
 """
 import logging
 import os
@@ -15,13 +15,6 @@ from shared.paths import place
 
 FRESH_S = 300   # типове; живе значення — PHRASE_FRESH_S у панелі (worker.fresh_s)
 MAX_ATTEMPTS = 5
-
-
-class NullTelegram:
-    """Без токена: жодних повідомлень."""
-
-    def recipients_for(self, wants):
-        return []
 
 
 class SpoolRecorder:
@@ -91,31 +84,6 @@ class AsrService:
                 stop.wait(1.0)
 
 
-class BotConflict(Exception):
-    """Бот працює на іншому пристрої: уся служба зупиняється, щоб не дублювати події й сповіщення."""
-
-
-class Bot:
-    """Слухач Telegram з автоперезапуском, обслуговування й коректне завершення."""
-
-    def __init__(self, service, log):
-        self.service, self.log, self.thread, self.next_start = service, log, None, 0.0
-
-    def alive(self):
-        return self.thread is not None and self.thread.is_alive()
-
-    def tick(self):
-        if getattr(self.service, "bot_conflict", False) is True:
-            raise BotConflict
-        self.service.start_maintenance()
-        if (self.thread is None or not self.thread.is_alive()) and time.monotonic() >= self.next_start:
-            if self.thread is not None:
-                self.log.warning("Слухач Telegram зупинився; перезапуск")
-            self.next_start = time.monotonic() + 10
-            self.thread = threading.Thread(target=self.service.callback_listener, name="telegram-listener", daemon=True)
-            self.thread.start()
-
-
 def main():
     from dotenv import load_dotenv
 
@@ -154,17 +122,8 @@ def main():
                            low_rms_retention_seconds=config.RECORDINGS_LOW_RMS_RETENTION_SECONDS)
     recorder = SpoolRecorder(store, {"MODEL_REPO": model_label(tiny),
                                      "LANGUAGE": config.LANGUAGE, "SR": config.SR})
-    bot, telegram = None, NullTelegram()
-    if token:
-        if conflict.bot_busy(lambda: poll_bot(token)):
-            os.close(lock)
-            conflict.stop("Бот уже працює на іншому пристрої; службу не запущено. Зупиніть його там і запустіть цю вручну")
-        from server.telegram import TelegramService
-        telegram = TelegramService(bot_token=token, sample_rate=config.SR, db_path=config.DB_PATH, log=log)
-        telegram.archive_root = config.RECORDINGS_DIR
-        bot = Bot(telegram, log)
-    else:
-        log.warning("Telegram вимкнено: бота не під'єднано (панель → Налаштування → Майстер)")
+    from shared.bot_outbox import BotSpool, SpoolTelegram, outbox_dir
+    telegram = SpoolTelegram(BotSpool(outbox_dir(config.BASE_DIR)), config.DB_PATH, log)
     callsigns, commands, watch, prompt = load_dictionaries(config.DB_PATH, log)
     health = RecognitionHealth()
     from server.node_control import directory
@@ -185,7 +144,7 @@ def main():
     from server.node_bridge import NodeBridge
     NodeBridge(config.DB_PATH, directory(config), config, log).start(stop)
     from server.asr_alerts import Alerts
-    alerts = Alerts(telegram.notify_admin_async if bot else (lambda text: None), log, health,
+    alerts = Alerts(telegram.notify_admin_async, log, health,
                     directory(config) / "state.json")
     threading.Thread(target=alerts.run, args=(stop,), name="asr-alerts", daemon=True).start()
     from shared.db_backup import start_backup_scheduler
@@ -200,22 +159,15 @@ def main():
                 services.enter_context(serve(socket_path(config.BASE_DIR), config.DB_PATH))
             except OSError as exc:
                 log.warning("Служба дозволів радіоефіру недоступна: %s", type(exc).__name__)
-            AsrService(SegmentSpool(spool_dir(config)), worker, recorder, log).run(stop, lambda: tick(bot, runtime))
-    except BotConflict:
-        conflict.stop("Бот працює на іншому пристрої; службу зупинено")
+            AsrService(SegmentSpool(spool_dir(config)), worker, recorder, log).run(stop, lambda: tick(runtime))
     finally:
         backup_stop.set()
-        if bot:
-            telegram.shutdown(timeout=10.0)
         runtime.finish()
         os.close(lock)
 
 
-def tick(bot, runtime):
-    """Кожен оберт циклу: бот і знімок діагностики (не частіше 30 с)."""
-    if bot:
-        bot.tick()
-        runtime.gauge("workers.telegram_alive", bot.alive())
+def tick(runtime):
+    """Кожен оберт циклу: знімок діагностики (не частіше 30 с)."""
     runtime.gauge("workers.transcriber_alive", True)
     runtime.flush()
 
@@ -230,15 +182,6 @@ def whisper_state(path):
         sent += state == "sending"
         write_json(path, {"state": state, "at": time.time(), "sent": sent})
     return report
-
-
-def poll_bot(token):
-    import requests
-    try:
-        return requests.get(f"https://api.telegram.org/bot{token}/getUpdates", params={"timeout": 5, "limit": 1},
-                            timeout=15).status_code
-    except requests.RequestException:
-        raise OSError("Telegram недоступний") from None   # без URL: у ньому токен
 
 
 def phrase_outbox(config, recorder, log):

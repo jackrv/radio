@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from shared.paths import root_of
 
-BOT_UNIT = "radio345-asr"   # бот працює в службі розпізнавання
+BOT_UNIT = "radio345-bot"
 
 
 class TokenPayload(BaseModel):

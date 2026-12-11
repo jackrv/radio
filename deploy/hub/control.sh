@@ -19,7 +19,7 @@ polkit.addRule(function(action, subject) {
     var unit = action.lookup("unit"), verb = action.lookup("verb");
     // Оновлення системи: лише запуск oneshot-служб (що саме робить apt — задає файл служби, не панель).
     if (["radio345-upgrade.service", "radio345-upgrade-check.service"].indexOf(unit) >= 0) return verb == "start" ? polkit.Result.YES : undefined;
-    if (["node", "asr", "panel", "api", "tunnel", "wifi"].map(function(n) { return "radio345-" + n + ".service"; }).indexOf(unit) < 0) return;
+    if (["node", "asr", "bot", "panel", "api", "tunnel", "wifi"].map(function(n) { return "radio345-" + n + ".service"; }).indexOf(unit) < 0) return;
     if (["start", "stop", "restart"].indexOf(verb) < 0 || (unit == "radio345-panel.service" && verb == "stop")) return;
     return polkit.Result.YES;
 });

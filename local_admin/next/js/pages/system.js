@@ -22,7 +22,7 @@ const SERVICE_MODE = { r345: "r345", systemd: "systemd (Pi)", none: "запущ�
 const SERVICE_WAIT_S = 40;
 const deviceTitle = name => (name === "pi" ? "Pi" : "Mac");
 const short = value => (value || "—").slice(0, 7);
-const shortModel = name => (name || "—").replace(/^mlx-community\//, "").replace(/-mlx$/, "");
+const shortModel = name => (name || "—").replace(/^mlx-community\//, "").replace(/-mlx$/, "").replace(":", " ");
 
 // Команда службі видима від натискання до підтвердженого результату, а не до відповіді на запит.
 const pending = signal({});
@@ -312,7 +312,7 @@ function ModelsPanel({ data, launcher }) {
     const state = g[`models.${key}`];
     return { value: shortModel(data.models?.[key]), extra: [where, MODEL_STATE[state] || state].filter(Boolean).join(" · "), tone: GAUGE_TONE[state] ?? "" };
   };
-  const whisper = model("whisper", "на Mac"), qwen = model("qwen", "");
+  const whisper = model("whisper", `на ${data.models?.whisper_where || "Mac"}`), qwen = model("qwen", "");
   return html`<article class="panel" id="workers">
     <div class="panel-head"><h2><${Icon} name="asr" size=${18} />Моделі й потоки</h2></div>
     <div class="stat-row tiles-2">

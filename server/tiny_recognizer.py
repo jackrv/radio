@@ -46,6 +46,27 @@ def trim_loop(text, min_repeats=3, max_unit=10):
     return text
 
 
+def tiny_model(config):
+    """Папка донавченої tiny, якщо модель на місці; інакше None."""
+    path = getattr(config, "TINY_MODEL_DIR", None)
+    return path if path is not None and (path / "model.bin").is_file() else None
+
+
+def model_label(path):
+    """Назва моделі для архіву й панелі: «whisper-tiny:v5» з файла VERSION поруч із моделлю."""
+    try:
+        version = (path / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        version = ""
+    return f"{path.name}:{version}" if version else path.name
+
+
+def whisper_model(config):
+    """(назва, де працює) моделі розпізнавання цього пристрою — для панелі."""
+    tiny = tiny_model(config)
+    return (model_label(tiny), "Pi") if tiny is not None else (config.MODEL_REPO, "Mac")
+
+
 def day_codes_prompt(db_path, at):
     """Коди доби моменту at через кому (без постійних); None, якщо кодів немає."""
     from contextlib import closing

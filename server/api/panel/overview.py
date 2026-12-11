@@ -17,6 +17,13 @@ from server.api.panel.models import SuggestionDismiss, SuggestionMute, Suggestio
 from server.api.panel.common import ROOT, events_by_hour, users_overview, backups_overview, read_diagnostics
 from shared.paths import place
 
+def models(cfg):
+    """Моделі для картки «Моделі й потоки»: Whisper цього дому й де він працює."""
+    from server.tiny_recognizer import whisper_model
+    whisper, where = whisper_model(cfg)
+    return {"whisper": whisper, "whisper_where": where, "qwen": cfg.LLM_REPO}
+
+
 def register(app, ctx):
     db_path = ctx.db_path
     recordings = ctx.recordings
@@ -39,7 +46,7 @@ def register(app, ctx):
         return {"receiver": read_receiver_status(db_path), "overview": overview(db_path),
                 "events_by_hour": events_by_hour(db_path), "users": users_overview(db_path),
                 "backups": backups_overview(backup_dir), "telegram_sync": sync_status(db_path),
-                "models": {"whisper": config.MODEL_REPO, "qwen": config.LLM_REPO},
+                "models": models(config),
                 "diagnostics": read_diagnostics(diagnostics_path)}
 
     @app.get("/api/live")

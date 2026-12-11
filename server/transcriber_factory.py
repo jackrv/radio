@@ -14,16 +14,11 @@ from shared.word_rule_engine import apply_verified_word_rules
 from shared.paths import place, root_of
 
 
-def tiny_model(config):
-    """Папка донавченої tiny, якщо модель на місці; інакше None."""
-    path = getattr(config, "TINY_MODEL_DIR", None)
-    return path if path is not None and (path / "model.bin").is_file() else None
-
-
 def build_recognizer(config, prompt, log):
     """Tiny на місці — вона; інакше RADIO_ASR_URL — модель на вузлі Mac; порожньо — локальна MLX."""
     url = os.environ.get("RADIO_ASR_URL", "").strip()
     common = {"language": config.LANGUAGE, "sample_rate": config.SR, "prompt": prompt, "log": log}
+    from server.tiny_recognizer import tiny_model
     tiny = tiny_model(config)
     if tiny is not None:
         from server.tiny_recognizer import TinyRecognizer

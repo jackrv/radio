@@ -134,7 +134,7 @@ def main():
 
     load_dotenv(config.BASE_DIR / ".env")
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    from server.transcriber_factory import tiny_model
+    from server.tiny_recognizer import model_label, tiny_model
     tiny = tiny_model(config)
     configure_logging(token, starting_message="Розпізнавання Pi: Whisper tiny." if tiny else "Розпізнавання Pi через вузол Mac.")
     log = logging.getLogger("radio")
@@ -218,15 +218,6 @@ def main():
             telegram.shutdown(timeout=10.0)
         runtime.finish()
         os.close(lock)
-
-
-def model_label(path):
-    """Назва моделі для архіву: «whisper-tiny:v5» з файла VERSION поруч із моделлю."""
-    try:
-        version = (path / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
-        version = ""
-    return f"{path.name}:{version}" if version else path.name
 
 
 def tick(bot, runtime):

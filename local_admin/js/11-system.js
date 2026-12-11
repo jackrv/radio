@@ -1,5 +1,5 @@
   // ---------- Система ----------
-  const shortModel = name => (name || "—").replace(/^mlx-community\//, "").replace(/-mlx$/, "");
+  const shortModel = name => (name || "—").replace(/^mlx-community\//, "").replace(/-mlx$/, "").replace(":", " ");
   const size = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} МБ` : `${Math.round(bytes / 1024)} КБ`;
   const storageSize = value => value >= 1073741824 ? `${(value/1073741824).toFixed(2)} ГіБ` : `${(value/1048576).toFixed(1)} МіБ`;
   async function storageView() {

@@ -133,13 +133,13 @@ function EditorImpl({ item: initial, active, codes, api }) {
   };
 
   // Ролі підставляються самі, доки оператор не змінив їх уручну; уже розмічені не перезаписуються.
-  // Підставлене в нерозмічений запис — вихідний стан, а не правка: картка не стає «не збережено».
+  // Підставлене — вихідний стан, а не правка: картка не стає «не збережено» (і в розміченому записі без ролей).
   function applyAutoRoles(roles) {
     if (!flags.current.rolesAuto) return;
     flags.current.rolesAutoApplied = Boolean(roles);
     setD(prev => {
       const next = { ...prev, rec: { absent: false, text: roles?.recipient || "" }, snd: { absent: false, text: roles?.sender || "" } };
-      if (itemRef.current.reference === null && snap(prev) === saved.current) saved.current = snap(next);
+      if (snap(prev) === saved.current) saved.current = snap(next);
       return next;
     });
   }

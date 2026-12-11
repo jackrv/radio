@@ -16,9 +16,9 @@ import { SPEEDS, prefs, setPrefs } from "../archive/player.js";
 
 const TODO_VIEWS = ["radio", "speech", "filtered"];
 const VIEWS = [
-  ["Розмітка — ще не розмічені, нові першими", [["radio", "Ефір: є позивний або подія"], ["speech", "Інше мовлення (часто розмови в кімнаті)", true],
-    ["deferred", "Очікують розпізнавання", true], ["filtered", "Шум і короткі (відсіяне програмою)", true]]],
-  ["Перегляд", [["reviewed", "Розмічені (останні першими)"], ["miniapp", "Правки з Mini App"], ["captured", "Записано під час тестів (разом з обробленими)", true],
+  ["Розмітка — ще не розмічені, нові першими", [["radio", "Ефір: є позивний або подія"], ["speech", "Інше мовлення (часто розмови в кімнаті)"],
+    ["deferred", "Очікують розпізнавання"], ["filtered", "Шум і короткі (відсіяне програмою)"]]],
+  ["Перегляд", [["reviewed", "Розмічені (останні першими)"], ["miniapp", "Правки з Mini App"], ["captured", "Записано під час тестів (разом з обробленими)"],
     ["telegram", "Надіслано в Telegram"], ["all", "Усі записи"]]],
   ["Перевірити — помилки програми й неповна розмітка", [["false_text", "Хибний текст на шумі"], ["missed", "Пропущене мовлення (тексту не вийшло)"],
     ["no_roles", "Мовлення без ролей"], ["unclear", "Нерозбірливі"]]],
@@ -319,12 +319,9 @@ export default function Recordings({ params, active }) {
   };
   const ordered = mark ? [...items.filter(test[mark]), ...items.filter(i => !test[mark](i))] : items;
 
-  // Вид: кількість за обраний період; рідкісні й порожні види приховані, крім обраного.
-  const people = page.editors.map(p => [`person:${p.user_id}`, `Правки: ${p.name}${p.corrections ? ` (${p.corrections})` : ""}`, true]);
-  const groups = [...VIEWS, ["Правки людей у Mini App", people]].map(([title, options]) => [title, options.filter(([value, , rare]) => {
-    const count = page.views[value];
-    return value === filters.view || (["speech", "captured"].includes(value) && count > 0) || (!rare && count !== 0);
-  })]).filter(([, options]) => options.length);
+  // Вид: усі пункти завжди на місці, поруч — кількість за обраний період (зокрема 0).
+  const people = page.editors.map(p => [`person:${p.user_id}`, `Правки: ${p.name}${p.corrections ? ` (${p.corrections})` : ""}`]);
+  const groups = [...VIEWS, ["Правки людей у Mini App", people]].filter(([, options]) => options.length);
   if (filters.view.startsWith("person:") && !people.some(p => p[0] === filters.view)) groups.push(["Правки людей у Mini App", [[filters.view, "Правки людини"]]]);
 
   const activeItem = items.find(i => i.id === activeId);

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Один раз: дозволити користувачу Pi без пароля лише перелічені дії зі службами radio345-*. Прибрати: sudo sh deploy/hub/control.sh --remove
+# Один раз: дозволити панелі (polkit) лише перелічені дії зі службами radio345-*. Прибрати: sudo sh deploy/hub/control.sh --remove
 set -eu
 [ "$(id -u)" = 0 ] || { echo "Потрібен sudo"; exit 1; }
 user=${SUDO_USER:?запускайте через sudo від звичайного користувача}
@@ -8,17 +8,10 @@ case "$user" in *[!a-z0-9_-]*) echo "Неочікуване ім'я корист
 target=/etc/sudoers.d/radio345-control
 rules=/etc/polkit-1/rules.d/50-radio345.rules
 if [ "${1:-}" = --remove ]; then rm -f "$target" "$rules"; echo "Прибрано"; exit 0; fi
+rm -f "$target"   # давнє правило sudo для керування з іншого пристрою по SSH
 temp=$(mktemp)
 trap 'rm -f "$temp"' EXIT
-for name in node asr panel api tunnel; do
-    for verb in "enable --now" "disable --now" restart; do
-        echo "$user ALL=(root) NOPASSWD: /usr/bin/systemctl $verb radio345-$name"
-    done
-done > "$temp"
-visudo -cqf "$temp" || { echo "Правила не пройшли перевірку"; exit 1; }
-install -o root -g root -m 0440 "$temp" "$target"
-echo "Дозволено керування службами radio345-* з Mac"
-# Панель Pi (NoNewPrivileges, без sudo): лише start/stop/restart цих служб через polkit; себе не зупиняє, автозапуску не міняє.
+# Панель (NoNewPrivileges, без sudo): лише start/stop/restart цих служб через polkit; себе не зупиняє, автозапуску не міняє.
 if [ -d /etc/polkit-1/rules.d ]; then
     cat > "$temp" <<RULE
 polkit.addRule(function(action, subject) {
@@ -30,14 +23,14 @@ polkit.addRule(function(action, subject) {
     if (["start", "stop", "restart"].indexOf(verb) < 0 || (unit == "radio345-panel.service" && verb == "stop")) return;
     return polkit.Result.YES;
 });
-// Кнопка «Перезавантажити Pi» після оновлення ядра.
+// Кнопка «Перезавантажити» після оновлення ядра.
 polkit.addRule(function(action, subject) {
     if (subject.user == "$user" && ["org.freedesktop.login1.reboot", "org.freedesktop.login1.reboot-multiple-sessions"].indexOf(action.id) >= 0)
         return polkit.Result.YES;
 });
 RULE
     install -o root -g root -m 0644 "$temp" "$rules"
-    echo "Дозволено керування службами radio345-* з панелі Pi"
+    echo "Дозволено керування службами radio345-* з панелі"
 else
-    echo "polkit не встановлено: кнопки служб на панелі Pi не працюватимуть"
+    echo "polkit не встановлено: кнопки служб на панелі не працюватимуть"
 fi

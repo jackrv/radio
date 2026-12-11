@@ -6,27 +6,20 @@ export const FLOW_NODES = ["radio", "node", "asr", "db", "whisper", "telegram", 
 
 // Чиста функція: знімки → стан вузлів [тон, підпис] і зв’язків (true — дані йдуть).
 export function flowModel(flow, devicesState, until, at) {
-  const live = flow?.data && flow.age_s < 6 ? flow.data : null, home = flow?.home || devicesState?.marker || null;
+  const live = flow?.data && flow.age_s < 6 ? flow.data : null, home = flow?.home || devicesState?.self || null;
   const run = (device, process) => devicesState?.[device]?.processes?.[process]?.alive;
   const process = name => home ? run(home, name) : undefined;
   const service = (name, on) => { const alive = process(name); return alive === undefined ? ["", "немає даних"] : alive ? ["ok", on] : ["bad", "зупинено"]; };
   const hot = key => (until[key] || 0) > at;
   const air = live?.air === true, tx = !!live?.transmitting, listeners = live?.listeners || 0, queue = live?.queue || 0;
   const phones = Array.isArray(live?.listeners_now) ? live.listeners_now : null;
-  const worker = run("mac", "worker"), model = devicesState?.mac?.model;
-  const modelState = model?.state || model;   // рядок або {state}
   // Обмін із Whisper відмічає сама служба розпізнавання; за чергою не вгадуємо.
-  const w = live?.whisper, sending = w?.state === "sending" && w.age_s < 75 && process("asr") !== false;
+  const w = live?.whisper, asr = process("asr"), sending = w?.state === "sending" && w.age_s < 75 && asr !== false;
   const asking = !!live && (sending || hot("whisper"));
   const whisper = sending ? ["busy", "розпізнає"]
-    : worker === false ? ["bad", "зупинено"]
-    : modelState === "paused" ? ["warn", "віддано лабораторії"]
-    : modelState === "waiting" ? ["warn", "чекає модель"]
-    : w?.state === "unavailable" ? ["bad", `Mac не відповів ${ago(w.age_s)} тому`]
-    : w?.state === "refused" ? ["warn", `зайнятий ${ago(w.age_s)} тому`]
-    : worker ? ["ok", "готовий, на Mac"]
-    : w?.state === "ready" ? [w.age_s < 600 ? "ok" : "", `відповів ${ago(w.age_s)} тому`]
-    : ["", "на Mac, ще не питали"];
+    : asr === false ? ["bad", "зупинено"]
+    : w?.state === "ready" ? ["ok", "готовий"]
+    : ["", "ще не завантажено"];
   const nodeState = !live?.node ? service("node", "працює")
     : live.node === "paused" ? ["warn", "пауза"] : live.node === "listening" ? ["ok", "слухає"] : ["bad", "зупинено"];
   const nodes = {

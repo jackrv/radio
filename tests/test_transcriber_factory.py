@@ -41,9 +41,7 @@ def make_dependencies():
 @patch("server.tiny_recognizer.TinyRecognizer")
 @patch("server.transcriber_factory.EventProcessor")
 @patch("server.transcriber_factory.build_text_pipeline")
-@patch("server.transcriber_factory.build_llm_corrector")
 def test_build_transcriber(
-    mock_llm,
     mock_pipeline,
     mock_event_processor,
     mock_whisper,
@@ -55,10 +53,9 @@ def test_build_transcriber(
 
     assert worker is mock_transcriber.return_value
 
-    mock_llm.assert_called_once()
-    use_llm, repo, live_callsigns, live_commands, log = mock_llm.call_args.args
-    assert (use_llm, repo, log) == (config.USE_LLM, config.LLM_REPO, deps["log"])
+    assert mock_pipeline.call_args.kwargs["correct_with_llm"] is None, "Qwen — лише в лабораторії"
     # Живі словники: об’єкти-посередники над поточним знімком.
+    live_callsigns, live_commands, _ = mock_pipeline.call_args.kwargs["dictionaries"]
     assert live_callsigns._current is deps["callsigns"]
     assert live_commands._current is deps["commands"]
 
@@ -104,14 +101,12 @@ def test_factory_does_not_start_models():
 
     with (
         patch("server.tiny_recognizer.TinyRecognizer") as whisper,
-        patch("server.transcriber_factory.build_llm_corrector") as llm,
         patch("server.transcriber_factory.Transcriber") as worker,
     ):
         build_transcriber(**deps)
 
         whisper.return_value.warmup.assert_not_called()
         whisper.return_value.transcribe.assert_not_called()
-        llm.return_value.assert_not_called()
         worker.return_value.run.assert_not_called()
 
 
@@ -128,7 +123,6 @@ def test_recognition_formatter_uses_confirmed_codes_for_the_recording_day():
         patch("server.tiny_recognizer.TinyRecognizer"),
         patch("server.transcriber_factory.EventProcessor"),
         patch("server.transcriber_factory.build_text_pipeline"),
-        patch("server.transcriber_factory.build_llm_corrector"),
     ):
         worker = build_transcriber(**deps)
 
@@ -150,8 +144,7 @@ def test_receiver_loads_number_evidence_and_refreshes_it_without_model_calls(mon
     with (patch('server.transcriber_factory.Transcriber') as transcriber,
           patch('server.tiny_recognizer.TinyRecognizer') as whisper,
           patch('server.transcriber_factory.EventProcessor') as processor,
-          patch('server.transcriber_factory.build_text_pipeline'),
-          patch('server.transcriber_factory.build_llm_corrector')):
+          patch('server.transcriber_factory.build_text_pipeline')):
         worker=build_transcriber(**deps)
     cs=processor.call_args.kwargs['callsigns']
     commands=processor.call_args.kwargs['commands']

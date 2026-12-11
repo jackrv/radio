@@ -115,11 +115,11 @@ export default function Flow({ active }) {
   const layout = small.value ? PHONE : WIDE;
   const m = flowModel(flow, devices || null, until, Date.now());
   const level = flowLevel(m.live ? flow.data : null);
-  const status = m.live ? "Наживо" : flow?.home === null ? "Дім на іншому пристрої: живих даних тут немає" : "Чекаю дані з дому…";
-  const homeTitle = m.home ? `Дім: ${m.home === "pi" ? "Pi" : "Mac"}` : "Дім: невідомо";
+  const status = m.live ? "Наживо" : "Чекаю дані з дому…";
+  const homeTitle = devices?.host ? `Дім: ${devices.host}` : "Дім";
   return html`<${Panel} title="Схема" actions=${html`<span class=${`small${m.live ? " ok-text" : " muted"}`} role="status">${status}</span>`}>
     <div class="flow-scroll">
-      <svg class="flow" viewBox=${layout.box} role="group" aria-label="Схема роботи: рація — дім — Telegram, панель, мобільні пристрої; Whisper на Mac">
+      <svg class="flow" viewBox=${layout.box} role="group" aria-label="Схема роботи: рація — дім — Telegram, панель, мобільні пристрої">
         <rect class="flow-home" ...${layout.home} rx="16" />
         <text class="flow-home-title" ...${layout.title}>${homeTitle}</text>
         ${Object.entries(layout.edges).map(([name, d]) => html`<path key=${name} class=${`flow-edge${m.edges[name] ? " on" : ""}`} d=${d} />`)}

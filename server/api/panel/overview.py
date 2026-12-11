@@ -20,7 +20,7 @@ from shared.paths import place
 def models(cfg):
     """Моделі для картки «Моделі й потоки»."""
     from server.tiny_recognizer import whisper_model
-    return {"whisper": whisper_model(cfg), "qwen": cfg.LLM_REPO}
+    return {"whisper": whisper_model(cfg)}
 
 
 def register(app, ctx):

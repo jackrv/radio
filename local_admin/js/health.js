@@ -12,7 +12,7 @@ const ORDER = { bad: 0, warn: 1 };
 export function healthItems(data, problem) {
   const items = [];
   if (!problem.ok && !problem.status) items.push({ key: "link", label: "Зв’язок із панеллю", value: "немає, повторюю…", tone: "bad",
-    title: `Панель не відповідає: сон Mac, мережа чи перезапуск служб. Повтор — автоматично.\n${problem.message}` });
+    title: `Панель не відповідає: сон комп’ютера, мережа чи перезапуск служб. Повтор — автоматично.\n${problem.message}` });
   else if (!problem.ok && [401, 403].includes(problem.status)) items.push({ key: "session", label: "Вхід у панель", value: "оновіть сторінку", tone: "warn",
     title: "Сесія панелі завершилась (панель, імовірно, перезапускали).", go: () => location.reload() });
   else if (!problem.ok) items.push({ key: "request", label: "Частина даних", value: "не оновлюється", tone: "warn",
@@ -23,7 +23,7 @@ export function healthItems(data, problem) {
   const running = state === "listening" || state === "paused";
   const fresh = age !== null && age <= 120 && running;
   if (state === "stopped" || state === "offline") items.push({ key: "receiver", label: "Приймач", value: "не працює", tone: "bad",
-    title: "Ефір не слухається. Запуск: ./r345 up (на Pi служби стартують самі). Подробиці — «Служби».", go: () => navigate("system") });
+    title: "Ефір не слухається. Запуск: ./r345 up (під systemd служби стартують самі). Подробиці — «Служби».", go: () => navigate("system") });
   const asr = !fresh ? "ok" : g["asr.health"] || (g["workers.transcriber_alive"] === false ? "failing" : "ok");
   if (asr !== "ok") items.push({ key: "asr", label: "Розпізнавання", value: { stuck: "зависло", failing: "з помилками" }[asr] || asr, tone: "bad",
     title: "Фрази записуються, але текст із них не виходить.", go: () => navigate("system", { anchor: "workers" }) });

@@ -239,12 +239,9 @@ class ConsoleDashboard(logging.Handler):
                   and isinstance(row.get("text_ready_unix_s"), (int, float))]
         if stamps:
             cells.append(("Остання фраза", self._ago(time.time() - max(stamps)), self.TEXT))
-        for key, label in (("models.whisper", "Whisper"), ("models.qwen", "Qwen")):
-            if gauges.get(key) in self.MODEL_STATES:
-                text, color = self.MODEL_STATES[gauges[key]]
-                cells.append((label, text, color))
-        if number(counts.get("llm.changed")):
-            cells.append(("Qwen виправив", str(number(counts["llm.changed"])), self.TEXT))
+        if gauges.get("models.whisper") in self.MODEL_STATES:
+            text, color = self.MODEL_STATES[gauges["models.whisper"]]
+            cells.append(("Whisper", text, color))
         return cells
 
     def lines(self, data):

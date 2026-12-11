@@ -100,7 +100,6 @@ def test_factory_uses_configured_db_for_word_corrections(
 
     settings.DB_PATH = db_path
     settings.RECORDINGS_DIR = tmp_path/'recordings'
-    settings.USE_LLM = False
 
     selected = {}
 
@@ -110,12 +109,6 @@ def test_factory_uses_configured_db_for_word_corrections(
         ]
         selected["dictionaries"] = kwargs["dictionaries"]
         return lambda text: text
-
-    monkeypatch.setattr(
-        factory,
-        "build_llm_corrector",
-        lambda *args: None,
-    )
 
     monkeypatch.setattr(
         factory,

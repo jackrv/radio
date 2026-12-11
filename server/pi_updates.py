@@ -20,11 +20,10 @@ from shared.paths import place
 RESTART = ("node", "asr", "api", "tunnel", "wifi")
 RUNNING = {"active", "activating", "deactivating", "reloading"}
 DENIED = ("authentication", "access denied", "not authorized", "permission", "interactive")
-SETUP_HINT = "на Pi один раз sudo sh deploy/hub/control.sh"
+SETUP_HINT = "один раз sudo sh deploy/hub/control.sh"
 
 
 class PiCodeUpdate(MacUpdate):
-    NAME = "Pi"
     MANIFEST = "deploy/profiles/pi.files"
 
     def __init__(self, root, run=subprocess.run, **kw):
@@ -42,13 +41,13 @@ class PiCodeUpdate(MacUpdate):
 
     def precheck(self):
         if not self.is_git():
-            raise UpdateError("Pi ще не під'єднано до GitHub: на Pi один раз sh deploy/hub/git-setup.sh")
+            raise UpdateError("Код ще не під'єднано до GitHub: один раз sh deploy/hub/git-setup.sh")
         try:
             super().precheck()
         except UpdateError as exc:
             if "незакомічені" not in str(exc):
                 raise
-            raise UpdateError("На Pi змінено файли git-копії (старі копії поза профілем?): на Pi sh deploy/hub/git-clean-stale.sh") from None
+            raise UpdateError("Змінено файли git-копії (старі копії поза профілем?): sh deploy/hub/git-clean-stale.sh") from None
 
     def requirements(self):
         return "deploy/requirements/hub.txt"
@@ -126,7 +125,7 @@ class SystemUpdates:
 
     def start(self, kind: str) -> None:
         if not self.installed():
-            raise UpdateError("Служби оновлення системи не встановлено: на Pi sudo sh deploy/hub/install.sh --updates")
+            raise UpdateError("Служби оновлення системи не встановлено: один раз sudo sh deploy/hub/install.sh --updates")
         if any(self.active(u) for u in self.UNITS.values()):
             raise UpdateError("Перевірка чи оновлення вже триває")
         self._call(["systemctl", "--no-ask-password", "--no-block", "start", self.UNITS[kind]])

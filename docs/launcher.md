@@ -25,4 +25,4 @@ API з публічним тунелем — лише явно: `./r345 up --onl
 
 ## Замки
 
-Файли `.radio345.lock`, `.radio345-owner.lock`, `.radio345-worker.lock`, `.asr-lab.lock` не видаляйте: система знімає їх сама.
+Файли `.radio345.lock`, `.radio345-owner.lock`, `.asr-lab.lock` не видаляйте: система знімає їх сама.

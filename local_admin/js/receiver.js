@@ -42,7 +42,7 @@ export function PauseToggle() {
   async function toggle() {
     if (pending.peek()) return;
     if (state === "stopped" || state === "offline") {
-      note("Приймач не працює. Запустіть служби: ./r345 up (на Pi — systemctl).");
+      note("Приймач не працює. Запустіть служби: ./r345 up (під systemd — systemctl).");
       return;
     }
     pending.value = { text: state === "paused" ? "Відновлюю…" : "Ставлю на паузу…", target: null, until: Date.now() + 15000 };
@@ -97,7 +97,7 @@ export function PauseSlider() {
 }
 
 // Рядок про служби — лише коли щось зупинено; назви процесів людською мовою.
-const PROCESS = { node: "приймач", asr: "розпізнавання", api: "Mini App", panel: "панель", tunnel: "тунель", worker: "Whisper на Mac" };
+const PROCESS = { node: "приймач", asr: "розпізнавання", api: "Mini App", panel: "панель", tunnel: "тунель" };
 export function LauncherLine() {
   const s = useResource("/api/launcher", 30000).data.value;
   if (!s?.stopped?.length) return null;

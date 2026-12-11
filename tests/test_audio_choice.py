@@ -1,6 +1,5 @@
-"""Вибір звуку: файл машини, з перевіркою; Pi — через ssh з екранованими аргументами."""
+"""Вибір звуку: файл пристрою, з перевіркою."""
 import json
-import shlex
 from types import SimpleNamespace
 
 import pytest
@@ -27,38 +26,15 @@ def test_env_file_is_reported_as_override(tmp_path, monkeypatch):
     assert a.read(tmp_path)["env_override"] == ["RADIO_INPUT_DEVICE"]
 
 
-def ssh(code=0, data=None):
-    seen = []
-
-    def run(command, **kwargs):
-        seen.append(command)
-        return SimpleNamespace(returncode=code, stdout=json.dumps(data or {}), stderr="")
-    run.seen = seen
-    return run
-
-
-def test_pi_arguments_are_quoted():
-    run = ssh(data={"settings": {}})
-    payload = json.dumps({"values": {"RADIO_INPUT_DEVICE": "a'; rm -rf /"}, "revision": 0})
-    d.audio_pi("pi@test", "write", payload, run=run)
-    remote = run.seen[0][-1]
-    assert shlex.split(remote)[-2:] == ["write", payload]
-
-
-@pytest.mark.parametrize("code,text", [(255, "SSH"), (1, "оновіть")])
-def test_pi_failures_are_explained(code, text):
-    with pytest.raises(d.Refused, match=text):
-        d.audio_pi("pi@test", "read", run=ssh(code))
-
-
-def test_pi_save_reports_conflict_and_rejects_bad_names(monkeypatch, tmp_path):
-    state = d.Devices("x", tmp_path, "pi@test")
-    monkeypatch.setattr(d, "audio_pi", lambda host, *args: {"conflict": "змінилося"})
+def test_panel_saves_only_its_own_device(tmp_path):
+    state = d.ThisMac("x", tmp_path)
+    assert state.save_audio("mac", VALUES, 0)["revision"] == 1
     with pytest.raises(a.Conflict):
-        state.save_audio("pi", VALUES, 0)
-    monkeypatch.setattr(d, "audio_pi", lambda *args: pytest.fail("звернення до Pi"))
+        state.save_audio("mac", VALUES, 0)
     with pytest.raises(ValueError):
-        state.save_audio("pi", {**VALUES, "RADIO_INPUT_DEVICE": "a\nb"}, 0)
+        state.save_audio("mac", {**VALUES, "RADIO_INPUT_DEVICE": "a\nb"}, 1)
+    with pytest.raises(d.Refused):
+        state.save_audio("pi", VALUES, 1)
 
 
 def test_command_line_reads_and_writes(tmp_path, monkeypatch, capsys):

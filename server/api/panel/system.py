@@ -45,21 +45,18 @@ def register(app, ctx):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
-    import sys
     from pathlib import Path
     from server import devices
     root = root_of(db_path)
-    on_mac = sys.platform == "darwin"
-    device_state = None
-    if on_mac:
-        device_state = devices.Devices(db_path, root, host=devices.pi_host())
-    elif Path("/etc/systemd/system/radio345-panel.service").exists():
-        device_state = devices.ThisPi(root)   # лише служби й звук самої Pi
+    # Лише пристрій, на якому працює панель: служби під systemd (deploy/hub) або під r345.
+    if Path("/etc/systemd/system/radio345-panel.service").exists():
+        device_state = devices.ThisPi(root)
+    else:
+        device_state = devices.ThisMac(db_path, root)
 
     @app.get("/api/devices")
     def device_list(fresh: bool = False, admin=Depends(actor)):
-        """З Mac — Mac і Pi; на Pi — лише вона: з Pi на Mac доступу немає."""
-        return device_state.read(fresh) if device_state else {"mac": None, "pi": None, "configured": False, "home": None}
+        return device_state.read(fresh)
 
     from server.flow import Flow
     flow = Flow(root)
@@ -83,13 +80,13 @@ def register(app, ctx):
                 "devices": enrich_connections(db_path, data.get("phones") or [])}
 
     pi_code = pi_system = None
-    if isinstance(device_state, devices.ThisPi):   # картка «Оновлення» на самій Pi
+    if isinstance(device_state, devices.ThisPi):   # картка «Оновлення» під systemd
         from server import pi_updates
         pi_code, pi_system = pi_updates.PiCodeUpdate(root), pi_updates.SystemUpdates()
 
     def this_pi():
         if pi_code is None:
-            raise HTTPException(409, "Оновлення системи — лише в панелі на Pi")
+            raise HTTPException(409, "Оновлення системи — лише на пристрої зі службами systemd")
 
     @app.get("/api/pi/updates")
     def pi_updates_state(admin=Depends(actor)):
@@ -126,8 +123,6 @@ def register(app, ctx):
 
     @app.get("/api/devices/{device}/audio")
     def device_audio(device: Literal["mac", "pi"], admin=Depends(actor)):
-        if device_state is None:
-            raise HTTPException(409, "Керування пристроями — лише з панелі на Mac")
         try:
             return device_state.audio(device)
         except devices.Refused as exc:
@@ -136,8 +131,6 @@ def register(app, ctx):
     @app.put("/api/devices/{device}/audio")
     def device_audio_save(device: Literal["mac", "pi"], payload: AudioDevicesUpdate, admin=Depends(actor)):
         from shared import audio_choice
-        if device_state is None:
-            raise HTTPException(409, "Керування пристроями — лише з панелі на Mac")
         try:
             return device_state.save_audio(device, payload.values.model_dump(), payload.expected_revision)
         except (devices.Refused, audio_choice.Conflict) as exc:
@@ -147,8 +140,6 @@ def register(app, ctx):
 
     @app.put("/api/devices/{device}/highpass")
     def device_highpass_save(device: Literal["mac", "pi"], payload: HighpassUpdate, admin=Depends(actor)):
-        if device_state is None:
-            raise HTTPException(409, "Керування пристроями — лише з панелі на Mac")
         try:
             return device_state.save_highpass(device, payload.enabled)
         except devices.Refused as exc:
@@ -157,10 +148,8 @@ def register(app, ctx):
             raise HTTPException(422, str(exc)) from None
 
     @app.post("/api/devices/{device}/{process}/{verb}")
-    def device_action(device: Literal["mac", "pi"], process: Literal["node", "asr", "panel", "api", "tunnel", "worker"],
+    def device_action(device: Literal["mac", "pi"], process: Literal["node", "asr", "panel", "api", "tunnel"],
                       verb: Literal["start", "stop", "restart"], admin=Depends(actor)):
-        if device_state is None:
-            raise HTTPException(409, "Керування пристроями — лише з панелі на Mac")
         try:
             device_state.act(device, process, verb)
         except devices.Refused as exc:

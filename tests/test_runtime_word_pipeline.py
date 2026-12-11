@@ -32,7 +32,7 @@ def make_worker(db_path):
     import config as real_config
     # Справжні значення config.py (єдине джерело), лише потрібні тесту — замінено.
     base = {key: getattr(real_config, key) for key in dir(real_config) if key.isupper()}
-    config = SimpleNamespace(**{**base, "USE_LLM": False, "LLM_REPO": "unused", "DB_PATH": str(db_path),
+    config = SimpleNamespace(**{**base, "DB_PATH": str(db_path),
                                 "MODEL_REPO": "unused", "LANGUAGE": "uk", "SR": 16000, "SHORT_GARBAGE": set(),
                                 "LOG_CALLSIGNS_ONLY": True, "MIN_RMS": 0.02, "NORMALIZE": True, "DEBUG_RMS": False,
                                 "BLACKLIST": (), "WHISPER_PROMPT_DAILY_CODE": False,
@@ -89,123 +89,7 @@ def test_invalid_number_is_unchanged(db_path):
     ) == "Калиниця 999"
 
 
-def test_word_correction_has_priority_over_qwen(
-    db_path, monkeypatch
-):
-    teach_lipka(db_path)
-
-    llm = Mock(return_value="Неправильный результат")
-
-    monkeypatch.setattr(
-        "server.transcriber_factory.build_llm_corrector",
-        lambda *args: llm,
-    )
-
-    worker = make_worker(db_path)
-
-    assert worker.process_text(
-        "Калиниця 700"
-    ) == "Вишня 700"
-
-    llm.assert_called_once_with("Вишня 700")
-
-
-def test_qwen_works_without_word_rule(db_path, monkeypatch):
-    llm = Mock(return_value="Віра 68")
-
-    monkeypatch.setattr(
-        "server.transcriber_factory.build_llm_corrector",
-        lambda *args: llm,
-    )
-
-    worker = make_worker(db_path)
-
-    assert worker.process_text("Вира 68") == "Віра 68"
-    llm.assert_called_once_with("Вира 68")
-
-
-def test_qwen_cannot_change_numbers(
-    db_path, monkeypatch
-):
-    monkeypatch.setattr(
-        "server.transcriber_factory.build_llm_corrector",
-        lambda *args: lambda text: "Сигнал 69",
-    )
-
-    worker = make_worker(db_path)
-
-    assert worker.process_text(
-        "Сигнал 68"
-    ) == "Сигнал 68"
-
-
-def test_qwen_complements_learned_callsign(
-    db_path, monkeypatch
-):
-    teach_lipka(db_path)
-
-    llm = Mock(return_value="Вишня 700, я Віра 68")
-
-    monkeypatch.setattr(
-        "server.transcriber_factory.build_llm_corrector",
-        lambda *args: llm,
-    )
-
-    worker = make_worker(db_path)
-
-    assert worker.process_text(
-        "Калиниця 700, я Вира 68"
-    ) == "Вишня 700, я Віра 68"
-
-    llm.assert_called_once_with(
-        "Вишня 700, я Вира 68"
-    )
-
-
-
-
-@pytest.mark.parametrize(
-    "original, proposed",
-    [
-        ("Рухаємося на північ", "Рухаємося на південь"),
-        ("Вишня 700, все чисто", "Вишня 700, все тихо"),
-        ("Вишня 700, я тут", "Вишня 700, я там"),
-        ("Вишня 700, я на свези",
-         "Вишня 700, я на зв'язку"),
-    ],
-)
-def test_unconfirmed_llm_rewrite_is_rejected(
-    db_path, monkeypatch, original, proposed
-):
-    llm = Mock(return_value=proposed)
-
-    monkeypatch.setattr(
-        "server.transcriber_factory.build_llm_corrector",
-        lambda *args: llm,
-    )
-
-    worker = make_worker(db_path)
-
-    assert worker.process_text(original) == original
-    llm.assert_called_once_with(original)
-
-
-def test_rejected_llm_preserves_learned_correction(
-    db_path, monkeypatch
-):
-    teach_lipka(db_path)
-
-    llm = Mock(return_value="Вишня 700, я там")
-
-    monkeypatch.setattr(
-        "server.transcriber_factory.build_llm_corrector",
-        lambda *args: llm,
-    )
-
-    worker = make_worker(db_path)
-
-    assert worker.process_text(
-        "Калиниця 700, я тут"
-    ) == "Вишня 700, я тут"
-
-    llm.assert_called_once_with("Вишня 700, я тут")
+def test_live_chain_never_calls_a_language_model(db_path, monkeypatch):
+    import shared.correction
+    monkeypatch.setattr(shared.correction, "build_llm_corrector", lambda *a: pytest.fail("Qwen — лише в лабораторії"))
+    assert make_worker(db_path).process_text("Вира 68") == "Вира 68"

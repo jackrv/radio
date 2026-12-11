@@ -1,12 +1,9 @@
-"""Стан пристроїв для панелі: цей Mac (r345) і Pi через SSH. Без секретів і текстів ефіру.
-
-Pi — RADIO345_PI_SSH у .env (напр. користувач@radio345); ключ має працювати без пароля. З Pi на Mac не ходимо.
-"""
+"""Стан пристрою, на якому працює панель: служби (systemd або r345), база, звук. Без секретів і текстів ефіру."""
 import hashlib
 import json
 import os
-import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -19,9 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 UNITS = ("node", "asr", "panel", "api", "tunnel")
 FRESH_S = 10.0
 WATCH_S = 1.0    # панель стежить за командою до кінця
-SSH_TIMEOUT_S = 12
+STATE_TIMEOUT_S = 12
 
-# Виконується стандартним python3 на Pi зі stdin; виводить один рядок JSON.
+# Стан служб systemd: виконується python3 -I зі stdin; виводить один рядок JSON.
 REMOTE = REMOTE_PLACE + r'''
 import hashlib, json, os, shutil, sqlite3, subprocess, sys, time
 root = os.path.expanduser("~/" + sys.argv[1])
@@ -116,111 +113,77 @@ def local(db_path, root=ROOT):
             "code": code_hash(root), "commit": commit(root), "disk_free": shutil.disk_usage(root).free}
 
 
-def pi_host(env=None):
-    host = (os.environ if env is None else env).get("RADIO345_PI_SSH", "").strip()
-    return host if host and not host.startswith("-") and re.fullmatch(r"[\w.@-]+", host) else None
-
-
-def remote(host, folder="radio345-hub", run=subprocess.run):
-    command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", host,
-               f"python3 -I - {folder} {','.join(UNITS)}"]
-    try:
-        done = run(command, input=REMOTE, capture_output=True, text=True, timeout=SSH_TIMEOUT_S)
-        if done.returncode:
-            return {"reachable": False, "error": "SSH недоступний" if done.returncode == 255 else "Pi повернула помилку"}
-        data = json.loads(done.stdout.strip().splitlines()[-1])
-        if not isinstance(data, dict) or not isinstance(data.get("processes"), dict):
-            raise ValueError
-    except subprocess.TimeoutExpired:
-        return {"reachable": False, "error": "Pi не відповіла вчасно"}
-    except (OSError, ValueError, IndexError):
-        return {"reachable": False, "error": "Незрозуміла відповідь Pi"}
-    return {"reachable": True, **data}
-
-
-# Дія → аргументи systemctl. enable/disable --now: стан переживає перезавантаження Pi. Список дозволено в deploy/hub/control.sh.
-SYSTEMCTL = {"start": "enable --now", "stop": "disable --now", "restart": "restart"}
-PI_CONTROLLED = ("node", "asr", "panel", "api", "tunnel")
-MAC_CONTROLLED = ("node", "asr", "api", "tunnel", "worker")   # панель не зупиняє сама себе
+# Що панель може вмикати й зупиняти. Під systemd дозволи — deploy/hub/control.sh; панель під r345 не зупиняє сама себе.
+SYSTEMD_CONTROLLED = ("node", "asr", "panel", "api", "tunnel")
+R345_CONTROLLED = ("node", "asr", "api", "tunnel")
 
 
 class Refused(Exception):
     """Дію відхилено; текст показується оператору."""
 
 
-def control_pi(host, process, verb, run=subprocess.run):
-    if process not in PI_CONTROLLED or verb not in SYSTEMCTL:
-        raise Refused("Невідома дія")
-    command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", host,
-               f"sudo -n /usr/bin/systemctl {SYSTEMCTL[verb]} radio345-{process}"]
-    try:
-        done = run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45)
-    except (OSError, subprocess.TimeoutExpired):
-        raise Refused("Pi не відповіла вчасно; перевірте стан") from None
-    if done.returncode == 255:
-        raise Refused("SSH до Pi недоступний")
-    if done.returncode:
-        raise Refused("Немає дозволу: на Pi один раз sudo sh deploy/hub/control.sh" if "password" in (done.stderr or "").lower()
-                      else "Pi не виконала дію; перевірте стан")
+def host_name():
+    return socket.gethostname().split(".")[0] or None
 
 
-def control_mac(process, verb, root=ROOT):
-    from shared.r345_control import VERBS, Control
-    if process not in MAC_CONTROLLED or verb not in VERBS:
-        raise Refused("Невідома дія")
-    control = Control(place(root, ".radio345-launcher"))
-    running = control.read()
-    if running is None:
-        raise Refused("Службами на Mac керує не r345")
-    if process not in running["processes"]:
-        raise Refused(f"Профіль {running.get('profile')} не має цього процесу")
-    control.request(verb, [process])
+class _Cached:
+    def __init__(self, root, clock):
+        self.root, self.clock = Path(root), clock
+        self.lock, self._at, self._data = threading.Lock(), float("-inf"), None
+
+    def read(self, fresh=False):
+        with self.lock:
+            if self._data is None or self.clock() - self._at >= (WATCH_S if fresh else FRESH_S):
+                self._data = {"mac": None, "pi": None, self.KIND: self._state(), "self": self.KIND, "host": host_name(),
+                              "at": time.time()}
+                self._at = self.clock()
+            return self._data
+
+    def _forget(self):
+        with self.lock:
+            self._at = float("-inf")
+
+    def _own(self, device):
+        if device != self.KIND:
+            raise Refused("Панель керує лише своїм пристроєм")
+
+    def audio(self, device):
+        from shared import audio_choice
+        self._own(device)
+        return audio_choice.listing(self.root)
+
+    def save_audio(self, device, values, revision):
+        from shared import audio_choice
+        self._own(device)
+        return audio_choice.write(self.root, values, revision)
+
+    def save_highpass(self, device, enabled):
+        from shared import audio_choice
+        self._own(device)
+        return audio_choice.set_highpass(self.root, enabled)
 
 
-def audio_pi(host, *args, folder="radio345-hub", run=subprocess.run):
-    """shared.audio_choice на Pi; аргументи екрановано."""
-    import shlex
-    command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", host,
-               f"cd {folder} && .venv/bin/python -m shared.audio_choice " + " ".join(shlex.quote(a) for a in args)]
-    try:
-        done = run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
-        if done.returncode:
-            raise Refused("SSH до Pi недоступний" if done.returncode == 255 else "Pi не підтримує вибір звуку: оновіть її код")
-        data = json.loads(done.stdout.strip().splitlines()[-1])
-    except (OSError, subprocess.TimeoutExpired):
-        raise Refused("Pi не відповіла вчасно") from None
-    except (ValueError, IndexError):
-        raise Refused("Незрозуміла відповідь Pi") from None
-    return data
-
-
-class ThisPi:
-    """Панель на самій Pi: лише її служби й звук. Права — вузьке правило polkit (deploy/hub/control.sh), не sudo."""
+class ThisPi(_Cached):
+    """Служби під systemd (deploy/hub). Права — вузьке правило polkit (deploy/hub/control.sh), не sudo."""
+    KIND = "pi"
 
     def __init__(self, root, run=subprocess.run, clock=time.monotonic):
-        self.root, self.run, self.clock = Path(root), run, clock
-        self.lock, self._at, self._data = threading.Lock(), float("-inf"), None
+        super().__init__(root, clock)
+        self.run = run
 
     def _state(self):
         folder = os.path.relpath(self.root, Path.home())
         try:
             done = self.run([sys.executable, "-I", "-", folder, ",".join(UNITS)], input=REMOTE, capture_output=True, text=True,
-                            timeout=SSH_TIMEOUT_S)
+                            timeout=STATE_TIMEOUT_S)
             return {"reachable": True, **json.loads(done.stdout.strip().splitlines()[-1])}
         except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
             return {"reachable": False, "error": "Не вдалося прочитати стан служб"}
 
-    def read(self, fresh=False):
-        with self.lock:
-            if self._data is None or self.clock() - self._at >= (WATCH_S if fresh else FRESH_S):
-                self._data = {"mac": None, "pi": self._state(), "self": "pi", "configured": False,
-                              "code_matches": None, "at": time.time()}
-                self._at = self.clock()
-            return self._data
-
     def act(self, device, process, verb):
-        if device != "pi" or process not in PI_CONTROLLED or verb not in SYSTEMCTL or (process, verb) == ("panel", "stop"):
-            raise Refused("Ця панель керує лише службами Pi")
+        self._own(device)
+        if process not in SYSTEMD_CONTROLLED or verb not in ("start", "stop", "restart") or (process, verb) == ("panel", "stop"):
+            raise Refused("Невідома дія")
         command = ["systemctl", "--no-ask-password", verb, f"radio345-{process}"]
         if process == "panel":
             command.insert(1, "--no-block")   # перезапускаємо себе
@@ -229,100 +192,33 @@ class ThisPi:
         except (OSError, subprocess.TimeoutExpired):
             raise Refused("Служба не відповіла вчасно; перевірте стан") from None
         finally:
-            with self.lock:
-                self._at = float("-inf")
+            self._forget()
         if done.returncode:
             denied = any(w in (done.stderr or "").lower() for w in ("authentication", "access denied", "not authorized", "permission"))
-            raise Refused("Немає дозволу: на Pi один раз sudo sh deploy/hub/control.sh" if denied else "Дію не виконано; перевірте стан")
-
-    def audio(self, device):
-        from shared import audio_choice
-        if device != "pi":
-            raise Refused("Ця панель керує лише звуком Pi")
-        return audio_choice.listing(self.root)
-
-    def save_audio(self, device, values, revision):
-        from shared import audio_choice
-        if device != "pi":
-            raise Refused("Ця панель керує лише звуком Pi")
-        return audio_choice.write(self.root, values, revision)
-
-    def save_highpass(self, device, enabled):
-        from shared import audio_choice
-        if device != "pi":
-            raise Refused("Ця панель керує лише звуком Pi")
-        return audio_choice.set_highpass(self.root, enabled)
+            raise Refused("Немає дозволу: один раз sudo sh deploy/hub/control.sh" if denied else "Дію не виконано; перевірте стан")
 
 
-class Devices:
-    """Кеш на FRESH_S: відкрита вкладка не має постійно ходити на Pi."""
+class ThisMac(_Cached):
+    """Служби під лаунчером r345."""
+    KIND = "mac"
 
-    def __init__(self, db_path, root=ROOT, host=None, fetch=remote, clock=time.monotonic):
-        self.db_path, self.root, self.fetch, self.clock = db_path, root, fetch, clock
-        self.host = host
-        self.lock, self._at, self._data = threading.Lock(), float("-inf"), None
+    def __init__(self, db_path, root=ROOT, clock=time.monotonic):
+        super().__init__(root, clock)
+        self.db_path = db_path
 
-    def act(self, device, process, verb, control_pi=control_pi, control_mac=control_mac):
-        """Одна служба на одному пристрої. Другого бота чи тунелю не запускає."""
-        if device == "pi" and not self.host:
-            raise Refused("Не налаштовано RADIO345_PI_SSH")
-        if verb in ("start", "restart") and process in ("asr", "tunnel"):
-            with self.lock:
-                self._at = float("-inf")
-            state = self.read()
-            other = state["pi" if device == "mac" else "mac"]
-            if other is not None and not other.get("reachable"):
-                pass   # другого не видно: перевірить сама служба (shared/conflict.py)
-            elif other is not None and (other.get("processes") or {}).get(process, {}).get("alive"):
-                raise Refused("Уже працює на іншому пристрої: спершу зупиніть там")
-        if device == "pi":
-            control_pi(self.host, process, verb)
-        else:
-            control_mac(process, verb, self.root)
-        with self.lock:
-            self._at = float("-inf")
+    def _state(self):
+        return local(self.db_path, self.root)
 
-    def audio(self, device):
-        from shared import audio_choice
-        if device == "mac":
-            return audio_choice.listing(self.root)
-        if not self.host:
-            raise Refused("Не налаштовано RADIO345_PI_SSH")
-        return audio_pi(self.host, "read")
-
-    def save_audio(self, device, values, revision):
-        from shared import audio_choice
-        if device == "mac":
-            return audio_choice.write(self.root, values, revision)
-        if not self.host:
-            raise Refused("Не налаштовано RADIO345_PI_SSH")
-        values = {k: audio_choice.clean_name(values.get(k, "")) for k in audio_choice.KEYS}
-        data = audio_pi(self.host, "write", json.dumps({"values": values, "revision": revision}, ensure_ascii=False))
-        if "conflict" in data:
-            raise audio_choice.Conflict(data["conflict"])
-        if "settings" not in data:
-            raise Refused("Pi відхилила налаштування звуку")
-        return data["settings"]
-
-    def save_highpass(self, device, enabled):
-        from shared import audio_choice
-        if device == "mac":
-            return audio_choice.set_highpass(self.root, enabled)
-        if not self.host:
-            raise Refused("Не налаштовано RADIO345_PI_SSH")
-        data = audio_pi(self.host, "highpass", json.dumps({"enabled": enabled}))
-        if "highpass" not in data:
-            raise Refused("Pi відхилила зріз гулу")
-        return data
-
-    def read(self, fresh=False):
-        with self.lock:
-            if self._data is None or self.clock() - self._at >= (WATCH_S if fresh else FRESH_S):
-                mac = local(self.db_path, self.root)
-                pi = self.fetch(self.host) if self.host else None
-                devices = {"mac": mac, "pi": pi}
-                current = pi.get("code") if pi else None
-                self._data = {**devices, "configured": bool(self.host),
-                              "code_matches": None if current is None else current == mac["code"], "at": time.time()}
-                self._at = self.clock()
-            return self._data
+    def act(self, device, process, verb):
+        from shared.r345_control import VERBS, Control
+        self._own(device)
+        if process not in R345_CONTROLLED or verb not in VERBS:
+            raise Refused("Невідома дія")
+        control = Control(place(self.root, ".radio345-launcher"))
+        running = control.read()
+        if running is None:
+            raise Refused("Службами керує не r345")
+        if process not in running["processes"]:
+            raise Refused(f"Профіль {running.get('profile')} не має цього процесу")
+        control.request(verb, [process])
+        self._forget()

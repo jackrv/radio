@@ -4,9 +4,10 @@ import config
 from shared.sqlite_connection import get_db
 from shared.user_store import _require_permission
 from shared.management.common import ManagementConflict
+from server.tiny_recognizer import whisper_model
 
 
-SETTING_KEYS = ("USE_LLM", "VAD_LEVEL", "SILENCE_END_MS", "MIN_SPEECH_MS", "MAX_SEGMENT_S")
+SETTING_KEYS = ("VAD_LEVEL", "SILENCE_END_MS", "MIN_SPEECH_MS", "MAX_SEGMENT_S")
 
 
 def _settings(db):
@@ -16,10 +17,9 @@ def _settings(db):
     row = db.execute("SELECT values_json, revision FROM recognition_settings WHERE id=1").fetchone()
     values = {key: getattr(config, key) for key in SETTING_KEYS}
     if row:
-        values.update(json.loads(row[0]))
+        values.update({k: v for k, v in json.loads(row[0]).items() if k in SETTING_KEYS})
     return {"values": values, "revision": row[1] if row else 0, "defaults": {key: getattr(config, key) for key in SETTING_KEYS},
-            "requires_restart": True, "whisper_model": config.MODEL_REPO,
-            "correction_model": config.LLM_REPO, "language": config.LANGUAGE}
+            "requires_restart": True, "whisper_model": whisper_model(config), "language": config.LANGUAGE}
 
 
 def read_settings(db_path):

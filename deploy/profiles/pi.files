@@ -156,7 +156,6 @@
 /server/node_bridge.py
 /server/node_control.py
 /server/phrase_feed.py
-/server/pi_update.py
 /server/pi_updates.py
 /server/queue_monitor.py
 /server/radio_access.py
@@ -202,7 +201,6 @@
 /shared/capture_profiles.py
 /shared/command_completion.py
 /shared/conflict.py
-/shared/correction.py
 /shared/daily_codes.py
 /shared/db_backup.py
 /shared/db_import.py

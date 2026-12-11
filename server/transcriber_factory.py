@@ -1,7 +1,6 @@
 import sqlite3
 import time
 
-from shared.correction import build_llm_corrector
 from shared.pipeline import build_text_pipeline
 from server.event_processor import EventProcessor
 from server.transcriber import Transcriber
@@ -63,14 +62,6 @@ def build_transcriber(
     live_dictionaries.refresh(force=True)
     callsigns, commands, watch = live_dictionaries.dictionaries
 
-    correct_with_llm = build_llm_corrector(
-        config.USE_LLM,
-        config.LLM_REPO,
-        callsigns,
-        commands,
-        log,
-    )
-
     dictionaries = (callsigns, commands, watch)
 
     def apply_word_corrections(text):
@@ -82,7 +73,7 @@ def build_transcriber(
         return revised, revised != text
 
     process_text = build_text_pipeline(
-        correct_with_llm=correct_with_llm,
+        correct_with_llm=None,   # Qwen — лише в лабораторії
         apply_learned_corrections=apply_word_corrections,
         dictionaries=dictionaries,
         correction_is_safe=correction_is_safe,

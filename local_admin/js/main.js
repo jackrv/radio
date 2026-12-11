@@ -6,20 +6,21 @@ import { Shell } from "./shell.js";
 import { installAudio } from "./audio.js";
 import { prefetchPages } from "./page.js";
 
-// Де ця панель, видно з адреси: 127.0.0.1 — Mac, інакше — Pi через Tailscale. Текст у `…` — команда.
+// Де ця панель, видно з адреси: 127.0.0.1 — цей комп'ютер, інакше — пристрій через Tailscale. Текст у `…` — команда.
 function accessHelp(host, origin) {
   const local = host === "127.0.0.1" || host === "localhost";
   const name = /^[\d.]+$/.test(host) ? "radio345" : host.split(".")[0];
   return local ? {
-    steps: ["На Mac у теці проєкту: `.venv/bin/python -m server.api.local_dashboard --open` — відкриє панель із ключем у браузері за замовчуванням.",
+    steps: ["Тут, у теці проєкту: `.venv/bin/python -m server.api.local_dashboard --open` — відкриє панель із ключем у браузері за замовчуванням.",
       "Щоб увійти саме в цьому браузері — `./r345 link` там само: скопіює посилання, вставте його в адресний рядок."],
-    where: `Панель на цьому Mac: ${origin}; вхід діє 30 днів.`,
+    where: `Панель на цьому комп'ютері: ${origin}; вхід діє 30 днів.`,
   } : {
-    steps: [`На Mac у теці проєкту: \`./r345 link\` — скопіює посилання \`http://${name}:8766/#ключ\``,
-      "Вставте його в адресний рядок цього браузера (саме http://, не https). На iPhone вставляйте так само: буфер Apple спільний."],
-    where: `Панель на Pi: http://${name}:8766/; лише ваші пристрої в Tailscale, вхід діє 30 днів.`,
+    steps: [`На ${name} у теці проєкту: \`./r345 link\` — покаже посилання \`http://${name}:8766/#ключ\``,
+      "Вставте його в адресний рядок цього браузера (саме http://, не https)."],
+    where: `Панель на ${name}: http://${name}:8766/; лише ваші пристрої в Tailscale, вхід діє 30 днів.`,
   };
 }
+
 
 const command = text => text.split("`").map((part, n) => (n % 2 ? html`<code>${part}</code>` : part));
 

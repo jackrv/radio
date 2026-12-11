@@ -20,7 +20,7 @@ test('listener cards show audio sessions rather than online devices',()=>{
  assert.equal(c.cards(flow)[0].tone,'');
  assert.equal(c.cards({data:{listeners_now:null}}).length,0);
 });
-const devices={marker:'pi',mac:{processes:{worker:{alive:true}},model:'ready'},pi:{processes:{node:{alive:true},asr:{alive:true}}}};
+const devices={self:'pi',mac:null,pi:{processes:{node:{alive:true},asr:{alive:true}}}};
 const snap=extra=>({home:'pi',age_s:1,data:{node:'listening',queue:0,segment:null,event:1,sent:1,air:false,transmitting:false,listeners:0,...extra}});
 test('idle system shows services without moving data',()=>{
  const r=c.m(snap(),devices,{},0);assert.equal(r.nodes.asr[0],'ok');assert.ok(Object.values(r.edges).every(v=>v===false));
@@ -29,18 +29,14 @@ test('speech, queue and listeners light their own links',()=>{
  const r=c.m(snap({air:true,queue:2,listeners:1,whisper:{state:'sending',age_s:1,sent:1}}),devices,{},0);
  assert.ok(r.edges.air&&r.edges.whisper&&r.edges.listen&&!r.edges.tx);assert.equal(r.nodes.whisper[1],'розпізнає');
 });
-test('paused model and a bare queue do not animate the link',()=>{
- const r=c.m(snap({queue:2}),{...devices,mac:{...devices.mac,model:'paused'}},{},0);
- assert.equal(r.edges.whisper,false);assert.equal(r.nodes.whisper[0],'warn');
-});
-test('Pi panel: Whisper state comes from the recognizer itself',()=>{
- const pi={...devices,mac:null}, w=(state,age_s=5)=>c.m(snap({queue:1,whisper:{state,age_s,sent:3}}),pi,{},0);
+test('Whisper state comes from the recognizer itself',()=>{
+ const w=(state,age_s=5)=>c.m(snap({queue:1,whisper:{state,age_s,sent:3}}),devices,{},0);
  assert.deepEqual([...w('sending').nodes.whisper],['busy','розпізнає']);assert.ok(w('sending').edges.whisper);
  assert.equal(w('sending',100).edges.whisper,false,'застаріла відмітка');
- for(const [state,tone] of [['ready','ok'],['refused','warn'],['unavailable','bad']]){
-  assert.equal(w(state).nodes.whisper[0],tone);assert.equal(w(state).edges.whisper,false);}
- assert.equal(w('ready',4000).nodes.whisper[0],'','давня відповідь не доводить, що Mac увімкнено');
- assert.equal(c.m(snap({queue:2}),pi,{},0).edges.whisper,false);
+ assert.deepEqual([...w('ready',4000).nodes.whisper],['ok','готовий'],'модель тримається в пам’яті служби');
+ assert.equal(c.m(snap({queue:2}),devices,{},0).edges.whisper,false,'черга без відмітки не анімує');
+ const stopped={...devices,pi:{processes:{asr:{alive:false}}}};
+ assert.deepEqual([...c.m(snap({whisper:{state:'ready',age_s:1}}),stopped,{},0).nodes.whisper],['bad','зупинено']);
 });
 test('stale snapshot never animates',()=>{
  const r=c.m({...snap({air:true,queue:1}),age_s:30},devices,{},0);assert.equal(r.live,false);assert.equal(r.edges.air||r.edges.whisper,false);
@@ -75,5 +71,5 @@ test('login help names the right device and command',()=>{
  c.ah=pick('main.js','function accessHelp(','const command =','accessHelp');
  const pi=c.ah('radio345','http://radio345:8766'),mac=c.ah('127.0.0.1','http://127.0.0.1:8766');
  for(const h of ['radio345','100.64.0.9','radio345.example.ts.net']) assert.match(c.ah(h,'x').steps[0]+c.ah(h,'x').where,/r345 link.*http:\/\/radio345:8766\/#ключ.*http:\/\/radio345:8766\//);
- assert.match(pi.where,/на Pi/);assert.match(mac.where,/Mac/);assert.match(mac.steps.join(),/server\.api\.local_dashboard --open/);assert.match(mac.steps.join(),/r345 link/);
+ assert.match(pi.where,/Панель на radio345/);assert.match(mac.where,/на цьому комп'ютері/);assert.match(mac.steps.join(),/server\.api\.local_dashboard --open/);assert.match(mac.steps.join(),/r345 link/);
 });

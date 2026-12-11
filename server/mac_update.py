@@ -1,4 +1,4 @@
-"""Оновлення коду цього Mac із GitHub: лише вперед (ff-only) і лише з чистого дерева. Збій перевірки повертає попередній коміт."""
+"""Оновлення коду цього пристрою з GitHub: лише вперед (ff-only) і лише з чистого дерева. Збій перевірки повертає попередній коміт."""
 import os
 import subprocess
 import sys
@@ -18,7 +18,6 @@ class UpdateError(Exception):
 
 
 class MacUpdate:
-    NAME = "Mac"                       # у текстах помилок
     MANIFEST = None                    # профіль із частиною файлів (sparse checkout), як на Pi
 
     def __init__(self, root, run=subprocess.run, control=None, clock=time.monotonic, python=None):
@@ -57,9 +56,9 @@ class MacUpdate:
 
     def precheck(self):
         if self.git("rev-parse", "--abbrev-ref", "HEAD") != "main":
-            raise UpdateError(f"{self.NAME} не на гілці main")
+            raise UpdateError("Код не на гілці main")
         if self.git("status", "--porcelain", "--untracked-files=no") != "":
-            raise UpdateError(f"На {self.NAME} є незакомічені зміни: спершу commit")
+            raise UpdateError("Є незакомічені зміни: спершу commit")
 
     def start(self):
         with self.guard:
@@ -92,7 +91,7 @@ class MacUpdate:
             self.state = {"phase": "done", "changed": False}
             return
         if self.git("merge-base", "--is-ancestor", "HEAD", target) is None:
-            raise UpdateError(f"{self.NAME} і GitHub розійшлися: об'єднайте вручну")
+            raise UpdateError("Код і GitHub розійшлися: об'єднайте вручну")
         changed = (self.git("diff", "--name-only", before, target) or "").splitlines()
         if self.git("merge", "-q", "--ff-only", target) is None:
             raise UpdateError("Не вдалося застосувати оновлення")
@@ -135,7 +134,7 @@ class MacUpdate:
             raise UpdateError("Не вдалося застосувати список файлів профілю")
 
     def modules(self):
-        """Лише модулі, що є в цій папці: Pi має частину файлів (pi.files)."""
+        """Лише модулі, що є в цій папці: профіль pi бере частину файлів (pi.files)."""
         present = [m for m in MODULES.split(",") if (self.root / (m.replace(".", "/") + ".py")).is_file()]
         return present or MODULES.split(",")
 

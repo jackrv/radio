@@ -331,7 +331,7 @@ class Updater:
         self.states, self.refuse, self.started = list(states), refuse, 0
 
     def start(self):
-        from server.pi_update import UpdateError
+        from server.mac_update import UpdateError
         if self.refuse:
             raise UpdateError(self.refuse)
         self.started += 1
@@ -341,53 +341,35 @@ class Updater:
         return {"active": state["phase"] in radio345.UPDATE_PHASES, **state}
 
 
-def run_update(monkeypatch, updater, code="old"):
-    from server import devices
-    monkeypatch.setattr(radio345.sys, "platform", "darwin")
-    monkeypatch.setattr(radio345.time, "sleep", lambda s: None)
-    monkeypatch.setattr(devices, "pi_host", lambda env: "pi@test")
-    monkeypatch.setattr(devices, "code_hash", lambda: "same")
-    monkeypatch.setattr(devices, "remote", lambda host: {"reachable": True, "code": code})
-    return radio345.update_pi(updater)
-
-
 def test_update_shows_phases_and_result(monkeypatch, capsys):
-    updater = Updater({"phase": "copying"}, {"phase": "updating"}, {"phase": "checking"}, {"phase": "restarting"},
+    monkeypatch.setattr(radio345.time, "sleep", lambda s: None)
+    updater = Updater({"phase": "copying"}, {"phase": "checking"}, {"phase": "restarting"},
                       {"phase": "done", "changed": True, "units": ["api"], "restart_failed": ["tunnel"]})
-    assert run_update(monkeypatch, updater) == 0
+    assert radio345.update(updater) == 0
     out = capsys.readouterr().out
     assert all(text in out for text in radio345.UPDATE_PHASES.values()) and "install.sh --units" in out
     assert "служби перезапускаються" in out and "не перезапустилися: tunnel" in out
 
 
 def test_update_failure_and_refusal_are_explained(monkeypatch, capsys):
-    assert run_update(monkeypatch, Updater({"phase": "failed", "error": "повернуто попередній код"})) == 1
-    assert run_update(monkeypatch, Updater({"phase": "idle"}, refuse="спершу commit і push")) == 1
+    monkeypatch.setattr(radio345.time, "sleep", lambda s: None)
+    assert radio345.update(Updater({"phase": "failed", "error": "повернуто попередній код"})) == 1
+    assert radio345.update(Updater({"phase": "idle"}, refuse="спершу commit і push")) == 1
     out = capsys.readouterr().out
     assert "повернуто" in out and "commit і push" in out
 
 
-def test_update_does_nothing_when_code_is_the_same(monkeypatch, capsys):
-    updater = Updater({"phase": "idle"})
-    assert run_update(monkeypatch, updater, code="same") == 0 and updater.started == 0
-
-
-def test_update_is_refused_on_pi(monkeypatch, capsys):
-    monkeypatch.setattr(radio345.sys, "platform", "linux")
-    assert radio345.update() == 1 and "з Mac" in capsys.readouterr().out
-
-
-def test_update_order_and_stop_on_failure(monkeypatch):
-    monkeypatch.setattr(radio345.sys, "platform", "darwin")
-    done, result = [], {"mac": 0}
-    monkeypatch.setattr(radio345, "update_mac", lambda updater=None: done.append("mac") or result["mac"])
-    monkeypatch.setattr(radio345, "update_pi", lambda updater=None: done.append("pi") or 0)
-    assert radio345.update() == 0 and done == ["mac", "pi"]
-    done.clear()
-    result["mac"] = 1
-    assert radio345.update() == 1 and done == ["mac"], "без нового коду Mac Pi не оновлюється"
-    done.clear()
-    assert radio345.update("pi") == 0 and done == ["pi"]
+def test_update_picks_the_updater_of_this_device(monkeypatch):
+    from server import mac_update, pi_updates
+    made = []
+    monkeypatch.setattr(radio345, "follow", lambda updater, refused: made.append(type(updater).__name__) or None)
+    monkeypatch.setattr(radio345, "systemd_units", lambda: {"radio345-asr": "active"})
+    monkeypatch.setattr(pi_updates.PiCodeUpdate, "__init__", lambda self, root: None)
+    radio345.update()
+    monkeypatch.setattr(radio345, "systemd_units", lambda: {})
+    monkeypatch.setattr(mac_update.MacUpdate, "__init__", lambda self, root, control=None: None)
+    radio345.update()
+    assert made == ["PiCodeUpdate", "MacUpdate"]
 
 
 def test_named_sets_expand_and_unknown_name_lists_them():

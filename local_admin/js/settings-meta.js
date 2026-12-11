@@ -2,7 +2,7 @@
 // Звідси ж — записи загального пошуку, щоб кожен параметр знаходився за назвою.
 // "restart" — /api/settings (діє після перезапуску приймача), "runtime" — /api/runtime-settings (за кілька секунд).
 // Підписи — що параметр робить, людською мовою; технічна назва й пояснення — у підказці (HELP) під курсором.
-export const RESTART_LABELS = { USE_LLM: "Додаткова корекція тексту мовною моделлю", VAD_LEVEL: "Суворість відбору мови (0–3)",
+export const RESTART_LABELS = { VAD_LEVEL: "Суворість відбору мови (0–3)",
   SILENCE_END_MS: "Скільки тиші завершує фразу, мс", MIN_SPEECH_MS: "Найкоротша фраза, мс", MAX_SEGMENT_S: "Найдовша фраза, с" };
 export const RUNTIME_LABELS = {
   COOLDOWN_S: "Однакове повідомлення — не частіше ніж раз на, с",
@@ -33,7 +33,7 @@ export const RUNTIME_LABELS = {
 };
 // Старі назви — щоб пошук і звичка знаходили параметр і після перейменування.
 const FORMER = { VAD_LEVEL: "рівень vad", SILENCE_END_MS: "тиша до завершення", MIN_SPEECH_MS: "мінімальне мовлення",
-  MAX_SEGMENT_S: "максимальний сегмент", USE_LLM: "корекція qwen llm", MIN_RMS: "тихіше за цей рівень rms" };
+  MAX_SEGMENT_S: "максимальний сегмент", MIN_RMS: "тихіше за цей рівень rms" };
 export const HELP = {
   VAD_LEVEL: "Як суворо приймач відрізняє голос від шуму. Вище — менше шуму в записах, але тихі слова можуть загубитися. VAD_LEVEL.",
   SILENCE_END_MS: "Коротше — передача ріжеться на паузах; довше — кілька передач зливаються в одну. SILENCE_END_MS.",
@@ -41,7 +41,6 @@ export const HELP = {
   MAX_SEGMENT_S: "Довша передача ділиться на частини. MAX_SEGMENT_S.",
   MIN_RMS: "Записи тихіші за цей рівень (RMS) лишаються в архіві без тексту: Whisper на тиші вигадує. MIN_RMS.",
   LIVE_MIN_RMS: "Канал «Наживо» мовчить, поки звук тихіший за цей рівень (RMS). LIVE_MIN_RMS.",
-  USE_LLM: "Qwen після Whisper. Вимкнено 17.11: без покращень, +1,6 с затримки. USE_LLM.",
   COOLDOWN_S: "Щоб те саме повідомлення не приходило двічі поспіль. COOLDOWN_S.",
   LOG_CALLSIGNS_ONLY: "Інакше подією стає лише фраза з командою. LOG_CALLSIGNS_ONLY.",
   PHRASE_FRESH_S: "Якщо розпізнавання запізнилось — фраза йде в архів без події й Telegram, щоб не слати застаріле. PHRASE_FRESH_S.",
@@ -64,8 +63,7 @@ export const SECTIONS = [
     ["runtime", "SIGNAL_PTT_TEXT"], ["runtime", "SIGNAL_ALERT_TEXT"]] },
   { id: "whisper", icon: "asr", title: "Розпізнавання (Whisper)", about: "Підказка, другий шанс і шматки відповіді, що відкидаються мовчки.", fields: [
     ["runtime", "WHISPER_RETRY_WITHOUT_PROMPT"], ["runtime", "WHISPER_PROMPT_DAILY_CODE"],
-    ["runtime", "WHISPER_COMPRESSION_LIMIT"], ["runtime", "WHISPER_NO_SPEECH_PROB"], ["runtime", "WHISPER_NO_SPEECH_LOGPROB"],
-    ["restart", "USE_LLM"]] },
+    ["runtime", "WHISPER_COMPRESSION_LIMIT"], ["runtime", "WHISPER_NO_SPEECH_PROB"], ["runtime", "WHISPER_NO_SPEECH_LOGPROB"]] },
   { id: "filters", icon: "check", title: "Відсів тексту", about: "Що відкидається після Whisper.", link: ["texts", "Списки фраз →"],
     filters: ["blacklist", "short_garbage"], fields: [
     ["runtime", "GARBAGE_MIN_WORDS"], ["runtime", "GARBAGE_MIN_UNIQUE_RATIO"], ["runtime", "GARBAGE_MAX_WORDS_PER_S"],

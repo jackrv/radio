@@ -139,7 +139,7 @@ def test_cli_prints_state_as_last_line(tmp_path, monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"phase": "done", "changed": False}
 
     def refuse(self):
-        raise UpdateError("Pi не на гілці main")
+        raise UpdateError("Код не на гілці main")
     monkeypatch.setattr(pi_updates.PiCodeUpdate, "precheck", refuse)
     assert pi_updates.main(["x", "update"]) == 1
     assert "main" in json.loads(capsys.readouterr().out.strip().splitlines()[-1])["error"]

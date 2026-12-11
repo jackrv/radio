@@ -9,7 +9,7 @@
   WHISPER_PROMPT_DAILY_CODE, WHISPER_COMPRESSION_LIMIT, WHISPER_NO_SPEECH_*,
   DICTIONARY_ECHO_MIN_RUN, REJECT_BARE_CALLSIGN, PHRASE_FRESH_S, TEXT_FIX_*,
   (shared/runtime_settings.py).
-- Після перезапуску приймача («Розпізнавання»): USE_LLM, VAD_LEVEL, SILENCE_END_MS,
+- Після перезапуску приймача («Розпізнавання»): VAD_LEVEL, SILENCE_END_MS,
   MIN_SPEECH_MS, MAX_SEGMENT_S (server/management/settings.py).
 - Решта — лише тут, діє після перезапуску. Секрети й адреси — у .env.
 """
@@ -17,15 +17,10 @@ from pathlib import Path
 
 # ---------- Моделі й обробка ----------
 
-# 17.11.2026: повна large-v3 замість turbo. На розмічених записах WER 82,9 % -> 68,6 %,
-# мовлення без тексту 33 -> 7 зі 120, числа точно 23 -> 28; на нових записях 79,5 % -> 74,6 %.
-# Хибних ключових сповіщень на шумі не більше (1 проти 2). Її вигадки на тиші закривають
-# чорний список і правило переліку назв (strip_dictionary_echo).
+# Лише лабораторія (MLX на Mac): еталон large-v3 і Qwen для порівнянь. Розпізнає Whisper tiny (TINY_MODEL_DIR).
+# Qwen прибрано з ланцюжка 11.12.2026: з 17.11 вимкнений — на 277 записах 0 покращень, +1,6 с на сегмент.
 MODEL_REPO = "mlx-community/whisper-large-v3-mlx"
 LLM_REPO = "mlx-community/Qwen2.5-3B-Instruct-4bit"
-
-# Qwen вимкнено 17.11.2026: на 277 записах 0 покращень, +1,6 с на сегмент (docs/lab.md).
-USE_LLM = False
 LANGUAGE = "uk"
 BASE_DIR = Path(__file__).resolve().parent
 

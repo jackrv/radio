@@ -8,7 +8,7 @@
     ./r345 doctor                                  # перевірити все
 
 Кожен процес окремий: падіння одного не зупиняє інші, він перезапускається з паузою.
-Якщо зникне сам наглядач, process_guard зупинить служби. На Pi процеси веде systemd (deploy/hub).
+Якщо зникне сам наглядач, process_guard зупинить служби. Під systemd (deploy/hub) процесами керує він.
 """
 import argparse
 import json
@@ -213,7 +213,7 @@ def supervise(children, stop, interval=0.5, on_tick=lambda: None):
 
 
 def systemd_units():
-    """Стан служб systemd на Pi або {}, якщо їх там немає."""
+    """Стан служб systemd або {}, якщо їх немає."""
     if not shutil.which("systemctl"):
         return {}
     result = {}
@@ -364,7 +364,7 @@ def link(run=subprocess.run):
     return 0
 
 
-UPDATE_PHASES = {"copying": "беру код", "updating": "Pi бере код з GitHub", "checking": "перевіряю", "restarting": "перезапускаю служби"}
+UPDATE_PHASES = {"copying": "беру код з GitHub", "checking": "перевіряю", "restarting": "перезапускаю служби"}
 
 
 def follow(updater, refused):
@@ -385,23 +385,16 @@ def follow(updater, refused):
         time.sleep(0.5)
 
 
-def update(target="all", mac=None, pi=None):
-    """Mac — з GitHub, Pi — той самий коміт."""
-    if sys.platform != "darwin":
-        print("Оновлення запускають з Mac: ./r345 update там або кнопка в панелі")
-        return 1
-    code = 0
-    if target in ("all", "mac"):
-        code = update_mac(mac)
-    if target in ("all", "pi") and code == 0:
-        code = update_pi(pi)
-    return code
-
-
-def update_mac(updater=None):
+def update(updater=None):
+    """Цей пристрій бере main із GitHub (лише вперед), перевіряє імпорт і перезапускає служби. Те саме — кнопка в панелі."""
     from server import mac_update
-    print("Mac", flush=True)
-    current = follow(updater or mac_update.MacUpdate(ROOT, control=Control()), mac_update.UpdateError)
+    if updater is None:
+        if systemd_units():
+            from server.pi_updates import PiCodeUpdate
+            updater = PiCodeUpdate(ROOT)
+        else:
+            updater = mac_update.MacUpdate(ROOT, control=Control())
+    current = follow(updater, mac_update.UpdateError)
     if current is None or current["phase"] != "done":
         if current is not None:
             print(f"  не оновлено: {current.get('error', 'невідома помилка')}")
@@ -409,30 +402,8 @@ def update_mac(updater=None):
     print("  оновлено, служби перезапускаються" if current.get("changed") else "  вже найновіший код")
     if current.get("supervisor"):
         print("  змінився сам r345: ./r345 stop, потім ./r345 up")
-    return 0
-
-
-def update_pi(updater=None):
-    """Pi сама бере main із GitHub (коміт Mac має бути запушений). Те саме, що кнопка «Оновити код Pi»."""
-    from server import devices, pi_update
-    host = devices.pi_host(base_environment({}))
-    if not host:
-        print("Pi\n  не налаштовано RADIO345_PI_SSH")
-        return 0
-    print("Pi", flush=True)
-    updater = updater or pi_update.PiUpdate(ROOT, host)
-    state = devices.remote(host)
-    if state.get("reachable") and state.get("code") == devices.code_hash():
-        print("  вже той самий код")
-        return 0
-    current = follow(updater, pi_update.UpdateError)
-    if current is None or current["phase"] != "done":
-        if current is not None:
-            print(f"  не оновлено: {current.get('error', 'невідома помилка')}")
-        return 1
-    print("  оновлено, служби перезапускаються" if current.get("changed") else "  вже найновіший код з GitHub")
     if current.get("units"):
-        print("  на Pi один раз: sudo sh deploy/hub/install.sh --units")
+        print("  один раз: sudo sh deploy/hub/install.sh --units")
     if current.get("restart_failed"):
         print(f"  не перезапустилися: {', '.join(current['restart_failed'])}")
     return 0
@@ -449,13 +420,13 @@ HELP = """Radio 345
   ./r345 link               посилання з ключем панелі — у буфер (для браузера й телефона)
 
 Рідко
-  ./r345 update [mac | pi]  Mac — з GitHub, Pi — напряму з Mac
+  ./r345 update             код цього пристрою — з GitHub (потрібен push)
   ./r345 check              що запуститься й чого бракує
   ./r345 move-data          перенести робочі дані в .local-data
 
 Явний запуск: ./r345 up --profile mac-dev --only panel
 Подробиці команди: ./r345 <команда> --help. Усі команди: docs/commands.md
-На Pi службами керує systemd: там корисні status і doctor."""
+Під systemd службами керує він: корисні status і doctor."""
 
 
 def main(argv=None):
@@ -472,13 +443,13 @@ def main(argv=None):
     sub.add_parser("status", help="стан процесів")
     sub.add_parser("stop", help="зупинити все")
     sub.add_parser("restart", help="перезапустити все або вибране").add_argument("names", nargs="*", metavar="ПРОЦЕС")
-    sub.add_parser("update", help="Mac — з GitHub; Pi — той самий коміт").add_argument("target", nargs="?", choices=("all", "mac", "pi"), default="all")
+    sub.add_parser("update", help="код цього пристрою — з GitHub")
     sub.add_parser("link", help="посилання з ключем панелі — у буфер обміну")
     sub.add_parser("doctor", help="усе одним поглядом: служби, база, підпис iPhone")
     sub.add_parser("move-data", help="перенести робочі дані в .local-data (служби зупинено)")
     args = parser.parse_args(argv)
     if args.action == "update":
-        return update(args.target)
+        return update()
     if args.action == "link":
         return link()
     if args.action == "doctor":

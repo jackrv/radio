@@ -407,9 +407,7 @@ function EditorImpl({ item: initial, active, codes, api }) {
           onClick=${() => update({ label: speechLike(d.label) ? d.label : "speech", text: heardOf(it) })}>↺ Повернути розпізнане</button>`}
       </div>
       <details class="recording-details"><summary>Технічні деталі</summary>
-        <p class="muted small">Тривалість: ${fix(signal.duration_s)} с · рівень: ${fix(signal.rms_dbfs, 1)} dBFS · кліпінг: ${pct(signal.clipping_ratio)} · Whisper: ${fix(data.whisper_s)} с · Qwen: ${fix(data.qwen_s)} с · черга: ${fix(data.queue_wait_s)} с</p>
-        ${data.before_llm && data.before_llm !== data.raw_text && html`<p>До Qwen: ${data.before_llm}</p>`}
-        ${data.llm_text !== undefined && html`<p>Пропозиція Qwen (${data.llm_accepted ? "прийнято" : "відхилено"}): ${data.llm_text}</p>`}
+        <p class="muted small">Тривалість: ${fix(signal.duration_s)} с · рівень: ${fix(signal.rms_dbfs, 1)} dBFS · кліпінг: ${pct(signal.clipping_ratio)} · Whisper: ${fix(data.whisper_s)} с · черга: ${fix(data.queue_wait_s)} с</p>
         <p>Вихід конвеєра: ${data.final_text || "Не передано далі"}</p>
         <p class="muted small">Розбір програми — кому: ${role("predicted_recipient")} · від кого: ${role("predicted_sender")}</p>
         <p class="muted small">${qualityText}</p>

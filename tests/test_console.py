@@ -236,7 +236,7 @@ def _screen(console, columns, height, data):
 def _live(**gauges):
     now = time.time()
     return {"started_at": now - 3725, "updated_at": now, "session_status": "running",
-            "gauges": {"receiver.state": "listening", "models.whisper": "ready", "models.qwen": "loading", **gauges},
+            "gauges": {"receiver.state": "listening", "models.whisper": "loading", **gauges},
             "counters": {"asr.outcome.ready": 12},
             "asr_latency": {"ready": {"total_latency_s": {"mean": 2.4, "recent_p95": 4.9}},
                             "recent_segments": [{"text_ready_unix_s": now - 30}]}}

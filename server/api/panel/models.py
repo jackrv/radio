@@ -121,7 +121,6 @@ class TailscaleArchive(BaseModel):
 
 
 class RecognitionValues(BaseModel):
-    USE_LLM: bool = Field(strict=True)
     VAD_LEVEL: int = Field(ge=0, le=3, strict=True)
     SILENCE_END_MS: int = Field(ge=150, le=3000, strict=True)
     MIN_SPEECH_MS: int = Field(ge=90, le=3000, strict=True)

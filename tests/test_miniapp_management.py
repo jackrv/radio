@@ -270,7 +270,7 @@ def test_parallel_admin_demotions_leave_one_active_admin(setup):
 def test_settings_persist_apply_at_startup_and_conflict(panel):
     client, db = panel
     initial = read_settings(db)
-    values = {**initial["values"], "USE_LLM": False, "VAD_LEVEL": 3, "MIN_SPEECH_MS": 300}
+    values = {**initial["values"], "VAD_LEVEL": 3, "MIN_SPEECH_MS": 300}
     payload = {"values": values, "expected_revision": initial["revision"]}
     response = client.put("/api/settings", headers=WRITE, json=payload)
     assert response.status_code == 200
@@ -282,7 +282,7 @@ def test_settings_persist_apply_at_startup_and_conflict(panel):
     assert read_settings(db)["values"] == values
 
 
-@pytest.mark.parametrize("key,value", [("USE_LLM", "false"), ("VAD_LEVEL", True), ("VAD_LEVEL", 4),
+@pytest.mark.parametrize("key,value", [("VAD_LEVEL", True), ("VAD_LEVEL", 4),
                                       ("MIN_SPEECH_MS", 0), ("MAX_SEGMENT_S", 1000)])
 def test_settings_validation(panel, key, value):
     client, db = panel

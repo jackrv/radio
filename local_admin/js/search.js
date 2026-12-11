@@ -10,7 +10,7 @@ import { SETTINGS_ENTRIES } from "./settings-meta.js";
 // Параметри «Порогів» — із settings-meta.js (SETTINGS_ENTRIES).
 const ANCHORS = [
   { title: "Пристрій і його служби", view: "system", anchor: "devices", keywords: "pi перезапустити зупинити запустити ефір бот тунель звук гул вхід" },
-  { title: "Служби й моделі", view: "system", anchor: "workers", keywords: "whisper qwen воркер модель" },
+  { title: "Служби й моделі", view: "system", anchor: "workers", keywords: "whisper модель служби" },
   { title: "Telegram", view: "telegram", keywords: "бот канал повідомлення" },
   { title: "Оновлення коду й системи", view: "system", anchor: "updates", keywords: "github git оновити pi система apt tailscale перезавантаження" },
   { title: "Створити резервну копію бази", view: "backups", anchor: "backup-now", keywords: "бекап backup зберегти" },

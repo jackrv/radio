@@ -1,5 +1,5 @@
-// «Служби → Стан»: пристрій, на якому працює панель (Pi), його служби й звук, оновлення й моделі. Telegram — своя вкладка.
-// Сценарій «дві машини» (режими Pi/Mac, переїзд дому, картка Mac) прибрано 10.12.2026: усе працює на Pi.
+// «Служби → Стан»: пристрій, на якому працює панель, його служби й звук, оновлення й модель. Telegram — своя вкладка.
+// Один проєкт на будь-якому пристрої: панель показує й керує лише своїм.
 // Дані оновлюються за таймером, але картки не перебудовуються: розкриті блоки, вибір звуку
 // й кнопки «натисніть ще раз» лишаються як були.
 import { html, signal, useEffect, useState } from "../lib.js";
@@ -11,16 +11,15 @@ import { Icon } from "../icons.js";
 import { ago, fix, now, num, sleep, stamp, storageSize } from "../format.js";
 
 const DEVICES = "/api/devices";
-const PROCESS_NAMES = { node: "Ефір", asr: "Розпізнавання й бот", panel: "Панель", api: "Дані Mini App", tunnel: "Адреса Mini App", worker: "Модель розпізнавання" };
-const CONTROLLED = { mac: ["worker", "node", "asr", "api", "tunnel"], pi: ["node", "asr", "panel", "api", "tunnel"] };
+const PROCESS_NAMES = { node: "Ефір", asr: "Розпізнавання й бот", panel: "Панель", api: "Дані Mini App", tunnel: "Адреса Mini App" };
+const CONTROLLED = { mac: ["node", "asr", "api", "tunnel"], pi: ["node", "asr", "panel", "api", "tunnel"] };
 const VERB_TEXT = { start: "Запустити", stop: "Зупинити", restart: "Перезапустити" };
 const VERB_ICON = { start: "▶", stop: "■", restart: "↻" };
 const PENDING_TEXT = { start: "запускається…", stop: "зупиняється…", restart: "перезапускається…" };
-const UPDATE_PHASE = { copying: "беру з GitHub", updating: "Pi бере код з GitHub", checking: "перевіряю", restarting: "перезапускаю служби" };
+const UPDATE_PHASE = { copying: "беру з GitHub", checking: "перевіряю", restarting: "перезапускаю служби" };
 const SYSTEM_PHASE = { checking: "перевіряю оновлення…", upgrading: "оновлюю систему, кілька хвилин…" };
-const SERVICE_MODE = { r345: "лаунчер ./r345", systemd: "служби Pi (systemd)", none: "вручну, без ./r345" };
+const SERVICE_MODE = { r345: "лаунчер ./r345", systemd: "служби systemd", none: "вручну, без ./r345" };
 const SERVICE_WAIT_S = 40;
-const deviceTitle = name => (name === "pi" ? "Pi" : "Mac");
 const short = value => (value || "—").slice(0, 7);
 const shortModel = name => (name || "—").replace(/^mlx-community\//, "").replace(/-mlx$/, "").replace(":", " ");
 
@@ -59,7 +58,7 @@ async function runService(name, process, verb) {
     const { [key]: _, ...rest } = pending.peek();
     pending.value = rest;
   }
-  const title = `${PROCESS_NAMES[process]} на ${deviceTitle(name)}`;
+  const title = PROCESS_NAMES[process];
   note(done ? `${title}: ${verb === "stop" ? "зупинено" : "працює"}.`
     : `${title}: ${done === false ? "не запустилося" : "результат не підтверджено"}, перевірте стан.`);
   return done;
@@ -90,7 +89,7 @@ function ServiceRow({ name, process, p, d, canControl }) {
     <${Chip} tone=${tone === "busy" ? "new" : tone}>${state}<//>
     ${verbs.length > 0 && html`<span class="seg">${verbs.map(verb => {
       const label = `${VERB_TEXT[verb]}: ${PROCESS_NAMES[process]}`;
-      const title = VERB_TEXT[verb] + (d.self === "pi" && verb === "stop" ? " (до перезавантаження Pi)" : "");
+      const title = VERB_TEXT[verb] + (d.self === "pi" && verb === "stop" ? " (до перезавантаження)" : "");
       const props = { key: verb, class: verb === "stop" ? "danger-seg" : "", title, "aria-label": label, disabled: Boolean(waiting) };
       // Запуск і перезапуск — одразу; зупинка й відкриття публічної адреси — другим натисканням.
       if (verb === "stop") return html`<${ArmedButton} ...${props} question="Точно?" onConfirm=${() => run(verb)}>${VERB_ICON[verb]}<//>`;
@@ -101,7 +100,7 @@ function ServiceRow({ name, process, p, d, canControl }) {
 }
 
 // Верх сторінки: який пристрій, чи все працює, і три головні показники.
-function DeviceHero({ name, device, session, actions }) {
+function DeviceHero({ name, host, device, session, actions }) {
   const processes = Object.entries(device.processes || {});
   const on = processes.filter(([, p]) => p.alive).length;
   const busy = CORE.some(n => pending.value[`${name}/${n}`]);
@@ -114,7 +113,7 @@ function DeviceHero({ name, device, session, actions }) {
       <span class="hero-mark"><${Icon} name="system" size=${26} /></span>
       <div class="hero-title">
         <span class="eyebrow">Пристрій</span>
-        <h2>${deviceTitle(name)} <span class=${`hero-status ${tone}`}><${Dot} tone=${tone} />${status}</span></h2>
+        <h2>${host || "Цей пристрій"} <span class=${`hero-status ${tone}`}><${Dot} tone=${tone} />${status}</span></h2>
         <span class="muted small">${device.reachable
           ? `${on} з ${processes.length} служб · подій ${device.events == null ? "—" : num(device.events)} · остання ${device.last_event ? ago(now() - device.last_event) : "—"}${device.queue ? ` · у черзі ${num(device.queue)}` : ""}`
           : device.error || ""}</span>
@@ -123,7 +122,7 @@ function DeviceHero({ name, device, session, actions }) {
     </div>
     ${device.reachable && html`<div class="hero-meters">
       ${temp != null && html`<${Meter} label="Температура" text=${`${fix(temp, 1)} °C`} share=${temp / 85}
-        tone=${temp >= 80 ? "bad" : temp >= 70 ? "warn" : ""} title="Шкала до 85 °C: вище Pi сама знижує частоту" />`}
+        tone=${temp >= 80 ? "bad" : temp >= 70 ? "warn" : ""} title="Шкала до 85 °C: вище процесор сам знижує частоту" />`}
       <div class="meter"><div class="meter-head"><span class="eyebrow">Вільно на диску</span><b>${storageSize(device.disk_free)}</b></div></div>
       <div class="meter"><div class="meter-head"><span class="eyebrow">Сесія приймача</span><b>${session ? ago(now() - session) : "—"}</b></div></div>
       ${modelState(device.model) && html`<div class="meter"><div class="meter-head"><span class="eyebrow">Модель</span><b>${modelState(device.model)}</b></div></div>`}
@@ -234,13 +233,13 @@ export function AudioSettings({ name, alive, canControl }) {
 
 
 function DevicesPanel({ d, launcher, session }) {
-  // Панель показує пристрій, на якому працює сама (зазвичай Pi).
+  // Панель показує пристрій, на якому працює сама.
   const name = d?.self || (d?.pi ? "pi" : "mac");
   const device = d?.[name];
   const canControl = name === "pi" || launcher?.mode === "r345";
   if (!device) return html`<article id="devices" class="panel device-hero"><${Pending} path=${DEVICES} lines=${3} /></article>`;
   const actions = html`<${ActionButton} class="ghost small-button" onClick=${() => refresh(DEVICES)}>Оновити<//>`;
-  return html`<${DeviceHero} name=${name} device=${device} session=${session} actions=${actions} />
+  return html`<${DeviceHero} name=${name} host=${d.host} device=${device} session=${session} actions=${actions} />
     ${device.reachable && html`<${ServicesPanel} name=${name} device=${device} d=${d} canControl=${canControl} />`}`;
 }
 
@@ -267,18 +266,18 @@ function piSelfRows(u, notes) {
   const btn = (question, path, text = "Оновити") => html`<${ArmedButton} class="small-button accent-button" question=${question} onConfirm=${post(path)}>${text}<//>`;
   if (!c.git) {
     rows.push(upRow("code", "radio345", "не під'єднано до GitHub", "warn"));
-    notes.push("Один раз на Pi: sh deploy/hub/git-setup.sh");
+    notes.push("Один раз на цьому пристрої: sh deploy/hub/git-setup.sh");
   } else if (c.active) rows.push(upRow("code", "radio345", `оновлення: ${UPDATE_PHASE[c.phase] || "…"}`, "busy"));
   else if (c.available) rows.push(upRow("code", "radio345", html`є новіший <code>${short(c.available)}</code> · зараз <code>${short(c.commit)}</code>`, "new",
     btn("Перезапустити служби?", "/api/pi/updates/code")));
   else rows.push(upRow("code", "radio345", html`актуальний · <code>${short(c.commit)}</code>`, "ok"));
   if (c.phase === "failed") notes.push(c.error);
-  if (c.phase === "done" && c.units?.length) notes.push("Змінилися файли служб: на Pi один раз sudo sh deploy/hub/install.sh --units");
+  if (c.phase === "done" && c.units?.length) notes.push("Змінилися файли служб: один раз sudo sh deploy/hub/install.sh --units");
   if (c.phase === "done" && c.restart_failed?.length) notes.push(`Не перезапустилися: ${c.restart_failed.join(", ")}`);
   const check = html`<${ActionButton} class="ghost small-button" onClick=${post("/api/pi/updates/system/check")}>Перевірити<//>`;
   if (!s.installed) {
     rows.push(upRow("system", "Система", "оновлення кнопкою не встановлено", "warn"));
-    notes.push("Один раз на Pi: sudo sh deploy/hub/install.sh --updates і sudo sh deploy/hub/control.sh");
+    notes.push("Один раз на цьому пристрої: sudo sh deploy/hub/install.sh --updates і sudo sh deploy/hub/control.sh");
   } else if (SYSTEM_PHASE[s.phase]) rows.push(upRow("system", "Система", SYSTEM_PHASE[s.phase], "busy"));
   else if (!s.checked_at) rows.push(upRow("system", "Система", "ще не перевірялась", "", check));
   else {
@@ -295,8 +294,8 @@ function piSelfRows(u, notes) {
   if (t.installed) rows.push(upRow("network", "Tailscale", t.available ? `${t.installed} → ${t.available}, оновиться з системою` : t.installed,
     t.available ? "new" : "ok"));
   if (s.reboot_required) rows.push(upRow("power", "Перезавантаження", "потрібне після оновлення системи", "warn",
-    html`<${ArmedButton} class="ghost small-button" question="Pi зникне на хвилину?" onConfirm=${async () => {
-      await request("/api/pi/reboot", "POST"); note("Pi перезавантажується"); }}>Перезавантажити<//>`));
+    html`<${ArmedButton} class="ghost small-button" question="Пристрій зникне на хвилину?" onConfirm=${async () => {
+      await request("/api/pi/reboot", "POST"); note("Пристрій перезавантажується"); }}>Перезавантажити<//>`));
   return rows;
 }
 
@@ -312,12 +311,11 @@ function ModelsPanel({ data, launcher }) {
     const state = g[`models.${key}`];
     return { value: shortModel(data.models?.[key]), extra: [where, MODEL_STATE[state] || state].filter(Boolean).join(" · "), tone: GAUGE_TONE[state] ?? "" };
   };
-  const whisper = model("whisper", ""), qwen = model("qwen", "");
+  const whisper = model("whisper", "");
   return html`<article class="panel" id="workers">
     <div class="panel-head"><h2><${Icon} name="asr" size=${18} />Моделі й потоки</h2></div>
-    <div class="stat-row tiles-2">
+    <div class="stat-row">
       <${StatTile} main label="Розпізнавання мови" value=${whisper.value} extra=${whisper.extra} tone=${whisper.tone} />
-      <${StatTile} label="Мовна модель" value=${qwen.value} extra=${qwen.extra || "—"} tone=${qwen.tone} />
     </div>
     <div class="rows compact">
       ${upRow("wave", "Розпізнавання", "фрази з ефіру стають текстом", asrTone, html`<${Chip} tone=${asrTone}>${asr}<//>`)}

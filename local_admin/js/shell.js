@@ -33,6 +33,21 @@ function NavButton({ section, current, compact }) {
   </button>`;
 }
 
+// «Обслуговування» — рідкі розділи. Згорнуто, доки не потрібно; відкрито, якщо поточна сторінка всередині.
+const MAIN = SECTIONS.filter(s => !s.service), SERVICE = SECTIONS.filter(s => s.service);
+function ServiceGroup({ current, compact }) {
+  const inside = Boolean(current?.service);
+  const [open, setOpen] = useState(() => localStorage.getItem("radio345:service-nav") === "open");
+  useEffect(() => { try { localStorage.setItem("radio345:service-nav", open ? "open" : "closed"); } catch (_) { /* приватне вікно */ } }, [open]);
+  const shown = open || inside || compact;
+  return html`<div class=${`nav-group${shown ? " open" : ""}`}>
+    ${compact ? html`<hr class="nav-sep" />` : html`<button type="button" class="nav-group-toggle" aria-expanded=${shown} disabled=${inside}
+      title=${inside ? "Поточна сторінка — тут" : shown ? "Згорнути" : "Люди, служби, дані, налаштування, лабораторія"}
+      onClick=${() => setOpen(o => !o)}><span>Обслуговування</span><span class="nav-chev" aria-hidden="true">›</span></button>`}
+    ${shown && SERVICE.map(section => html`<${NavButton} key=${section.id} section=${section} current=${current} compact=${compact} />`)}
+  </div>`;
+}
+
 function Sidebar({ current }) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("radio345:sidebar") === "collapsed");
   useEffect(() => {
@@ -46,7 +61,8 @@ function Sidebar({ current }) {
       <span class="brand-text"><span class="title">Radio <b>345</b></span><span class="overline">локальна панель</span></span>
     </button>
     <nav class="side-nav" aria-label="Розділи">
-      ${SECTIONS.map(section => html`<${NavButton} key=${section.id} section=${section} current=${current} compact=${collapsed} />`)}
+      ${MAIN.map(section => html`<${NavButton} key=${section.id} section=${section} current=${current} compact=${collapsed} />`)}
+      <${ServiceGroup} current=${current} compact=${collapsed} />
     </nav>
     <div class="sidebar-foot" id="pause">
       <${LauncherLine} />

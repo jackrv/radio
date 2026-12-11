@@ -21,6 +21,14 @@ test('кожна вкладка належить одному розділу, і
   for (const id of MOBILE_BAR) assert.ok(SECTION[id], id);
 });
 
+test('меню за частотою: щоденні розділи вгорі, «Обслуговування» — суцільною групою знизу', async () => {
+  const { SECTIONS, MOBILE_BAR, SECTION } = await import(js('routes.js'));
+  const first = SECTIONS.findIndex(s => s.service);
+  assert.ok(first > 0 && SECTIONS.slice(first).every(s => s.service), 'рідкі розділи — після щоденних');
+  assert.deepEqual(SECTIONS.slice(0, 4).map(s => s.id), ['overview', 'archive', 'codes', 'recognition']);
+  for (const id of MOBILE_BAR) assert.ok(!SECTION[id].service, `${id} у нижньому меню — щоденний`);
+});
+
 test('старі адреси ведуть у нові місця', async () => {
   const { viewFromName } = await import(js('routes.js'));
   assert.equal(viewFromName('codes'), 'codes');

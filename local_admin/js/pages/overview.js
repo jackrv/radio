@@ -1,6 +1,6 @@
-// «Огляд» — старт розмітки: стрічка останніх фраз (субтитри), скільки чекає розмітки, «без правок» сьогодні й за тиждень,
-// коди доби; проблеми служб і «Потребує уваги» — лише коли є; події за добу й «Технічне» (згорнуто).
-import { html, useEffect, useRef } from "../lib.js";
+// «Огляд» — старт розмітки: скільки чекає розмітки, «без правок» сьогодні, коди доби; проблеми служб і «Потребує уваги» —
+// лише коли є; ліворуч черги розмітки, якість за тиждень і події за добу, праворуч «Ефір зараз» із прослуховуванням.
+import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { navigate } from "../router.js";
@@ -112,7 +112,7 @@ const QUEUES = [["no_roles", "Без ролей", "Розмічене мовле
 function Desk() {
   const w = useResource("/api/workdesk", 60000).data.value;
   if (!w) return html`<div class="ov-hero loading"></div>`;
-  const q = w.queue || {}, waiting = q.radio_24h || 0, more = QUEUES.filter(([key]) => q[key] > 0);
+  const q = w.queue || {}, waiting = q.radio_24h || 0;
   const byDay = Object.fromEntries((w.quality || []).map(d => [d.day, d]));
   const today = byDay[localDay()], yesterday = byDay[localDay(-1)];
   const week = Array.from({ length: 7 }, (_, i) => byDay[localDay(i - 6)] || { day: localDay(i - 6) });
@@ -124,15 +124,10 @@ function Desk() {
           <button type="button" class="accent-button" title="Записи з позивним чи подією за добу, ще не розмічені"
             onClick=${() => openRecordings({ view: "radio", period: "24" })}>Розмітити →</button></div>`
         : html`<div class="ov-label-main"><b class="ov-done">✓ Усе розмічено</b></div>`}
-      ${more.length > 0 && html`<div class="ov-more">${more.map(([key, label, title]) => html`<button type="button" key=${key} class="link-button small"
-        title=${title} onClick=${() => openRecordings({ view: key })}>${label} · ${num(q[key])}</button>`)}</div>`}
     </section>
     <button type="button" class="ov-card ov-quality" title="Фрази, де текст збігся з еталоном слово в слово. Клік — аналіз якості" onClick=${() => navigate("quality")}>
       <span class="stat-label">Без правок сьогодні</span>
-      <span class="ov-q-row"><b class="ov-big">${share(today?.no_edits_share)}</b>
-        <span class="ov-spark" aria-label="Без правок за 7 днів">${week.map(d => html`<i key=${d.day} class=${d.day === localDay() ? "today" : d.records ? "" : "none"}
-          title=${`${dayLabel(d.day)}: ${d.records ? `${share(d.no_edits_share)} (${num(d.no_edits)} з ${num(d.records)})` : "немає розмітки"}`}
-          style=${{ height: d.records ? `${Math.max(8, d.no_edits_share * 100)}%` : "2px" }}></i>`)}</span></span>
+      <span class="ov-q-row"><b class="ov-big">${share(today?.no_edits_share)}</b></span>
       <span class="stat-extra">${[today ? `${num(today.no_edits)} з ${num(today.records)}` : "сьогодні ще не розмічено",
         yesterday ? `вчора ${share(yesterday.no_edits_share)}` : ""].filter(Boolean).join(" · ")}</span>
     </button>
@@ -166,7 +161,7 @@ function Problems({ data }) {
   </div>`;
 }
 
-// ---------- Стрічка ефіру: останні фрази субтитрами ----------
+// ---------- Ефір зараз: останні фрази з прослуховуванням і переходом до розмітки ----------
 const pad2 = n => String(n).padStart(2, "0");
 const isPhrase = i => i.text && (["ready", "ready_fallback"].includes(i.status) || i.fix_id || i.reference !== null);
 function marked(text, spans) {
@@ -179,30 +174,64 @@ function marked(text, spans) {
   out.push(text.slice(at));
   return out;
 }
-function Ticker({ active }) {
+function Live({ active }) {
+  const [all, setAll] = useState(() => localStorage.getItem("radio345:live-all") === "1");
   const r = useResource("/api/live?limit=40", 5000).data.value;
-  const track = useRef(null), follow = useRef(true), hover = useRef(false), placed = useRef(false);
-  const items = r ? r.items.filter(isPhrase).reverse() : null;   // старіші ліворуч, нова фраза з'являється справа
-  const last = items?.length ? `${items.at(-1).id}:${items.length}` : "";
-  // Нова фраза — стрічка плавно зсувається; якщо гортаєте назад чи тримаєте курсор — стоїть.
-  useEffect(() => {
-    const el = track.current;
-    if (!el || !active || !items?.length || hover.current || !follow.current) return;
-    el.scrollTo({ left: el.scrollWidth, behavior: placed.current ? "smooth" : "instant" });
-    placed.current = true;
-  }, [last, active]);
-  const scrolled = e => { const el = e.currentTarget; follow.current = el.scrollLeft + el.clientWidth >= el.scrollWidth - 30; };
-  const wheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } };
-  return html`<div class="ov-ticker" onMouseEnter=${() => { hover.current = true; }} onMouseLeave=${() => { hover.current = false; }}>
-    <span class="live-beacon" title="Ефір: останні фрази. Розмічене показано з правками"></span>
-    <div class="ov-tick-track" ref=${track} onScroll=${scrolled} onWheel=${wheel}>
-      ${!items ? html`<span class="muted small">Завантаження…</span>`
-        : !items.length ? html`<span class="muted small">Фраз ще немає — щойно приймач щось почує, вони з’являться тут.</span>`
-        : items.map(i => { const at = new Date(i.created * 1000);
-          return html`<button type="button" key=${i.id} class=${`ov-tick${i.reference !== null ? " done" : ""}`} title=${i.reference !== null ? "Розмічено. Клік — відкрити в архіві" : "Клік — відкрити в архіві"}
-            onClick=${() => openRecordings({ search: i.id.slice(0, 8) })}><time>${pad2(at.getHours())}:${pad2(at.getMinutes())}</time><span>${marked(i.text, i.spans)}</span></button>`; })}
+  const [playing, setPlaying] = useState(null);
+  const audio = useRef(null);
+  useEffect(() => () => audio.current?.pause(), []);
+  useEffect(() => { if (!active) audio.current?.pause(); }, [active]);
+  function play(id) {
+    if (playing === id && audio.current && !audio.current.paused) { audio.current.pause(); return; }
+    audio.current?.pause();
+    const a = new Audio(`/api/recordings/${id}/audio`);
+    a.onplay = () => setPlaying(id); a.onpause = a.onended = () => setPlaying(p => (p === id ? null : p));
+    a.onerror = () => { setPlaying(null); note("Аудіо цього запису недоступне."); };
+    audio.current = a; a.play().catch(() => {});
+  }
+  const toggle = () => { const next = !all; setAll(next); try { localStorage.setItem("radio345:live-all", next ? "1" : "0"); } catch (_) { /* приватне вікно */ } };
+  const items = r ? r.items.filter(i => all || isPhrase(i)).slice(0, 30) : null;
+  return html`<section class="panel ov-live">
+    <div class="panel-head"><h2><span class="live-beacon" aria-hidden="true"></span>Ефір зараз</h2>
+      <button type="button" class=${`chip-toggle${all ? "" : " on"}`} aria-pressed=${!all} title="Ховати записи без тексту (шум, порожні)" onClick=${toggle}>лише фрази</button></div>
+    <div class="ov-live-list">
+      ${!items ? html`<p class="muted small">Завантаження…</p>`
+        : !items.length ? html`<p class="muted small">${all ? "Записів ще немає." : "Серед останніх записів фраз немає — зніміть «лише фрази», щоб побачити все."}</p>`
+        : items.map(i => { const at = new Date(i.created * 1000), done = i.reference !== null, on = playing === i.id;
+          return html`<div key=${i.id} class=${`ov-live-row${done ? " done" : ""}${on ? " playing" : ""}`}>
+            <button type="button" class="ov-play" aria-label=${on ? "Пауза" : "Прослухати"} title=${on ? "Пауза" : "Прослухати"} onClick=${() => play(i.id)}>${on ? "❚❚" : "▶"}</button>
+            <time>${pad2(at.getHours())}:${pad2(at.getMinutes())}<small>:${pad2(at.getSeconds())}</small></time>
+            <span class="ov-live-text">${i.text ? marked(i.text, i.spans) : html`<i class="muted">без тексту</i>`}</span>
+            ${done ? html`<span class="ov-live-done" title="Розмічено">✓</span>`
+              : html`<button type="button" class="link-button ov-live-open" title="Відкрити запис у «Розмітці»" onClick=${() => openRecordings({ search: i.id.slice(0, 8) })}>Розмітити →</button>`}
+          </div>`; })}
     </div>
-  </div>`;
+  </section>`;
+}
+
+// ---------- Черги розмітки й якість за тиждень ----------
+function Queues() {
+  const w = useResource("/api/workdesk", 60000).data.value;
+  if (!w) return null;
+  const q = w.queue || {};
+  return html`<div class="ov-queues">${QUEUES.map(([key, label, title]) => html`<button type="button" key=${key} title=${`${title}. Клік — відкрити в «Розмітці»`}
+    class=${`ov-q-tile${q[key] ? " has" : ""}`} onClick=${() => openRecordings({ view: key })}>
+    <span class="stat-label">${label}</span><b>${q[key] ? num(q[key]) : "✓ 0"}</b></button>`)}</div>`;
+}
+function Week() {
+  const w = useResource("/api/workdesk", 60000).data.value;
+  if (!w) return null;
+  const byDay = Object.fromEntries((w.quality || []).map(d => [d.day, d]));
+  const week = Array.from({ length: 7 }, (_, i) => byDay[localDay(i - 6)] || { day: localDay(i - 6) });
+  const any = week.some(d => d.records);
+  return html`<${Panel} title="Без правок за тиждень" actions=${html`<button type="button" class="link-button small" onClick=${() => navigate("quality")}>Якість →</button>`}>
+    ${any ? html`<div class="ov-week">${week.map(d => html`<div key=${d.day} class=${`ov-week-day${d.day === localDay() ? " today" : ""}`}
+        title=${d.records ? `${num(d.no_edits)} з ${num(d.records)} без правок` : "немає розмітки"}>
+        <span class="ov-week-val">${d.records ? share(d.no_edits_share) : ""}</span>
+        <span class="ov-week-bar"><i style=${{ height: d.records ? `${Math.max(4, d.no_edits_share * 100)}%` : "2px" }} class=${d.records ? "" : "zero"}></i></span>
+        <span class="ov-week-label">${dayLabel(d.day)}</span></div>`)}</div>`
+      : html`<p class="muted small">Цього тижня розміченого мовлення ще немає — частка з’явиться після першої розмітки.</p>`}
+  <//>`;
 }
 
 // ---------- Події за добу ----------
@@ -270,11 +299,17 @@ function Tech({ data }) {
 export default function Overview({ active }) {
   const data = useResource("/api/overview", 10000).data.value;
   return html`<div class="overview-page">
-    <${Ticker} active=${active} />
     <${Desk} />
     ${data && html`<${Problems} data=${data} />`}
     <${Attention} />
-    ${data && html`<${Events} series=${data.events_by_hour} />`}
-    ${data && html`<${Tech} data=${data} />`}
+    <div class="ov-grid">
+      <div class="ov-col">
+        <${Queues} />
+        <${Week} />
+        ${data && html`<${Events} series=${data.events_by_hour} />`}
+        ${data && html`<${Tech} data=${data} />`}
+      </div>
+      <${Live} active=${active} />
+    </div>
   </div>`;
 }

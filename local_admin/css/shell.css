@@ -156,3 +156,15 @@
 .page:not([hidden]) { animation: page-in .16s ease-out; }
 @keyframes page-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .page:not([hidden]) { animation: none; } }
+
+/* «Обслуговування»: рідкі розділи нижче й тихіше за щоденні. */
+.nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 14px; }
+.side-nav .nav-group-toggle { min-height: 30px; padding: 4px 12px; font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+  color: #6f7e91; justify-content: space-between; }
+.side-nav .nav-group-toggle:disabled { opacity: 1; cursor: default; }
+.side-nav .nav-group-toggle:disabled .nav-chev { visibility: hidden; }
+.nav-chev { font-size: 15px; letter-spacing: 0; transition: transform .15s ease; }
+.nav-group.open .nav-chev { transform: rotate(90deg); }
+.nav-group .nav-group-toggle ~ button { min-height: 36px; font-size: 13.5px; }
+.nav-sep { width: 32px; margin: 6px 0 6px 22px; border: 0; border-top: 1px solid var(--border-soft); }
+.more-group { margin: 0 0 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #6f7e91; }

@@ -1,0 +1,37 @@
+#!/bin/sh
+# Перше ввімкнення образу Radio 345 (служба radio345-firstboot, root).
+# Користувача створює cloud-init із налаштувань Raspberry Pi Imager; тут — проєкт у його теку,
+# .venv із пакетів, покладених в образ (мережа не потрібна), і служби, як після ручного встановлення.
+set -eu
+SEED=/usr/local/share/radio345
+DONE=/var/lib/radio345-firstboot/done
+
+user=$(getent passwd 1000 | cut -d: -f1)
+[ -n "$user" ] || { echo "radio345-firstboot: немає користувача з uid 1000"; exit 1; }
+home=$(getent passwd "$user" | cut -d: -f6)
+root="$home/radio345-hub"
+echo "radio345-firstboot: користувач $user, проєкт $root"
+
+if [ ! -d "$root/.git" ]; then
+	rm -rf "$root.new"
+	cp -a "$SEED/hub" "$root.new"
+	chown -R "$user:$user" "$root.new"
+	mv "$root.new" "$root"
+fi
+cd "$root"
+if [ ! -x .venv/bin/python ]; then
+	sudo -u "$user" -H python3 -m venv .venv
+	sudo -u "$user" -H .venv/bin/pip install -q --no-index --find-links "$SEED/wheels" \
+		-r deploy/requirements/hub.txt
+fi
+commit=$(sudo -u "$user" git rev-parse HEAD)
+sudo -u "$user" -H .venv/bin/python -c 'import sys; from shared.paths import place; open(place(".", ".local-commit"), "w").write(sys.argv[1] + "\n")' "$commit"
+
+SUDO_USER=$user sh deploy/hub/install.sh
+SUDO_USER=$user sh deploy/hub/control.sh
+
+mkdir -p "$(dirname "$DONE")"
+date -Is > "$DONE"
+rm -rf "$SEED/wheels"
+systemctl disable radio345-firstboot.service
+echo "radio345-firstboot: готово, коміт $(echo "$commit" | cut -c1-7)"

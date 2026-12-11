@@ -1,0 +1,13 @@
+[Unit]
+Description=Radio 345: перше ввімкнення (проєкт у домашню теку користувача, служби)
+After=cloud-config.service cloud-final.service systemd-user-sessions.service
+ConditionPathExists=!/var/lib/radio345-firstboot/done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/radio345-firstboot
+RemainAfterExit=yes
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

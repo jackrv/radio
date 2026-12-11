@@ -26,7 +26,7 @@ from shared import home_marker
 from shared.sqlite_connection import get_db
 from shared.user_store import PERMISSIONS
 from shared.diagnostic_history import DiagnosticsHistory, history_directory
-from server.api.panel import jobs, lab, overview, people, recognition, system, mentions
+from server.api.panel import jobs, lab, overview, people, recognition, system, mentions, setup
 from server.api.panel import recordings as recordings_api
 from server.api.panel.common import session_value
 from server.api.panel.models import SessionInput
@@ -210,7 +210,7 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
 
     # HTTP-адаптери розділів незалежні; спільна доменна логіка — у shared/ і server/.
     ctx = SimpleNamespace(db_path=db_path, recordings=recordings, actor=actor, diagnostics_path=diagnostics_path, diagnostic_history=diagnostic_history, experiments_dir=experiments_dir, suggestion_worker=suggestion_worker, backup_dir=backup_dir, bot_token=bot_token, launcher_root=launcher_root, port=port)
-    for section in (recordings_api, overview, recognition, people, system, lab, jobs, mentions):
+    for section in (recordings_api, overview, recognition, people, system, lab, jobs, mentions, setup):
         section.register(app, ctx)
 
     @app.get("/preview-bridge.js")

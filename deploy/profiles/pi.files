@@ -144,6 +144,7 @@
 /server/api/panel/people.py
 /server/api/panel/recognition.py
 /server/api/panel/recordings.py
+/server/api/panel/setup.py
 /server/api/panel/system.py
 /server/asr_alerts.py
 /server/asr_service.py
@@ -187,6 +188,7 @@
 /server/segment_timing.py
 /server/selection_query.py
 /server/selection_reader.py
+/server/setup_status.py
 /server/shadow_asr.py
 /server/storage_status.py
 /server/supervisor.py

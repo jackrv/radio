@@ -98,14 +98,12 @@ def test_panel_codes_and_hint_by_record_day(tmp_path):
         assert client.put(f"/api/daily-codes/{today}", json={"codes": "48 62"}, headers=h).json()["codes"] == ["48 62"]
         assert client.put(f"/api/daily-codes/{today}", json={"codes": "1"}, headers=h).status_code == 422
         assert [(i["day"], i["codes"]) for i in client.get("/api/daily-codes").json()["items"]] == [(today, ["48 62"])]
-        assert client.put("/api/daily-codes/permanent", json={"codes": "31 05, 7259"}, headers=h).json()["codes"] == ["31 05", "72 59"]
-        listing = client.get("/api/daily-codes").json()
-        assert listing["permanent"] == ["31 05", "72 59"] and [i["day"] for i in listing["items"]] == [today]
+        assert client.put("/api/daily-codes/permanent", json={"codes": "31 05"}, headers=h).status_code == 422, "постійних кодів немає"
+        assert "permanent" not in client.get("/api/daily-codes").json()
         check = lambda **body: [i["message"] for i in client.post("/api/text-check", json=body, headers=h).json()["issues"]]
         now = datetime.datetime.now().timestamp()
         assert any("48 62" in m for m in check(text="Береза 68, 48, 42", at=now))
         assert not any("48 62" in m for m in check(text="Береза 68, 48, 42", at=now - 3 * 24 * 3600)), "інший день — свої коди"
-        assert any("31 05" in m for m in check(text="Береза 68, 31 08", at=now - 3 * 24 * 3600)), "постійні — щодня"
 
 
 def test_miniapp_check_uses_codes_of_the_event_day(api):  # noqa: F811
@@ -133,14 +131,13 @@ def test_code_day_changes_at_configured_hour(monkeypatch):
     assert daily_codes.period("2026-11-17") == ("16.11 20:00", "17.11 20:00")
 
 
-def test_permanent_codes_join_every_day(tmp_path):
+def test_old_permanent_row_is_not_a_day(tmp_path):
     from shared.event_store import init_db
     from shared.sqlite_connection import get_db
     db_path = tmp_path / "events.db"
     init_db(db_path)
-    daily_codes.write_permanent(db_path, "31 05, 72 59")
-    daily_codes.write(db_path, "2026-11-17", "48 62, 31 05")
-    with get_db(db_path) as db:
-        assert daily_codes.read(db, "2026-11-17") == ["31 05", "72 59", "48 62"], "без повторів"
-        assert daily_codes.read(db, "2026-11-01") == ["31 05", "72 59"]
-    assert [i["day"] for i in daily_codes.recent(db_path)] == ["2026-11-17"], "постійні — не доба"
+    daily_codes.write(db_path, "2026-11-17", "48 62")
+    with get_db(db_path) as db:   # рядок, що міг лишитися від прибраних постійних кодів
+        db.execute("INSERT INTO daily_codes (day, codes, updated_at) VALUES ('permanent', '[\"31 05\"]', 0)")
+        assert daily_codes.read(db, "2026-11-17") == ["48 62"]
+    assert [i["day"] for i in daily_codes.recent(db_path)] == ["2026-11-17"]

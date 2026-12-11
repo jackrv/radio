@@ -221,7 +221,7 @@ def receiver_prompt_variant(db_path, dictionary_prompt, phrases, mode, extra=())
 def record_codes(db_path, created, mode="append"):
     """Коди доби запису (доба за межею 20:00) зі знімка бази.
 
-    append — постійні й усі коди доби; latest — лише останній доданий код цієї доби.
+    append — усі коди доби; latest — лише останній доданий код цієї доби.
     """
     from shared import daily_codes
     day = daily_codes.local_day(created)
@@ -468,7 +468,7 @@ class Lab:
     def process(self, pcm):
         import config
         from shared.audio import prepare_audio
-        from shared.analyzer import confident_roles, fmt, is_low_confidence_short, looks_like_garbage, split_roles, strip_dictionary_echo
+        from shared.analyzer import confident_roles, fmt, is_low_confidence_short, looks_like_garbage, split_roles
         from shared.pipeline import build_text_pipeline
         from shared.analyzer import correction_is_safe
         from shared.text_lists import blacklist_key
@@ -539,15 +539,8 @@ class Lab:
             elif blacklist_key(raw) in {blacklist_key(v) for v in self.blacklist}:
                 text, stage = "", "blacklist"
             else:
-                # Перелік назв словника з підказки — як у приймачі (server/transcriber.py).
-                cleaned, echo = strip_dictionary_echo(raw, self.dictionaries)
-                if echo:
-                    result["dictionary_echo"] = True
-                if echo and not cleaned:
-                    text, stage = "", "dictionary_echo"
-                elif echo and blacklist_key(cleaned) in {blacklist_key(v) for v in self.blacklist}:
-                    text, stage = "", "blacklist"
-                elif is_low_confidence_short(cleaned, result["whisper_segments"], self.dictionaries[0],
+                cleaned = raw
+                if is_low_confidence_short(cleaned, result["whisper_segments"], self.dictionaries[0],
                                              self.dictionaries[1], max_words=config.LOW_CONFIDENCE_MAX_WORDS,
                                              logprob=config.LOW_CONFIDENCE_LOGPROB):
                     text, stage = "", "low_confidence"
@@ -645,9 +638,8 @@ def read_done(results_path):
 def _run_checked(args):
     keep_awake()
     if getattr(args, "daily_codes", None) is None:
-        # Як у приймачі: код доби в підказці, якщо його ввімкнено в config.py.
-        import config
-        args.daily_codes = "latest" if config.WHISPER_PROMPT_DAILY_CODE else "off"
+        # Останній код доби в підказці large-v3 (у приймачі tiny сама бере коди доби запису).
+        args.daily_codes = "latest"
     resume = getattr(args, "resume", None)
     statuses = set(args.status.split(",")) if args.status else None
     if resume:
@@ -842,7 +834,7 @@ def main(argv=None):
     r.add_argument("--prompt-file", help="власний текст зворотів для phrases/combined (без номерів)")
     r.add_argument("--whisper-phrases", help="файл фраз «Підказки Whisper» замість списку з бази (для --prompt receiver)")
     r.add_argument("--daily-codes", choices=("off", "append", "latest"), default=None,
-                   help="append: додати в підказку постійні й коди доби кожного запису; latest — лише останній "
+                   help="append: додати в підказку коди доби кожного запису; latest — лише останній "
                         "код доби запису (лише --prompt receiver)")
     r.add_argument("--retry", choices=("off", "on"), default="off",
                    help="on: другий шанс без підказки, коли Whisper зациклився й тексту немає (як у приймачі)")

@@ -794,8 +794,6 @@ def test_storage_status_endpoint_requires_auth_and_does_not_create_archive(setup
 
 
 def test_list_is_evaluated_on_reviewed_records_without_saving(setup, tmp_path, monkeypatch):
-    # Перевіряється сам шаблон фраз: кінцеве правило «прийнято, прийом» виправило б приклад і без нього.
-    monkeypatch.setattr('shared.template_text.CLOSING_TURN', False)
     from shared import panel_jobs as text_jobs
     monkeypatch.setattr(text_jobs, "_launch", lambda root: None)
     """Кнопка «Перевірити на моїх еталонах»: порівняння до/після, нічого не зберігається."""
@@ -967,7 +965,7 @@ def test_quality_text_impact_endpoint_returns_local_countercheck(local, monkeypa
     text_jobs.work(text_jobs.directory(path))
     result = client.get("/api/text-jobs/" + job["id"]).json()["result"]
     assert result["records"] == 0
-    assert [c["kind"] for c in result["checks"]] == ["text_fix"] * 4   # лише вимикачі «Виправлення тексту»
+    assert [c["kind"] for c in result["checks"]] == ["text_fix"] * 3   # лише вимикачі «Виправлення тексту»
 
 
 def test_suggestions_refresh_is_a_resumable_background_job(local, monkeypatch):

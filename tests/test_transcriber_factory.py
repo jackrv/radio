@@ -63,7 +63,6 @@ def test_build_transcriber(
         config.TINY_MODEL_DIR,
         language=config.LANGUAGE,
         sample_rate=config.SR,
-        prompt=deps["prompt"],
         log=deps["log"],
         db_path=config.DB_PATH,
         threads=config.TINY_THREADS,

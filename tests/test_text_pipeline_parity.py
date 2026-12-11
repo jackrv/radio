@@ -61,7 +61,6 @@ def pcm():
     ('Берега 56, посилка отримав, прийом', 'ready'),
     ('Вишня', 'bare_callsign'),
     ('ах', 'short_garbage'),
-    ('вишня клен ясень', 'dictionary_echo'),
 ])
 def test_receiver_and_lab_agree_on_final_text_and_rejections(raw, status, monkeypatch):
     dicts = dictionaries()
@@ -77,18 +76,6 @@ def test_receiver_and_lab_agree_on_final_text_and_rejections(raw, status, monkey
         assert output['stage'] == status and output['hypothesis'] == ''
         processor.save_event.assert_not_called()
         assert metrics.snapshot()['asr_latency']['ready'] == {}
-
-
-def test_event_raw_text_is_whisper_text_without_dictionary_echo(monkeypatch):
-    # Повний вихід Whisper лишається в архіві; подія отримує текст без переліку назв,
-    # бо її raw_text — «оригінал» для правок оператора й навчання.
-    raw = 'Береза 56, прийом. вишня клен ясень'
-    dicts = dictionaries()
-    processor = event_processor(dicts)
-    worker(raw, dicts, processor, RuntimeDiagnostics(), monkeypatch).process_segment(pcm())
-    assert 'Береза 56' in processor.save_event.call_args.kwargs['raw_text']
-    assert 'ясень' not in processor.save_event.call_args.kwargs['raw_text']
-    assert 'ясень' not in processor.save_event.call_args.args[4]
 
 
 def test_lab_uses_frozen_garbage_limits(monkeypatch):

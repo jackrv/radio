@@ -1,4 +1,4 @@
-"""Цифрові коди доби, які оператор вносить вручну («48 62, 31 05»), і постійні коди.
+"""Цифрові коди доби, які оператор вносить вручну («48 62, 31 05»).
 
 У межах доби група позивних повторює ті самі цифрові комбінації. Коди не
 вгадуються з розпізнаного тексту: там трапляються й помилки Whisper, і номери
@@ -133,36 +133,15 @@ def check_day(day):
     return day
 
 
-PERMANENT = "permanent"   # рядок таблиці з постійними кодами, що діють завжди
-
-
-def read_permanent(db):
-    ensure_table(db)
-    row = db.execute("SELECT codes FROM daily_codes WHERE day=?", (PERMANENT,)).fetchone()
-    return json.loads(row[0]) if row else []
-
-
 def read_day(db, day):
-    """Лише коди цієї доби, без постійних."""
     ensure_table(db)
     row = db.execute("SELECT codes FROM daily_codes WHERE day=?", (check_day(day),)).fetchone()
     return json.loads(row[0]) if row else []
 
 
 def read(db, day):
-    """Коди, що діють у цю добу: постійні й коди доби."""
-    codes = read_permanent(db)
-    return codes + [c for c in read_day(db, day) if c not in codes]
-
-
-def write_permanent(db_path, text):
-    codes = parse_codes(text)
-    with get_db(db_path) as db:
-        ensure_table(db)
-        db.execute("INSERT INTO daily_codes (day, codes, updated_at) VALUES (?,?,?) "
-                   "ON CONFLICT(day) DO UPDATE SET codes=excluded.codes, updated_at=excluded.updated_at",
-                   (PERMANENT, json.dumps(codes, ensure_ascii=False), time.time()))
-    return codes
+    """Коди, що діють у цю добу."""
+    return read_day(db, day)
 
 
 def write(db_path, day, text):
@@ -181,8 +160,8 @@ def write(db_path, day, text):
 def recent(db_path, days=14):
     with get_db(db_path) as db:
         ensure_table(db)
-        rows = db.execute("SELECT day, codes FROM daily_codes WHERE day<>? ORDER BY day DESC LIMIT ?",
-                          (PERMANENT, days)).fetchall()
+        rows = db.execute("SELECT day, codes FROM daily_codes WHERE day LIKE '____-__-__' ORDER BY day DESC LIMIT ?",
+                          (days,)).fetchall()
     return [{"day": day, "codes": json.loads(codes), "period": period(day)} for day, codes in rows]
 
 

@@ -24,6 +24,7 @@ from rapidfuzz import fuzz
 import shared.callsigns as callsigns_module
 from shared import default_text_lists
 from shared.callsigns import FOLD, NUMBER_WORDS, basic_normalize, dictionary_address_forms
+from shared.diagnostics import runtime
 
 # Обороти з підтверджених оператором шаблонів (docs/dictionaries.md). Робочий перелік —
 # у SQLite (список «Шаблони зворотів» у панелі); початкові — shared/default_text_lists.txt.
@@ -129,44 +130,8 @@ def fix_double_over(text):
     return _OVER_RUN.sub(run, text)
 
 
-# Кінцевий оборот «прийнято, прийом», почутий Whisper як «прийом» + випадкове слово (22.11.2026,
-# docs/reports/2026-11-22-closing-turn.md). Лише в самому кінці тексту; «випадкове» — слово поза
-# словниками, зворотами й службовими словами. Правила вивчено на tune/train, обрано на tune/val,
-# перевірено один раз на holdout: 0 гірших фраз, 0 змін на noise/notification/room.
-#   R2  «… прийом прийом [прийом…]»     → «… прийнято, прийом»
-#   R1  «… прийом <випадкове>»           → «… прийнято, прийом»
-#   R3  «… <число|позивний> <випадкове> прийом» → «… <число|позивний> прийнято, прийом»
-CLOSING_TURN = True   # вимикач у панелі: TEXT_FIX_CLOSING_TURN
-_CLOSING_FAMILY = {"прийом", "прийнято", "прийняв", "я"}
-
-
-def fix_closing_turn(text, is_known, is_callsign):
-    """Кінцевий «прийнято, прийом» замість «прийом» + випадкового слова; решта тексту не змінюється."""
-    if not CLOSING_TURN:
-        return text
-    tokens = list(_TOKEN.finditer(text))
-    words = [basic_normalize(m.group()) for m in tokens]
-    if len(words) < 2 or words[-2:] == ["прийнято", "прийом"]:
-        return text
-
-    def random_word(w):
-        return not w.isdigit() and w not in _CLOSING_FAMILY and not is_known(w)
-
-    start = None
-    if words[-1] == "прийом" and words[-2] == "прийом":
-        start = len(words) - 2
-        while start > 0 and words[start - 1] == "прийом":
-            start -= 1
-    elif words[-2] == "прийом" and random_word(words[-1]):
-        start = len(words) - 2
-    elif (len(words) >= 3 and words[-1] == "прийом" and random_word(words[-2])
-          and (words[-3].isdigit() or is_callsign(words[-3]))):
-        start = len(words) - 2
-    if start is None:
-        return text
-    first = tokens[start]
-    accepted = "Прийнято" if first.group()[:1].isupper() else "прийнято"
-    return text[:first.start()] + accepted + ", прийом" + text[tokens[-1].end():]
+# Кінцеве «прийом» + випадкове слово → «прийнято, прийом» (R1–R3, 22.11.2026) прибрано 11.12.2026: на 161
+# розміченій фразі tiny змінило 3, жодної не покращило, 2 зіпсувало («…, очікуйте, прийом» → «прийнято»).
 
 
 _NAME = r"([^\W\d_]{3,})"
@@ -234,17 +199,23 @@ def _phrases():
     return [(tuple(p.split()), _fold(p)) for p in sorted(PHRASES, key=lambda p: -len(p.split()))]
 
 
-def template_text(text, callsigns, known_names=(), *, closing_turn=True):
-    """Текст, у якому схожі позивні й обороти написано як у словнику.
+def _counted(name, before, after):
+    """Лічильник спрацювань правила (text_fix.*): за ним вирішують, чи правило ще потрібне tiny."""
+    if after != before:
+        runtime.count(f"text_fix.{name}")
+    return after
 
-    ``closing_turn=False`` — без угадування кінцевого «прийнято, прийом» (R1–R3): перевірка тексту, який
-    вводить людина, не має замінювати незнайоме слово («…, очікуйте, прийом»).
+
+def template_text(text, callsigns, known_names=()):
+    """Текст, у якому схожі позивні й обороти написано як у словнику.
 
     ``callsigns`` — словник позивних (Callsigns): назви з номерами;
     ``known_names`` — назви з усіх словників, які не можна переписувати.
     """
     known_names = tuple(known_names)
-    text = join_callsign_numbers(join_split_callsign(trim_loops(text), callsigns), callsigns)
+    text = _counted("loop", text, trim_loops(text))
+    text = _counted("split_callsign", text, join_split_callsign(text, callsigns))
+    text = _counted("join_numbers", text, join_callsign_numbers(text, callsigns))
     tokens = [(m.start(), m.end(), m.group()) for m in _TOKEN.finditer(text)]
     if not tokens:
         return text
@@ -316,11 +287,10 @@ def template_text(text, callsigns, known_names=(), *, closing_turn=True):
             pos = end
     # Шаблони цілих фраз — після слів і зворотів: виправляють лише написання почутих слів.
     from shared.phrase_patterns import apply_patterns
-    text = fix_double_over(apply_patterns("".join(out) + text[pos:], callsigns, known_names=known_names))
+    text = _counted("words", text, "".join(out) + text[pos:])
+    text = _counted("patterns", text, apply_patterns(text, callsigns, known_names=known_names))
+    text = _counted("double_over", text, fix_double_over(text))
     callsign_names = {_fold(n) for n in callsigns.names}
     # Лише назви позивних: «і» перед назвою команди може бути справжнім.
-    text = fix_i_before_callsign(text, lambda w: _fold(w) in callsign_names)
-    if closing_turn:
-        text = fix_closing_turn(text, lambda w: protected(w) or _fold(w) in vocabulary,
-                                lambda w: _fold(w) in callsign_names or basic_normalize(w) in address_forms)
+    text = _counted("i_before_callsign", text, fix_i_before_callsign(text, lambda w: _fold(w) in callsign_names))
     return strip_final_period(split_code_pairs(text))

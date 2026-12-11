@@ -29,12 +29,12 @@ def make(tmp_path, model):
         daily_codes.ensure_table(conn)
         conn.execute("INSERT INTO daily_codes VALUES (?,?,1)", (daily_codes.local_day(1000), json.dumps(["11 22", "33 44"])))
     log = SimpleNamespace(info=lambda *a: None, warning=lambda *a: None)
-    recognizer = tr.TinyRecognizer("model", "uk", 16000, "повна підказка Mac", log, db_path=db, clock=lambda: 1000)
+    recognizer = tr.TinyRecognizer("model", "uk", 16000, log, db_path=db, clock=lambda: 1000)
     recognizer._model = model
     return recognizer
 
 
-def test_prompt_is_day_codes_only_and_second_chance_has_none(tmp_path):
+def test_prompt_is_day_codes_only_and_warmup_has_none(tmp_path):
     model = FakeModel(" Текст", 1.2)
     recognizer = make(tmp_path, model)
     result = recognizer.transcribe("audio")
@@ -73,7 +73,7 @@ def test_build_recognizer_uses_tiny(tmp_path):
     log = SimpleNamespace(info=lambda *a: None, warning=lambda *a: None)
     assert tiny_model(cfg) is None and whisper_model(cfg) is None
     (model / "model.bin").write_bytes(b"x")
-    recognizer = transcriber_factory.build_recognizer(cfg, "", log)
+    recognizer = transcriber_factory.build_recognizer(cfg, log)
     assert type(recognizer).__name__ == "TinyRecognizer" and recognizer.db_path == cfg.DB_PATH
     assert model_label(model) == "whisper-tiny"
     (model / "VERSION").write_text("v5\n")

@@ -52,8 +52,6 @@ def test_repeated_findings_become_suggestions_and_disappear_once_applied(tmp_pat
 
 
 def test_disabled_phrase_patterns_that_only_help_are_suggested(tmp_path, monkeypatch):
-    # Перевіряється сам шаблон фраз: кінцеве правило «прийнято, прийом» виправило б приклад і без нього.
-    monkeypatch.setattr('shared.template_text.CLOSING_TURN', False)
     path = base_db(tmp_path)
     store = archive(tmp_path, [("клен 15, приняте, прийом", "Клен 15, прийнято, прийом", "speech")])
     data = read_lists(path)
@@ -67,12 +65,8 @@ def test_disabled_phrase_patterns_that_only_help_are_suggested(tmp_path, monkeyp
 
 
 def test_text_countercheck_measures_each_active_phrase_pattern(tmp_path, monkeypatch):
-    # Перевіряється сам шаблон фраз: кінцеве правило «прийнято, прийом» виправило б приклад і без нього.
-    monkeypatch.setattr('shared.template_text.CLOSING_TURN', False)
     from shared.text_replay import countercheck
-    from shared.runtime_settings import write_runtime_settings
     path = base_db(tmp_path)
-    write_runtime_settings(path, {"TEXT_FIX_CLOSING_TURN": False}, 0)   # контр-перевірка бере вимикачі з бази
     store = archive(tmp_path, [("клен 15, приняте, прийом", "Клен 15, прийнято, прийом", "speech")])
     data = read_lists(path)
     write_list(path, "phrase_patterns",

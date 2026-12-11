@@ -25,19 +25,8 @@ def register(app, ctx):
         """Коди доби, внесені вручну, за останні дні."""
         from shared import daily_codes
         today = daily_codes.local_day()
-        with get_db(db_path) as db:
-            permanent = daily_codes.read_permanent(db)
-        return {"today": today, "today_period": daily_codes.period(today), "permanent": permanent,
+        return {"today": today, "today_period": daily_codes.period(today),
                 "change_hour": daily_codes.change_hour(), "items": daily_codes.recent(db_path)}
-
-    @app.put("/api/daily-codes/permanent")
-    def daily_codes_permanent(payload: DailyCodesUpdate, admin=Depends(actor)):
-        """Постійні коди: діють у будь-яку добу разом із кодами доби."""
-        from shared import daily_codes
-        try:
-            return {"codes": daily_codes.write_permanent(db_path, payload.codes)}
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from None
 
     @app.put("/api/daily-codes/{day}")
     def daily_codes_update(day: str, payload: DailyCodesUpdate, admin=Depends(actor)):

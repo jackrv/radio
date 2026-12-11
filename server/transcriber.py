@@ -5,10 +5,9 @@ import time
 import threading
 from server.audio_debug import save_debug_audio
 from shared.audio import prepare_audio
-from shared.analyzer import is_low_confidence_short, looks_like_garbage, strip_dictionary_echo
+from shared.analyzer import is_low_confidence_short, looks_like_garbage
 from shared.callsigns import normalize
 from shared.diagnostics import runtime
-from shared.whisper_result import is_looped
 
 
 class Transcriber:
@@ -44,12 +43,8 @@ class Transcriber:
         # {"max_words": .., "logprob": ..} — відкидати короткий текст із низькою
         # впевненістю Whisper; None — правило вимкнене (задає фабрика приймача).
         self.low_confidence = None
-        # Другий шанс: якщо з підказкою Whisper зациклився й тексту не лишилося — ще раз без
-        # підказки (назви словника в підказці провокують такі петлі). Вмикає фабрика з config.
-        self.retry_without_prompt = False
-        # Пороги мовчазного відсіву шматків Whisper і переліку назв (docs/filters.md); None — типові з коду.
+        # Пороги мовчазного відсіву шматків Whisper (docs/filters.md); None — типові з коду.
         self.segment_limits = None
-        self.echo_min_run = 3
         self._whisper_called = False
         self._whisper_failed = False
         self.recognizer = recognizer
@@ -198,16 +193,6 @@ class Transcriber:
             limits = self.segment_limits or {}
             if limits:
                 note(segment_limits=dict(limits))   # з якими порогами відсіяно — для lab.analysis filters
-            if not raw_text and self.retry_without_prompt and getattr(self.recognizer, "prompt", "") and is_looped(
-                    result, **({"compression_limit": limits["compression_limit"]} if "compression_limit" in limits else {})):
-                runtime.count("asr.whisper_retry")
-                with runtime.timed("asr.whisper_retry"):
-                    retry = self.recognizer.transcribe(audio, prompt="")
-                retry_text = self._text(retry)
-                note(whisper_retry=bool(retry_text))
-                if retry_text:
-                    runtime.count("asr.whisper_retry_recovered")
-                    result, raw_text = retry, retry_text
             whisper_segments = [{k: segment[k] for k in (
                 "start", "end", "text", "avg_logprob", "no_speech_prob", "compression_ratio", "temperature") if k in segment}
                 for segment in (result.get("segments", []) if isinstance(result, dict) else [])]
@@ -239,28 +224,6 @@ class Transcriber:
             runtime.asr_status("blacklist")
             runtime.count("asr.blacklist_filtered")
             return
-        # Перелік назв словника, переписаний із підказки Whisper («…береза вишня клен»).
-        try:
-            dictionaries = tuple(
-                d for d in (getattr(self.event_processor, n, None) for n in ("callsigns", "commands", "watch"))
-                if isinstance(getattr(d, "names", None), (list, tuple, set, frozenset)))
-            cleaned, echo = (strip_dictionary_echo(raw_text, dictionaries, self.echo_min_run)
-                             if dictionaries and self.echo_min_run else (raw_text, False))
-        except Exception:
-            self.log.exception("Помилка перевірки переліку назв; текст передано далі без змін")
-            cleaned, echo = raw_text, False
-        if echo:
-            runtime.count("asr.dictionary_echo")
-            if not cleaned:
-                runtime.asr_status("dictionary_echo")
-                self.log.info("Відкинуто: перелік назв словника з підказки Whisper: %s", raw_text)
-                return
-            self.log.info("Прибрано перелік назв словника з підказки: %s -> %s", raw_text, cleaned)
-            raw_text = cleaned
-            if self._is_blacklisted(raw_text):
-                runtime.asr_status("blacklist")
-                runtime.count("asr.blacklist_filtered")
-                return
         if self.low_confidence is not None and is_low_confidence_short(
                 raw_text, whisper_segments, self.event_processor.callsigns, self.event_processor.commands,
                 **self.low_confidence):

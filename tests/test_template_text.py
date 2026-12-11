@@ -104,35 +104,10 @@ def test_double_over_is_usually_heard_as_received_over():
     assert fix_double_over("прийомка прийом") == "прийомка прийом"
 
 
-def test_closing_turn_heard_as_over_plus_random_word():
-    # R1: «прийом» + слово поза словниками в самому кінці
-    assert snap("Клен 15, прийом гримоль") == "Клен 15, прийнято, прийом"
-    # R2: кінцевий ряд «прийом» (два й більше)
-    assert snap("Клен 15, прийом, прийом, прийом.") == "Клен 15, прийнято, прийом"
-    # R3: число або позивний, випадкове слово, «прийом»
-    assert snap("Клен 15 гримоль прийом") == "Клен 15 прийнято, прийом"
-    assert snap("Береза гримоль прийом") == "Береза прийнято, прийом"
-    assert snap("Прийом гримоль") == "Прийнято, прийом"
-
-
-def test_closing_turn_keeps_known_words_and_middle_of_text():
-    assert snap("Клен 15, прийнято, прийом") == "Клен 15, прийнято, прийом"
-    assert snap("Клен 15, посилку отримав, прийом") == "Клен 15, посилку отримав, прийом"
-    assert snap("Клен 15, прийом, береза") == "Клен 15, прийом, береза"        # позивний — не випадкове
-    assert snap("Клен 15, прийом 31") == "Клен 15, прийом 31"                  # число не чіпаємо
-    assert snap("Клен 15, прийом, добре") == "Клен 15, прийом, добре"          # службове слово
-    assert snap("Клен 15, прийняв, прийом") == "Клен 15, прийняв, прийом"
-    assert snap("Клен 15 гримоль прийом, береза 31") == "Клен 15 гримоль прийом, береза 31"
-    assert snap("гримоль прийом") == "гримоль прийом"                           # R3 — лише після числа/позивного
-
-
-def test_closing_turn_can_be_switched_off():
-    import shared.template_text as tt
-    tt.CLOSING_TURN = False
-    try:
-        assert snap("Клен 15, прийом гримоль") == "Клен 15, прийом гримоль"
-    finally:
-        tt.CLOSING_TURN = True
+def test_final_over_with_an_unknown_word_is_left_as_heard():
+    """R1–R3 прибрано 11.12: незнайоме слово перед «прийом» лишається."""
+    assert snap("Клен 15, очікуйте, прийом") == "Клен 15, очікуйте, прийом"
+    assert snap("Клен 15, прийом гримоль") == "Клен 15, прийом гримоль"
 
 
 def test_i_before_callsign_becomes_ya():
@@ -152,12 +127,11 @@ def test_text_fixes_can_be_switched_off(monkeypatch):
     monkeypatch.setattr(tt, "I_BEFORE_CALLSIGN", False)
     monkeypatch.setattr(tt, "DOUBLE_OVER", False)
     monkeypatch.setattr(tt, "JOIN_NUMBERS", False)
-    monkeypatch.setattr(tt, "CLOSING_TURN", False)   # R2 теж ловить «прийом прийом»
     assert " і " in snap("клен 15 і береза 31")
     assert snap("Клен 15, прийом, прийом").endswith("прийом, прийом")
     import config
     from shared.runtime_settings import FIELDS
-    for key in ("TEXT_FIX_DOUBLE_OVER", "TEXT_FIX_CLOSING_TURN", "TEXT_FIX_JOIN_NUMBERS", "TEXT_FIX_I_BEFORE_CALLSIGN"):
+    for key in ("TEXT_FIX_DOUBLE_OVER", "TEXT_FIX_JOIN_NUMBERS", "TEXT_FIX_I_BEFORE_CALLSIGN"):
         assert FIELDS[key][0] is bool and getattr(config, key) is True
 
 
@@ -175,3 +149,15 @@ def test_roles_keep_only_confident_callsigns_without_number():
     assert roles("Береза 31, клен 15, посилку отримав, вишня, прийом") == (["береза", "клен"], [])
     found = [n for n, _, _ in CALLSIGNS.find("Береза 31, клен 15, посилку отримав, вишня, прийом")]
     assert "вишня" in found, "знахідка позивного (доставка) не змінюється"
+
+
+def test_text_fixes_are_counted(monkeypatch):
+    """Лічильники text_fix.* — щоб через тиждень вирішити, які правила tiny ще потрібні."""
+    import shared.template_text as tt
+    from shared.diagnostics import RuntimeDiagnostics
+    metrics = RuntimeDiagnostics()
+    monkeypatch.setattr(tt, "runtime", metrics)
+    snap("Клен 15, прийом, прийом")
+    snap("Клен 15, прийнято, прийом")
+    counters = metrics.snapshot()["counters"]
+    assert counters.get("text_fix.double_over") == 1 and not any(k.startswith("text_fix.i_") for k in counters)

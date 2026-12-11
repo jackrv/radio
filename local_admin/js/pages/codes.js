@@ -1,5 +1,5 @@
-// «Розпізнавання → Коди доби»: коди обраної доби й постійні коди, останні дні карточками «як на папірці».
-// Чернетки кожної доби й постійних живуть до збереження; збережене одразу бачать архів і «Огляд».
+// «Коди доби»: коди обраної доби, останні дні карточками «як на папірці».
+// Чернетки кожної доби живуть до збереження; збережене одразу бачать архів і «Огляд».
 import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
@@ -33,7 +33,6 @@ export default function Codes({ active }) {
   const data = useResource(PATH, 300000).data.value;
   const [day, setDay] = useState(null);
   const [drafts, setDrafts] = useState({});   // день → текст
-  const [permanent, setPermanent] = useState(null);
   const [error, setError] = useState("");
   const input = useRef(null);
   const today = data?.today;
@@ -55,14 +54,6 @@ export default function Codes({ active }) {
       note(`Коди доби ${short(current)} збережено.`);
     } catch (e) { setError(e.message); }
   }
-  async function savePermanent(text) {
-    try {
-      await request(`${PATH}/permanent`, "PUT", { codes: text });
-      setPermanent(null);
-      await after();
-      note("Постійні коди збережено.");
-    } catch (e) { setError(e.message); }
-  }
   const go = n => setDay(shift(current, n));
   return html`<div class="codes-page">
     <article class="panel codes-panel">
@@ -77,8 +68,6 @@ export default function Codes({ active }) {
       <//>
       <p class="muted small codes-period" title=${`Межа доби — ${hour}:00 за місцевим часом (DAILY_CODES_CHANGE_HOUR у config.py)`}>
         Діють з ${short(shift(current, -1))} ${hour}:00 до ${short(current)} ${hour}:00</p>
-      <${CodesField} id="codes-permanent" label="Постійні" value=${permanent ?? (data.permanent || []).join(", ")} saved=${(data.permanent || []).join(", ")}
-        placeholder="31 05, 72 59" onInput=${setPermanent} onSave=${savePermanent} />
       ${error && html`<p class="bad-text small" role="alert">${error}</p>`}
       ${data.items.length ? html`<div class="code-days" aria-label="Останні дні">
           ${data.items.map(item => html`<button type="button" key=${item.day} class=${`code-day${item.day === current ? " on" : ""}${drafts[item.day] !== undefined ? " draft" : ""}`}
@@ -87,7 +76,7 @@ export default function Codes({ active }) {
             <span class="code-day-codes">${item.codes.map(code => html`<span key=${code}>${code}</span>`)}</span></button>`)}</div>`
         : html`<p class="muted small">Кодів ще не внесено.</p>`}
       <details class="codes-help"><summary>Що це й як діє</summary><p class="muted small">Цифрові комбінації, які група повторює протягом доби («48 62»).
-        Доба кодів — з ${hour}:00 попереднього дня до ${hour}:00 обраного. Постійні коди діють щодня разом із кодами доби. Перевірка тексту
+        Доба кодів — з ${hour}:00 попереднього дня до ${hour}:00 обраного. Перевірка тексту
         в архіві й Mini App підкаже «Можливо, 48 62?», якщо пара цифр відрізняється від коду однією цифрою; номер одразу після позивного не чіпається.</p></details>
     </article>
   </div>`;

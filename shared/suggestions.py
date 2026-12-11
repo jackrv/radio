@@ -59,9 +59,6 @@ KINDS = {
                  "У тексті «я Х», а в ролі «від» — інший позивний або «не вказано у фразі»."),
     "ref_format": ("Еталон не за правилами оформлення", "recordings",
                    "Чотири цифри разом — пишіть парами, як вимовляють («48 62»)."),
-    "ref_unchanged": ("Текст Whisper збережено без змін", "recordings",
-                      "Whisper був найменш упевнений, а еталон збігається з його текстом слово в слово. Серед таких фраз "
-                      "без правок майже не буває — можливо, запис збережено, не прослухавши."),
     "list_conflict": ("Рядки списків суперечать словникам", "texts", ""),
 }
 # Службові слова, яких двічі поспіль не кажуть (позивний двічі — «Клен, Клен» — за протоколом, це не описка).
@@ -208,11 +205,8 @@ def reference_checks(db_path, store, *, now=None):
     from shared.text_lists import sync_aliases
     from shared.analyzer import _SELF, fmt, split_roles
     from shared.text_metrics import metric_words
-    from shared.error_analysis import load_records
     now = time.time() if now is None else now
     out = []
-    speech_data = {item["id"]: item for item in load_records(store)}   # текст Whisper, тривалість, упевненість
-    threshold = store.confidence_threshold()
     with get_db(db_path) as db:
         sync_aliases(db)
         callsigns, _, _ = dictionaries_from_lines(read_dictionary_lines(db))
@@ -267,11 +261,8 @@ def reference_checks(db_path, store, *, now=None):
                 if len(said) == 1 and metric_words(r["reference_sender"]) != metric_words(fmt(said)):
                     shown = r["reference_sender"] or "не вказано у фразі"
                     out.append(_suggestion("ref_self", rid, f"{short}: «я {fmt(said)}», а «від: {shown}»", record=rid))
-            data = speech_data.get(rid)
-            if label == "speech" and data and reference:
-                if threshold is not None and data["confidence"] is not None and data["confidence"] < threshold \
-                        and words == metric_words(data["raw_text"]):
-                    out.append(_suggestion("ref_unchanged", rid, f"{short}: «{reference[:40]}»", record=rid))
+            # «Текст Whisper збережено без змін» прибрано 11.12.2026: у tiny v5 найменш упевнена чверть
+            # розміченого мовлення без правок у 27 з 39 фраз — це не ознака непрослуханого запису.
             if speech and reference and (r["reviewed_at"] or 0) >= now - REFERENCE_CHECK_DAYS * 86400:
                 # Лише описки назв зі словника. Коди доби задано не всі, а позивні й номери поза
                 # словником — звичайна справа: про них не нагадуємо.

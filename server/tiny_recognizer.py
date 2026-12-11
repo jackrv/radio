@@ -68,7 +68,7 @@ def whisper_model(config):
 
 
 def day_codes_prompt(db_path, at):
-    """Коди доби моменту at через кому (без постійних); None, якщо кодів немає."""
+    """Коди доби моменту at через кому; None, якщо кодів немає."""
     from contextlib import closing
     import json
     from shared.sqlite_connection import read_only
@@ -81,12 +81,11 @@ def day_codes_prompt(db_path, at):
 class TinyRecognizer:
     """transcribe(audio, prompt=None) → {"text", "segments"} як у mlx_whisper; prompt="" — без підказки."""
 
-    def __init__(self, model_path, language, sample_rate, prompt, log, db_path=None, threads=2,
+    def __init__(self, model_path, language, sample_rate, log, db_path=None, threads=2,
                  repetition_penalty=REPETITION_PENALTY, clock=time.time, codes_ttl=30.0):
         self.model_path = str(model_path)
         self.language = language
         self.sample_rate = sample_rate
-        self.prompt = prompt          # повна підказка словника; tiny її не використовує (лише для сумісності)
         self.log = log
         self.db_path = db_path
         self.threads = threads

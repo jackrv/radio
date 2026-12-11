@@ -83,7 +83,7 @@ function CodesApron({ codes, created }) {
   const entry = (codes.items || []).find(e => e.day === day), label = `${day.slice(8, 10)}.${day.slice(5, 7)}`;
   const has = entry?.codes?.length;
   return html`<button type="button" class=${`codes-apron${has ? "" : " missing"}`} onClick=${() => navigate("codes")}
-    title=${has ? `Коди доби запису (${entry.period?.join(" — ") || label}); постійні не показано. Клік — сторінка кодів` : "Коди доби запису ще не внесено. Клік — внести"}>
+    title=${has ? `Коди доби запису (${entry.period?.join(" — ") || label}). Клік — сторінка кодів` : "Коди доби запису ще не внесено. Клік — внести"}>
     <span class="codes-label">Коди доби ${label}</span>
     ${has ? html`<span class="codes-list">${entry.codes.map(code => html`<b class="codes-code" key=${code}>${code}</b>`)}</span>` : html`<span class="codes-missing">не внесено</span>`}
   </button>`;

@@ -195,8 +195,8 @@ def test_unknown_word_before_a_number_offers_a_new_callsign_entry():
 
 
 def test_operator_word_before_final_over_is_not_rewritten():
-    """Угадування «прийнято, прийом» (R3) — для тексту Whisper, не для еталона: «очікуйте» лишається."""
+    """«очікуйте» перед кінцевим «прийом» лишається (R1–R3 прибрано 11.12)."""
     from shared.template_text import template_text
     text = "Береза 31, прийнято / Клен 15, очікуйте, прийом"
     assert not [i for i in check(text)["issues"] if i["kind"] == "spelling"]
-    assert template_text("Клен 15, очікуйте, прийом", CALLSIGNS) == "Клен 15, прийнято, прийом", "приймач — як і раніше"
+    assert template_text("Клен 15, очікуйте, прийом", CALLSIGNS) == "Клен 15, очікуйте, прийом", "R1–R3 прибрано й у приймачі"

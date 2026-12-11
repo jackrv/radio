@@ -5,9 +5,8 @@
 чого в панелі не чіпали. Поточні значення й «типово» видно в панелі.
 
 - Без перезапуску («Обробка без перезапуску»): COOLDOWN_S, LOG_CALLSIGNS_ONLY,
-  GARBAGE_*, LOW_CONFIDENCE_*, MIN_RMS, WHISPER_RETRY_WITHOUT_PROMPT,
-  WHISPER_PROMPT_DAILY_CODE, WHISPER_COMPRESSION_LIMIT, WHISPER_NO_SPEECH_*,
-  DICTIONARY_ECHO_MIN_RUN, REJECT_BARE_CALLSIGN, PHRASE_FRESH_S, TEXT_FIX_*,
+  GARBAGE_*, LOW_CONFIDENCE_*, MIN_RMS, WHISPER_COMPRESSION_LIMIT, WHISPER_NO_SPEECH_*,
+  REJECT_BARE_CALLSIGN, PHRASE_FRESH_S, TEXT_FIX_*,
   (shared/runtime_settings.py).
 - Після перезапуску приймача («Розпізнавання»): VAD_LEVEL, SILENCE_END_MS,
   MIN_SPEECH_MS, MAX_SEGMENT_S (server/management/settings.py).
@@ -86,24 +85,17 @@ WHISPER_COMPRESSION_LIMIT = 2.4   # зациклення: стиснення ш�
 # Для large-v3 на Mac було 0,6 / −0,8.
 WHISPER_NO_SPEECH_PROB = 0.99     # тиша: no_speech_prob вище…
 WHISPER_NO_SPEECH_LOGPROB = -0.2  # …і впевненість нижче
-DICTIONARY_ECHO_MIN_RUN = 3       # перелік назв із підказки: від N назв підряд за абеткою (0 — вимкнено)
 REJECT_BARE_CALLSIGN = True       # відкидати одиночний позивний без номера й команд
 # Виправлення тексту після словника (shared/template_text.py); вимикачі — у панелі.
 TEXT_FIX_DOUBLE_OVER = True        # «прийом, прийом» → «прийнято, прийом»
-TEXT_FIX_CLOSING_TURN = True       # кінцеве «прийом» + випадкове слово → «прийнято, прийом» (R1–R3)
 TEXT_FIX_JOIN_NUMBERS = True       # «Клен, 700, 73» → «Клен 773», якщо номер є в словнику
 TEXT_FIX_I_BEFORE_CALLSIGN = True  # «Клен 700 і Клен 708» → «… я Клен 708»
-# Фраза, старша за це (Mac спав, черга), лише в архів — без події й Telegram, щоб не сповіщати про давнє.
+# Фраза, старша за це (служба стояла, черга), лише в архів — без події й Telegram, щоб не сповіщати про давнє.
 PHRASE_FRESH_S = 300
 
-# Другий шанс Whisper: якщо з підказкою модель зациклилася («Грозу, Грозу…») і тексту
-# не лишилося, сегмент розпізнається ще раз без підказки. 18.11.2026 на 325 еталонах:
-# пропущене мовлення 13 → 3, WER 0,617 → 0,613; на 36 записах шуму — 0 хибних подій.
-# Повтор лише без підказки: з одними фразами Whisper на шумі повторює їх (хибні команди).
-WHISPER_RETRY_WITHOUT_PROMPT = True
-# Останній код поточної доби кодів — у підказку Whisper (після фраз, перед назвами).
-# 18.11.2026 разом із другим шансом: точних фраз 36 → 39, числа 26 → 30,5 % (475 записів).
-WHISPER_PROMPT_DAILY_CODE = True
+# Підказку tiny складає сама — лише з кодів доби запису (server/tiny_recognizer.py). Прибрано 11.12.2026
+# як неможливі для tiny: повна підказка (список «Підказка Whisper», код доби, назви словників), другий шанс
+# без підказки й відсів переліку назв із підказки. Для large-v3 вони лишилися в лабораторії (lab/asr_lab).
 
 # Чувствительность аудио
 GAIN = 1.0

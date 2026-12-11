@@ -12,25 +12,14 @@ from shared.word_rule_engine import apply_verified_word_rules
 from shared.paths import place, root_of
 
 
-def build_recognizer(config, prompt, log):
+def build_recognizer(config, log):
     """Донавчена Whisper tiny (config.TINY_MODEL_DIR) — та сама на будь-якому пристрої.
 
-    Модель вантажиться під час першого виклику; її наявність перевіряє служба під час старту."""
+    Підказку tiny складає сама — лише з кодів доби запису. Модель вантажиться під час першого виклику;
+    її наявність перевіряє служба під час старту."""
     from server.tiny_recognizer import TinyRecognizer
-    return TinyRecognizer(config.TINY_MODEL_DIR, language=config.LANGUAGE, sample_rate=config.SR, prompt=prompt, log=log,
+    return TinyRecognizer(config.TINY_MODEL_DIR, language=config.LANGUAGE, sample_rate=config.SR, log=log,
                           db_path=config.DB_PATH, threads=getattr(config, "TINY_THREADS", 2))
-
-
-def prompt_codes(db_path):
-    """Останній код поточної доби для підказки Whisper (порожньо, якщо кодів немає).
-
-    18.11.2026 на 475 записах із другим шансом: точних фраз 36 → 39, числа 26 → 30,5 %,
-    петель 3 → 2, хибного тексту на шумі не додалося; p90 затримки +1,1 с.
-    """
-    from shared import daily_codes
-    from shared.sqlite_connection import get_db
-    with get_db(db_path) as db:
-        return tuple(daily_codes.read_day(db, daily_codes.local_day())[-1:])
 
 
 def build_transcriber(
@@ -51,7 +40,7 @@ def build_transcriber(
     """Создаёт компоненты распознавания без запуска рабочего цикла."""
 
     # Фрази-галюцинації, короткий шум і алиаси — з SQLite, оновлюються без перезапуску.
-    from shared.text_lists import LiveTextLists, compose_prompt
+    from shared.text_lists import LiveTextLists
     from shared.dictionary_loader import LiveDictionaries
     from shared.runtime_settings import LiveRuntimeSettings
     text_lists = LiveTextLists(config.DB_PATH, log)
@@ -96,38 +85,7 @@ def build_transcriber(
         radio_stream=radio_stream,
     )
 
-    # Вмикається в панелі («Обробка без перезапуску»); початкове значення — config.py.
-    code_cache = {"at": None, "codes": (), "enabled": bool(config.WHISPER_PROMPT_DAILY_CODE)}
-
-    def todays_code():
-        """Останній код поточної доби кодів (змінюються рідко — читаємо не частіше за 30 с)."""
-        if not code_cache["enabled"]:
-            return ()
-        now = time.monotonic()
-        if code_cache["at"] is None or now - code_cache["at"] >= 30:
-            code_cache["at"] = now
-            try:
-                code_cache["codes"] = prompt_codes(config.DB_PATH)
-            except Exception:
-                log.warning("Код доби для підказки Whisper не прочитано; лишається попередній")
-        return code_cache["codes"]
-
-    def current_prompt():
-        # Фрази зі списку «Підказка Whisper» + останній код доби + назви словників.
-        return compose_prompt((*text_lists.whisper_prompt, *todays_code()), live_dictionaries.prompt)
-
-    recognizer = build_recognizer(config, current_prompt(), log)
-
-    log.info("Підказка Whisper: фраз зі списку — %d", len(text_lists.whisper_prompt))
-
-    def update_prompt(_value=None):
-        prompt = current_prompt()
-        if prompt != recognizer.prompt:
-            recognizer.prompt = prompt
-            log.info("Підказку Whisper оновлено: фраз зі списку — %d", len(text_lists.whisper_prompt))
-
-    live_dictionaries.on_prompt(update_prompt)
-    text_lists.on_change(update_prompt)
+    recognizer = build_recognizer(config, log)
 
     worker = Transcriber(
         abandon_event=abandon_event,
@@ -184,22 +142,16 @@ def build_transcriber(
         }
         worker.low_confidence = {"max_words": values["LOW_CONFIDENCE_MAX_WORDS"], "logprob": values["LOW_CONFIDENCE_LOGPROB"]}
         worker.min_rms = values["MIN_RMS"]
-        worker.retry_without_prompt = values["WHISPER_RETRY_WITHOUT_PROMPT"]
         worker.segment_limits = {"compression_limit": values["WHISPER_COMPRESSION_LIMIT"],
                                  "no_speech_prob": values["WHISPER_NO_SPEECH_PROB"],
                                  "no_speech_logprob": values["WHISPER_NO_SPEECH_LOGPROB"]}
-        worker.echo_min_run = values["DICTIONARY_ECHO_MIN_RUN"]
         event_processor.reject_bare_callsign = values["REJECT_BARE_CALLSIGN"]
         worker.fresh_s = values["PHRASE_FRESH_S"]
         from shared import template_text
         template_text.DOUBLE_OVER = values["TEXT_FIX_DOUBLE_OVER"]
-        template_text.CLOSING_TURN = values["TEXT_FIX_CLOSING_TURN"]
         template_text.JOIN_NUMBERS = values["TEXT_FIX_JOIN_NUMBERS"]
         template_text.I_BEFORE_CALLSIGN = values["TEXT_FIX_I_BEFORE_CALLSIGN"]
         worker.signal_texts = {"ptt": values["SIGNAL_PTT_TEXT"], "alert": values["SIGNAL_ALERT_TEXT"]}
-        if code_cache["enabled"] != values["WHISPER_PROMPT_DAILY_CODE"]:
-            code_cache["enabled"], code_cache["at"] = values["WHISPER_PROMPT_DAILY_CODE"], None
-            update_prompt()
 
     live_settings = LiveRuntimeSettings(config.DB_PATH, apply_settings, log)
     live_settings.refresh(force=True)
@@ -211,8 +163,7 @@ def build_transcriber(
         from shared.diagnostics import runtime
         runtime.gauge('dictionary.number_rules',len(callsigns.number_rules))
     refresh_number_rules()
-    # update_prompt — і для коду доби: новий код чи зміна доби о 20:00 потрапляють у підказку самі.
-    worker.refreshers = (live_dictionaries.refresh, live_settings.refresh, update_prompt, refresh_number_rules)
+    worker.refreshers = (live_dictionaries.refresh, live_settings.refresh, refresh_number_rules)
     worker.live_dictionaries = live_dictionaries
     worker.live_settings = live_settings
     if recorder is not None:

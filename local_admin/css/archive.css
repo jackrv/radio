@@ -177,7 +177,7 @@ input.role-name { min-height: 30px; padding: 3px 10px; border: 0; border-radius:
 @keyframes undo-time { to { transform: scaleX(0); } }
 
 /* Телефон: перелік або один запис на весь екран. */
-.archive-help { margin-top: 10px; }
+.archive-help { margin-top: 6px; }
 .phone-editor-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .phone .archive-filters { flex-wrap: wrap; }
 .phone .archive-filters select, .phone .archive-search { flex: 1 1 45%; max-width: none; }

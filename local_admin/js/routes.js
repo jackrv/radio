@@ -38,6 +38,7 @@ export const SECTIONS = [
   { id: "settings", title: "Налаштування", service: true, tabs: [
     { id: "settings", title: "Пороги", page: "settings", keywords: "параметри тиша rms vad позивний фільтр" },
     { id: "checks", title: "Перевірки", page: "checks", keywords: "потребує уваги види перевірок" },
+    { id: "setup", title: "Майстер", page: "setup", keywords: "перше ввімкнення налаштування wi-fi tailscale telegram звук база" },
   ] },
   { id: "lab", title: "Лабораторія", service: true, tabs: [
     { id: "experiments", title: "Експерименти", page: "experiments", keywords: "черга тестів прогони рецепти лабораторія" },

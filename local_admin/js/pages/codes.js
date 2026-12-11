@@ -3,7 +3,7 @@
 import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
-import { note } from "../ui.js";
+import { Pending, note } from "../ui.js";
 
 const PATH = "/api/daily-codes";
 const split = text => [...new Set(String(text).split(/[,;\n]/).map(v => v.trim()).filter(Boolean))];
@@ -41,7 +41,7 @@ export default function Codes({ active }) {
   const byDay = Object.fromEntries((data?.items || []).map(i => [i.day, i]));
   // Відкрили сторінку, а кодів на сьогодні немає — курсор одразу в полі.
   useEffect(() => { if (active && data && !day && !byDay[today]?.codes?.length) input.current?.focus({ preventScroll: true }); }, [active, Boolean(data)]);
-  if (!data) return html`<p class="muted">Завантаження…</p>`;
+  if (!data) return html`<${Pending} path=${PATH} />`;
 
   const savedDay = (byDay[current]?.codes || []).join(", ");
   const value = drafts[current] ?? savedDay;

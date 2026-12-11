@@ -7,7 +7,7 @@ import { request } from "../api.js";
 import { useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { narrow } from "../media.js";
-import { StatTile, note } from "../ui.js";
+import { Loading, StatTile, note } from "../ui.js";
 import { archiveDrafts } from "../badges.js";
 import { STATUS } from "../labels.js";
 import { num, pct } from "../format.js";
@@ -350,7 +350,7 @@ export default function Recordings({ params, active }) {
       ${refreshButton}
     </div>
     <div class=${`rec-rows${loading === "reset" ? " stale" : ""}`} aria-busy=${loading}>
-      ${!page.loaded ? html`<p class="muted small">Завантаження…</p>`
+      ${!page.loaded ? html`<${Loading} lines=${4} />`
         : !items.length ? html`<p class="muted small">Порожньо.</p>`
         : ordered.map(item => html`<${RecordingRow} key=${item.id} item=${item} state=${states[item.id]} active=${item.id === activeId}
             view=${filters.view} doubtful=${doubtful(item)} onOpen=${id => open(id, { scroll: false })} />`)}

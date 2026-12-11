@@ -3,7 +3,7 @@ import { html } from "../lib.js";
 import { request } from "../api.js";
 import { useResource } from "../store.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
-import { Chip, Panel, Row, StatTile } from "../ui.js";
+import { Panel, Pending, StatTile } from "../ui.js";
 import { Icon } from "../icons.js";
 import { num, storageSize } from "../format.js";
 
@@ -73,14 +73,13 @@ function Inventory() {
 
 function Other({ s }) {
   const h = s.diagnostics;
-  const row = (icon, title, text, value) => html`<${Row} icon=${html`<${Icon} name=${icon} size=${18} />`} title=${title} text=${text}>
-    <${Chip} mono>${value}<//><//>`;
+  const row = (title, text, value) => html`<li><b>${title}</b><span class="muted">${text}</span><code>${value}</code></li>`;
   return html`<${Panel} title=${html`<${Icon} name="disk" size=${18} />Диск, логи, діагностика`}>
-    <div class="rows compact">
-      ${row("disk", "Вільно на диску", "увесь диск, не ліміт архіву", storageSize(s.disk.free_bytes))}
-      ${row("clock", "Історія діагностики", `${h.count} з ${h.max_sessions} сесій · до ${h.retention_days} днів`, `${storageSize(h.bytes)} / ${storageSize(h.max_bytes)}`)}
-      ${s.logs.map(log => row("code", log.name, `активний ${storageSize(log.active_bytes)} з ${storageSize(log.max_file_bytes)} · архівів ${log.archive_count}/${log.max_archives}`, storageSize(log.bytes)))}
-    </div>
+    <ul class="store-list">
+      ${row("Вільно на диску", "увесь диск, не ліміт архіву", storageSize(s.disk.free_bytes))}
+      ${row("Історія діагностики", `${h.count} з ${h.max_sessions} сесій · до ${h.retention_days} днів`, `${storageSize(h.bytes)} / ${storageSize(h.max_bytes)}`)}
+      ${s.logs.map(log => row(log.name, `активний ${storageSize(log.active_bytes)} з ${storageSize(log.max_file_bytes)} · архівів ${log.archive_count}/${log.max_archives}`, storageSize(log.bytes)))}
+    </ul>
     <details class="apron-details"><summary>Як ротуються логи</summary>
       <p class="muted small">Логи не мають строку в днях: ротація за розміром, до 5 архівів плюс активний файл для кожного журналу.
         Діагностика очищується під час запису знімка; будь-який ліміт може спрацювати раніше за інші.
@@ -96,7 +95,7 @@ export default function Storage() {
     <${Panel} id="storage-status" class="storage-hero" title=${html`<${Icon} name="wave" size=${18} />Аудіоархів`}>
       ${s ? html`<${Archive} audio=${s.audio} />`
         : storage.error.value ? html`<p class="muted">Дані сховища недоступні. ${storage.error.value.message}</p>`
-        : html`<p class="muted">Завантаження…</p>`}
+        : html`<${Pending} path="/api/storage" />`}
     <//>
     <div class="sys-grid data-grid">
       <${Inventory} />

@@ -6,6 +6,7 @@ import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { ActionButton, Chip, Meter, Panel, Row } from "../ui.js";
 import { Icon } from "../icons.js";
+import { AudioSettings } from "./system.js";
 
 const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", telegram: "telegram", sound: "wave" };
 const STATE = {
@@ -69,6 +70,50 @@ function TelegramSetup({ step }) {
   return null;
 }
 
+// Живий рівень входу (той самий, що на «Схемі»): RMS за секунду, пік і остання фраза в dBFS.
+// Підсилення карти з панелі не регулюється (AB17X його ігнорує) — рівень виставляють на рації.
+const TARGET_DB = -26;
+const dbfs = v => (v > 0 ? 20 * Math.log10(v) : -Infinity);
+const fmt = db => (Number.isFinite(db) ? `${db.toFixed(0)} dBFS` : "тиша");
+function verdict(phrase, peak) {
+  if (peak >= 0.98) return ["bad", "Перевантаження: піки впираються в 0 dBFS — зменште гучність на рації"];
+  if (!Number.isFinite(phrase)) return ["", "Скажіть щось у рацію: рівень фрази з'явиться тут"];
+  if (phrase < -35) return ["warn", "Тихо: додайте гучність на рації"];
+  if (phrase > -18) return ["warn", "Гучно: трохи зменште гучність на рації"];
+  return ["ok", "Рівень добрий"];
+}
+function LiveLevel() {
+  const [level, setLevel] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const tick = () => request("/api/flow").then(r => { if (alive) { setLevel(r?.data?.level || null); setFailed(!r?.data); } },
+      () => alive && setFailed(true));
+    tick(); const id = setInterval(tick, 1000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+  if (failed && !level) return html`<p class="muted small">Живий рівень недоступний: ефір не працює або панель не на Pi.</p>`;
+  const now = dbfs(level?.rms), peak = level?.peak || 0;
+  const phrase = level?.phrase_age_s != null && level.phrase_age_s < 120 ? dbfs(level.phrase_rms) : -Infinity;
+  const [tone, text] = verdict(phrase, peak);
+  const share = db => (Number.isFinite(db) ? Math.max(0, Math.min(1, (db + 60) / 60)) : 0);
+  return html`<div style="display:grid;gap:6px;margin-top:8px">
+    <${Meter} label="Зараз" text=${fmt(now)} share=${share(now)} tone=${peak >= 0.98 ? "bad" : ""}
+      title=${`Пік ${fmt(dbfs(peak))}; ціль для фрази ≈ ${TARGET_DB} dBFS`} />
+    <p class=${`small ${tone ? `${tone}-text` : "muted"}`}>Остання фраза: <b>${fmt(phrase)}</b> · ціль ≈ ${TARGET_DB} dBFS. ${text}.</p>
+  </div>`;
+}
+
+function SoundSetup({ open }) {
+  const [show, setShow] = useState(open);
+  if (!show) return html`<div class="setup-action" style="padding:0 12px 6px">
+    <button type="button" class="ghost small-button" onClick=${() => setShow(true)}>Перевірити рівень і карту</button></div>`;
+  return html`<div class="setup-action" style="padding:2px 12px 6px">
+    <${AudioSettings} name="pi" alive=${true} canControl=${true} />
+    <${LiveLevel} />
+  </div>`;
+}
+
 function Step({ step, index, mode }) {
   const [tone, label] = STATE[step.state] || STATE.unknown;
   const action = mode === "setup" && step.id === "tailscale" && step.state !== "done";
@@ -77,7 +122,8 @@ function Step({ step, index, mode }) {
     <${Chip} tone=${tone}>${label}<//>
   <//>
   ${action && html`<${TailscaleLogin} />`}
-  ${mode !== "setup" && step.id === "telegram" && step.state !== "done" && html`<${TelegramSetup} step=${step} />`}`;
+  ${mode !== "setup" && step.id === "telegram" && step.state !== "done" && html`<${TelegramSetup} step=${step} />`}
+  ${mode !== "setup" && step.id === "sound" && step.state !== "skip" && html`<${SoundSetup} open=${step.state !== "done"} />`}`;
 }
 
 function Sources({ sources }) {

@@ -5,7 +5,7 @@ import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { useServerJob } from "../jobs.js";
-import { ArmedButton, Chip, Dot, Panel, Row, note } from "../ui.js";
+import { ArmedButton, Chip, Dot, Panel, Pending, Row, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { fix, num } from "../format.js";
 import { LATENCY, STATUS, handoff } from "../labels.js";
@@ -186,7 +186,7 @@ function Live({ active }) {
     <div class="panel-head"><h2><span class="live-beacon" aria-hidden="true"></span>Ефір зараз</h2>
       <button type="button" class=${`chip-toggle${all ? "" : " on"}`} aria-pressed=${!all} title="Ховати записи без тексту (шум, порожні)" onClick=${toggle}>лише фрази</button></div>
     <div class="ov-live-list">
-      ${!items ? html`<p class="muted small">Завантаження…</p>`
+      ${!items ? html`<${Pending} path="/api/live?limit=40" lines=${6} />`
         : !items.length ? html`<p class="muted small">${all ? "Записів ще немає." : "Серед останніх записів фраз немає — зніміть «лише фрази», щоб побачити все."}</p>`
         : items.map(i => { const at = new Date(i.created * 1000), done = i.reference !== null, on = playing === i.id;
           return html`<div key=${i.id} class=${`ov-live-row${done ? " done" : ""}${on ? " playing" : ""}`}>

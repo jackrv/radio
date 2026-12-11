@@ -6,7 +6,7 @@ import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { handoff } from "../labels.js";
-import { ActionButton, note } from "../ui.js";
+import { ActionButton, Pending, note } from "../ui.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
 import { ListEditor, ListPicker } from "../lists/editor.js";
 import { buildRows, draftOptions, fromLines, highlightExistingListLines, insertListLines, rowsDirty, toLines, withoutImpactRule } from "../lists/lines.js";
@@ -133,7 +133,7 @@ export default function Texts({ params, active }) {
     return () => window.removeEventListener("beforeunload", leave);
   }, [drafts, data]);
 
-  if (!data) return html`<p class="muted">Завантаження…</p>`;
+  if (!data) return html`<${Pending} path=${PATH} lines=${5} />`;
   const list = data.lists[type], [title, help] = TEXT_LISTS[type], draft = drafts[type];
   const rows = draft?.rows || buildRows(list.entries, list.entries);
   const setRows = fn => setDrafts(d => {

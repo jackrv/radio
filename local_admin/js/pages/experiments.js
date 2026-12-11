@@ -4,7 +4,7 @@ import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { navigate } from "../router.js";
-import { ActionButton, ArmedButton, note } from "../ui.js";
+import { ActionButton, ArmedButton, Pending, note } from "../ui.js";
 import { TimeInput } from "../timeline.js";
 import { fix, num } from "../format.js";
 
@@ -247,7 +247,7 @@ function Results({ presets, version }) {
     <${Report} result=${result} presets=${presets} />
     <div class="lab-runs"><table class="compact">
       <thead><tr><th></th><th>Коли</th><th>Тест</th><th class="num">Записів</th>${KEYS.map(([key, title]) => html`<th key=${key} class="num">${title}</th>`)}</tr></thead>
-      <tbody>${!r ? html`<tr><td colspan="12" class="muted">Завантаження…</td></tr>` : !runs.length ? html`<tr><td colspan="12" class="muted">Завершених прогонів ще немає — додайте тест у чергу.</td></tr>`
+      <tbody>${!r ? html`<tr><td colspan="12"><${Pending} path=${RUNS} /></td></tr>` : !runs.length ? html`<tr><td colspan="12" class="muted">Завершених прогонів ще немає — додайте тест у чергу.</td></tr>`
         : runs.map(run => {
           const p = run.params || {}, info = describe(run, presets);
           const started = p.started_utc ? new Date(p.started_utc.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z")) : null;
@@ -270,7 +270,7 @@ export default function Experiments({ active }) {
   const fingerprint = q ? JSON.stringify(q.jobs.map(j => [j.id, j.status, j.run_dir])) : "";
   const presets = q ? Object.fromEntries(q.presets.map(p => [p.key, p])) : {};
   return html`<div class="lab-page">
-    ${q ? html`<${Queue} q=${q} reload=${() => refresh(QUEUE)} />` : html`<article class="panel lab-queue"><p class="muted">Завантаження…</p></article>`}
+    ${q ? html`<${Queue} q=${q} reload=${() => refresh(QUEUE)} />` : html`<article class="panel lab-queue"><${Pending} path=${QUEUE} lines=${4} /></article>`}
     <${Results} presets=${presets} version=${fingerprint} />
   </div>`;
 }

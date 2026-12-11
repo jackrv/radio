@@ -4,7 +4,7 @@ import { html, useEffect, useMemo, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { navigate, route } from "../router.js";
-import { ActionButton, Chip, note } from "../ui.js";
+import { ActionButton, Chip, Pending, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { CHOICES, ELSEWHERE, FILTER_OF, HELP, SECTIONS, SLIDERS, fieldId, labelOf } from "../settings-meta.js";
 
@@ -151,7 +151,7 @@ export default function Settings({ params = {} }) {
     </div>
     <p class="muted small settings-status">${applied} Позначка ⟳ — діє лише після перезапуску приймача.${stats?.profile
       ? ` Цифри фільтрів — канал ${stats.profile}, ${stats.days} діб.` : ""}</p>
-    ${!sections.length && html`<p class="muted">Завантаження…</p>`}
+    ${!sections.length && html`<${Pending} path=${RUNTIME} lines=${6} />`}
     ${sections.filter(section => q || section.id === shownId).map(section => {
       const shown = section.specs.filter(hit);
       if (!shown.length) return null;

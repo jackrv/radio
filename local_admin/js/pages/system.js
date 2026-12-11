@@ -6,19 +6,19 @@ import { html, signal, useEffect, useState } from "../lib.js";
 import { request } from "../api.js";
 import { put, refresh, resource, useResource } from "../store.js";
 import { navigate } from "../router.js";
-import { ActionButton, ArmedButton, Chip, Dot, Meter, Panel, Row, StatTile, note } from "../ui.js";
+import { ActionButton, ArmedButton, Chip, Dot, Meter, Panel, Pending, Row, StatTile, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { ago, fix, now, num, sleep, stamp, storageSize } from "../format.js";
 
 const DEVICES = "/api/devices";
-const PROCESS_NAMES = { node: "Ефір", asr: "Розпізнавання й бот", panel: "Панель", api: "API Mini App", tunnel: "Тунель Mini App", worker: "Whisper" };
+const PROCESS_NAMES = { node: "Ефір", asr: "Розпізнавання й бот", panel: "Панель", api: "Дані Mini App", tunnel: "Адреса Mini App", worker: "Модель розпізнавання" };
 const CONTROLLED = { mac: ["worker", "node", "asr", "api", "tunnel"], pi: ["node", "asr", "panel", "api", "tunnel"] };
 const VERB_TEXT = { start: "Запустити", stop: "Зупинити", restart: "Перезапустити" };
 const VERB_ICON = { start: "▶", stop: "■", restart: "↻" };
 const PENDING_TEXT = { start: "запускається…", stop: "зупиняється…", restart: "перезапускається…" };
 const UPDATE_PHASE = { copying: "беру з GitHub", updating: "Pi бере код з GitHub", checking: "перевіряю", restarting: "перезапускаю служби" };
 const SYSTEM_PHASE = { checking: "перевіряю оновлення…", upgrading: "оновлюю систему, кілька хвилин…" };
-const SERVICE_MODE = { r345: "r345", systemd: "systemd (Pi)", none: "запущено окремо" };
+const SERVICE_MODE = { r345: "лаунчер ./r345", systemd: "служби Pi (systemd)", none: "вручну, без ./r345" };
 const SERVICE_WAIT_S = 40;
 const deviceTitle = name => (name === "pi" ? "Pi" : "Mac");
 const short = value => (value || "—").slice(0, 7);
@@ -73,8 +73,8 @@ function serviceNeed(process, p) {
 }
 
 // ---------- Пристрій і служби ----------
-const PROCESS_HINT = { node: "прийом і передача звуку", asr: "Whisper, текст, Telegram-бот", panel: "ця сторінка",
-  api: "дані для Mini App", tunnel: "публічна адреса Mini App", worker: "модель розпізнавання" };
+const PROCESS_HINT = { node: "прийом і передача звуку", asr: "мова → текст, Telegram-бот", panel: "ця сторінка",
+  api: "відповідає телефонам", tunnel: "публічна адреса, вмикається окремо", worker: "модель розпізнавання" };
 // Головні служби: без них прийом не працює повністю.
 const CORE = ["node", "asr", "api"];
 const MODEL_STATE = { ready: "готова", loading: "завантажується", waiting: "чекає модель", paused: "віддано лабораторії", disabled: "вимкнено" };
@@ -165,7 +165,7 @@ function matchDevice(key, chosen, list = []) {
   return found ? found.name : chosen;
 }
 
-function AudioSettings({ name, alive, canControl }) {
+export function AudioSettings({ name, alive, canControl }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [values, setValues] = useState({});
@@ -238,7 +238,7 @@ function DevicesPanel({ d, launcher, session }) {
   const name = d?.self || (d?.pi ? "pi" : "mac");
   const device = d?.[name];
   const canControl = name === "pi" || launcher?.mode === "r345";
-  if (!device) return html`<article id="devices" class="panel device-hero"><p class="muted">Читаю стан пристрою…</p></article>`;
+  if (!device) return html`<article id="devices" class="panel device-hero"><${Pending} path=${DEVICES} lines=${3} /></article>`;
   const actions = html`<${ActionButton} class="ghost small-button" onClick=${() => refresh(DEVICES)}>Оновити<//>`;
   return html`<${DeviceHero} name=${name} device=${device} session=${session} actions=${actions} />
     ${device.reachable && html`<${ServicesPanel} name=${name} device=${device} d=${d} canControl=${canControl} />`}`;
@@ -316,13 +316,13 @@ function ModelsPanel({ data, launcher }) {
   return html`<article class="panel" id="workers">
     <div class="panel-head"><h2><${Icon} name="asr" size=${18} />Моделі й потоки</h2></div>
     <div class="stat-row tiles-2">
-      <${StatTile} main label="Whisper" value=${whisper.value} extra=${whisper.extra} tone=${whisper.tone} />
-      <${StatTile} label="Qwen" value=${qwen.value} extra=${qwen.extra || "—"} tone=${qwen.tone} />
+      <${StatTile} main label="Розпізнавання мови" value=${whisper.value} extra=${whisper.extra} tone=${whisper.tone} />
+      <${StatTile} label="Мовна модель" value=${qwen.value} extra=${qwen.extra || "—"} tone=${qwen.tone} />
     </div>
     <div class="rows compact">
-      ${upRow("wave", "Розпізнавання", "черга фраз → Whisper → текст", asrTone, html`<${Chip} tone=${asrTone}>${asr}<//>`)}
-      ${upRow("disk", "Втрати звуку", "кадри / сегменти за сесію", frames || segments ? "bad" : "ok",
-        html`<${Chip} tone=${frames || segments ? "bad" : "ok"} mono>${num(frames)} / ${num(segments)}<//>`)}
+      ${upRow("wave", "Розпізнавання", "фрази з ефіру стають текстом", asrTone, html`<${Chip} tone=${asrTone}>${asr}<//>`)}
+      ${upRow("disk", "Пропущений звук", "за цю сесію приймача", frames || segments ? "bad" : "ok",
+        html`<${Chip} tone=${frames || segments ? "bad" : "ok"} title=${`кадри ${num(frames)} / фрази ${num(segments)}`}>${frames || segments ? `кадрів ${num(frames)} · фраз ${num(segments)}` : "немає"}<//>`)}
     </div>
     <details class="apron-details"><summary>Технічне</summary>
       <dl class="tech">

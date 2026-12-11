@@ -4,7 +4,7 @@ import { html, h, useEffect, useLayoutEffect, useState } from "./lib.js";
 import { PageActive } from "./store.js";
 import { scrollByView } from "./router.js";
 import { TABS } from "./routes.js";
-import { flash } from "./ui.js";
+import { Loading, flash } from "./ui.js";
 
 // Модулі сторінок: завантажені тримаємо, щоб перше відкриття вкладки не блимало «Завантаження…».
 const modules = new Map();
@@ -44,7 +44,7 @@ export function Page({ view, page, active, anchor, params }) {
   }, [active, anchor]);
   let body;
   if (failed) body = html`<p class="alert">Не вдалося завантажити сторінку: ${failed.message}</p>`;
-  else if (!module) body = html`<p class="muted loading">Завантаження…</p>`;
+  else if (!module) body = html`<div class="loading"><${Loading} lines=${4} /></div>`;
   else body = h(module.default, { params, active });
   return html`<section class="page" data-view=${view} hidden=${!active}>
     <${PageActive.Provider} value=${active}>${body}<//>

@@ -2,7 +2,7 @@
 import { html, useEffect, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
-import { ActionButton, ArmedButton, Chip, StatTile, note } from "../ui.js";
+import { ActionButton, ArmedButton, Chip, Pending, StatTile, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { now, num } from "../format.js";
 
@@ -31,7 +31,7 @@ function Retention() {
 
 export default function Telegram() {
   const data = useResource("/api/overview", 10000).data.value;
-  if (!data) return html`<p class="muted">Завантаження…</p>`;
+  if (!data) return html`<${Pending} path="/api/overview" />`;
   const d = data.diagnostics || {}, c = d.counters || {}, g = d.gauges || {}, t = data.telegram_sync || {};
   const fresh = d.updated_at && now() - d.updated_at < 120;
   const [state, tone] = !fresh ? ["немає свіжих даних", "warn"] : g["workers.telegram_alive"] === false ? ["потік зупинено", "bad"] : ["працює", "ok"];

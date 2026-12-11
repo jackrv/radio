@@ -1,5 +1,6 @@
 // Спільні елементи сторінок. Стиль — як в аудіоархіві: темні поверхні, лайм — акцент, а не заливка.
 import { html, signal, useEffect, useRef, useState } from "./lib.js";
+import { resource } from "./store.js";
 
 // ---------- Повідомлення: спливають на кілька секунд ----------
 export const toast = signal({ text: "", id: 0 });
@@ -70,6 +71,24 @@ export const Row = ({ tone = "", icon, title, text, children, class: cls = "" })
 </div>`;
 
 export const Empty = ({ children }) => html`<p class="empty">${children}</p>`;
+
+// ---------- Стани завантаження: однакові на всіх сторінках ----------
+// Поки даних немає — сірі смужки (форма майбутнього вмісту, без «Завантаження…»); помилка — що сталося й «Спробувати ще раз».
+export const Loading = ({ lines = 3 }) => html`<div class="skeleton" role="status" aria-label="Завантаження">
+  ${Array.from({ length: lines }, (_, i) => html`<i key=${i} style=${{ width: `${[92, 76, 84, 60, 70][i % 5]}%` }}></i>`)}</div>`;
+export function Failed({ error, retry }) {
+  const offline = !error?.status;
+  return html`<div class="load-failed" role="alert">
+    <b>${offline ? "Немає зв’язку з панеллю" : "Дані не завантажились"}</b>
+    <span class="muted small">${offline ? "Повторюю автоматично — або спробуйте зараз." : error.message}</span>
+    ${retry && html`<button type="button" class="ghost small-button" onClick=${retry}>Спробувати ще раз</button>`}
+  </div>`;
+}
+// Для ресурсу store.js за адресою: помилка — Failed, інакше — Loading.
+export function Pending({ path, lines }) {
+  const r = path ? resource(path) : null, error = r?.error.value;
+  return error ? html`<${Failed} error=${error} retry=${() => r.load().catch(() => {})} />` : html`<${Loading} lines=${lines} />`;
+}
 
 // ---------- Кнопки ----------
 // Дія з сервером: кнопка неактивна, доки триває запит; помилка — у повідомленні.

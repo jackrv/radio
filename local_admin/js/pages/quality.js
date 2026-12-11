@@ -5,7 +5,7 @@ import { request } from "../api.js";
 import { useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { handoff } from "../labels.js";
-import { StatTile } from "../ui.js";
+import { Pending, StatTile } from "../ui.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
 import { fix, num } from "../format.js";
 
@@ -27,7 +27,7 @@ const Bar = ({ share, tone = "" }) => html`<span class="q-track"><i class=${tone
 // ---------- По днях ----------
 function Days({ errors }) {
   const r = useResource("/api/quality?days=60", 60000).data.value;
-  if (!r) return html`<p class="muted">Завантаження…</p>`;
+  if (!r) return html`<${Pending} path="/api/quality?days=60" lines=${5} />`;
   const sum = key => r.days.reduce((a, d) => a + (d[key] || 0), 0), share = (a, b) => (b ? a / b : null);
   const total = { day: "total", records: sum("records"), no_edits: sum("no_edits"), no_edits_share: share(sum("no_edits"), sum("records")),
     missed_share: share(sum("missed"), sum("records")), wer_raw: share(sum("raw_errors"), sum("words")), wer_final: share(sum("final_errors"), sum("words")),
@@ -216,7 +216,7 @@ function Training() {
     <div class="q-impact-bar"><${JobButton} task=${task} class="ghost small-button">Вивантажити набір<//>
       <a class="button ghost small-button" href="/api/recordings/export" download title="Усі тексти, еталони й метрики архіву одним файлом">JSON архіву</a></div>
     <${JobStatus} task=${task} done=${r && html`<p class="small">Вивантажено ${r.records} записів (${Math.round(r.seconds / 60)} хв; навчання ${r.train}, перевірка ${r.test}) у ${r.path}</p>`} />
-    ${!t ? html`<p class="muted small">Завантаження…</p>` : html`${t.targets.map(target => html`<div key=${target.seconds} class="q-row">
+    ${!t ? html`<${Pending} path="/api/training" />` : html`${t.targets.map(target => html`<div key=${target.seconds} class="q-row">
         <span>${target.seconds / 3600} год</span><${Bar} share=${target.share} tone="good" /><b>${Math.round(target.share * 100)} %</b><span class="muted small">${hours(t.seconds)}</span></div>`)}
       <p class="muted small">Придатних записів: ${t.records}${t.too_long ? ` · довших за 30 с (не входять): ${t.too_long}` : ""}</p>`}
     <p class="muted small">Дообучення на вашому ефірі — найбільший запас точності. Потрібні розмічені записи «Мовлення» до 30 с; помітний ефект — від ~2 годин,
@@ -231,7 +231,7 @@ export default function Quality({ params }) {
   const errors = useResource(needErrors ? `/api/quality/errors?days=${days}` : null, 300000).data.value;
   const pick = id => { setTab(id); keep(TAB_KEY, id); };
   const body = tab === "overview" ? html`<${Days} errors=${errors} />` : tab === "impact" ? html`<${Impact} />` : tab === "training" ? html`<${Training} />`
-    : !errors ? html`<p class="muted">Завантаження…</p>` : !errors.records ? html`<p class="muted">Розміченого мовлення за цей період немає.</p>`
+    : !errors ? html`<${Pending} path=${`/api/quality/errors?days=${days}`} lines=${5} />` : !errors.records ? html`<p class="muted">Розміченого мовлення за цей період немає.</p>`
     : tab === "errors" ? html`<${Errors} e=${errors} />` : tab === "conditions" ? html`<${Conditions} c=${errors.conditions} />`
     : tab === "callsigns" ? html`<${Callsigns} e=${errors} />` : html`<${Numbers} e=${errors} />`;
   return html`<div class="quality-page">

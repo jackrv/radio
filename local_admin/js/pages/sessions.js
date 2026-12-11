@@ -2,7 +2,7 @@
 import { html, useEffect, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
-import { ActionButton, Empty, Panel, StatTile } from "../ui.js";
+import { ActionButton, Empty, Panel, Pending, StatTile } from "../ui.js";
 import { Icon } from "../icons.js";
 import { fix, num, stamp } from "../format.js";
 import { LATENCY } from "../labels.js";
@@ -64,7 +64,7 @@ export default function Sessions() {
           ${item.session_status === "finished" ? "завершена" : "останній знімок"} · ${num(item.measured_segments)} сегм.</option>`)}
       </select>`}
       <${ActionButton} class="ghost small-button" onClick=${() => refresh(HISTORY)}>Оновити<//>`}>
-      ${!history ? html`<p class="muted small">Завантаження…</p>`
+      ${!history ? html`<${Pending} path=${HISTORY} />`
         : id ? html`<${Session} key=${id} id=${id} />`
         : html`<${Empty}>Історія з’явиться після запуску оновленого приймача.<//>`}
       <details><summary>Пояснення й зберігання</summary>

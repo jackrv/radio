@@ -4,7 +4,7 @@ import { html, useEffect, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { handoff } from "../labels.js";
-import { note } from "../ui.js";
+import { Pending, note } from "../ui.js";
 import { ListEditor, ListPicker } from "../lists/editor.js";
 import { buildRows, draftOptions, fromLines, insertDictionaryLines, rowsDirty, toLines } from "../lists/lines.js";
 
@@ -47,7 +47,7 @@ export default function Dictionaries({ params, active }) {
     return () => window.removeEventListener("beforeunload", leave);
   }, [drafts, data]);
 
-  if (!data) return html`<p class="muted">Завантаження…</p>`;
+  if (!data) return html`<${Pending} path=${PATH} lines=${5} />`;
   const dictionary = data[kind], [title, help] = DICTIONARIES[kind];
   const draft = drafts[kind];
   const rows = draft?.rows || buildRows(dictionary.entries, dictionary.entries);

@@ -5,6 +5,7 @@ import { useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { stamp } from "../format.js";
 import { ACTIONS, MODES, ROLES, actionDetails } from "../people.js";
+import { Loading, Failed } from "../ui.js";
 
 const KEY = "radio345.activityUser";
 const MAIN = ["open", "correction", "learning"];
@@ -32,7 +33,7 @@ export default function Activity({ params = {} }) {
   // Людини вже немає — перший у списку.
   useEffect(() => { if (user && error?.status === 404) { remember(""); setUser(""); } }, [error, user]);
   useEffect(() => { if (result?.selected) remember(String(result.selected.user_id)); }, [result?.selected?.user_id]);
-  if (!result) return html`<p class="muted">${error ? error.message : "Завантаження…"}</p>`;
+  if (!result) return error ? html`<${Failed} error=${error} retry=${() => r.load().catch(() => {})} />` : html`<${Loading} lines=${4} />`;
   const s = result.selected;
   const choose = id => { setFilter("all"); setUser(String(id)); };
   const people = html`<div class="list-picker act-people" role="tablist">${result.users.map(u => {

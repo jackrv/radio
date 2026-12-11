@@ -5,7 +5,7 @@ import { html, useEffect, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { navigate } from "../router.js";
-import { ActionButton, ArmedButton, Chip, note } from "../ui.js";
+import { ActionButton, ArmedButton, Chip, Pending, note } from "../ui.js";
 import { JobStatus, useServerJob } from "../jobs.js";
 
 const PATH = "/api/learning";
@@ -59,7 +59,7 @@ export default function Learning({ params }) {
   useEffect(() => { if (params.filter) setFilter(params.filter); }, [params.filter]);
   const pick = (value, q = query) => { setFilter(value); setQuery(q); try { localStorage.setItem(KEY, value); } catch (_) { /* сесія */ } };
   const learn = useServerJob({ kind: "archive_learning", start: () => request(`${PATH}/archive`, "POST"), onDone: () => refresh(PATH) });
-  if (!data) return html`<p class="muted">Завантаження…</p>`;
+  if (!data) return html`<${Pending} path=${PATH} lines=${5} />`;
   const need = data.min_confirmations, items = data.items || [];
   const q = query.trim().toLocaleLowerCase("uk");
   const shown = items.filter(item => matches(filter, item) && (!q || `${item.original} ${item.corrected}`.toLocaleLowerCase("uk").includes(q)));

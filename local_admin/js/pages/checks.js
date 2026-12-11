@@ -3,7 +3,7 @@ import { html, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
-import { ActionButton, Empty, Panel, Row, note } from "../ui.js";
+import { ActionButton, Empty, Panel, Pending, Row, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { stamp } from "../format.js";
 
@@ -28,7 +28,7 @@ function Kind({ kind }) {
 
 function History({ open }) {
   const history = useResource(open ? RESOLVED : null, 60000).data.value;
-  if (!history) return html`<p class="muted small">Завантаження…</p>`;
+  if (!history) return html`<${Pending} path=${RESOLVED} lines=${2} />`;
   async function restore(key) {
     await request("/api/suggestions/restore", "POST", { keys: [key] });
     await Promise.all([refresh(RESOLVED), refresh(ATTENTION)]);
@@ -55,7 +55,7 @@ export default function Checks() {
       <p class="muted small">Вимкнений вид не перевіряється у фоні й не з’являється в «Потребує уваги». «Готово» ховає лише поточні знахідки;
         нові того ж виду з’являться знову. Увімкнено: ${on} з ${kinds.length}.</p>
       <${JobStatus} task=${task} done=${r && html`<p class="ok-text small">Перевірено: пропозицій ${r.total}, нових ${r.new}.</p>`} />
-      ${!a ? html`<p class="muted small">Завантаження…</p>` : kinds.length ? html`<div class="check-kinds">${kinds.map(k => html`<${Kind} key=${k.kind} kind=${k} />`)}</div>`
+      ${!a ? html`<${Pending} path=${ATTENTION} lines=${2} />` : kinds.length ? html`<div class="check-kinds">${kinds.map(k => html`<${Kind} key=${k.kind} kind=${k} />`)}</div>`
         : html`<${Empty}>Видів перевірок немає.<//>`}
       <details id="attention-history" class="apron-details" onToggle=${e => setOpen(e.currentTarget.open)}>
         <summary>Історія рішень оператора${a?.suggestions_hidden ? ` (${a.suggestions_hidden})` : ""}</summary>

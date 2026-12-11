@@ -4,7 +4,7 @@ import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { ago, clock } from "../format.js";
-import { ActionButton, ArmedButton, note } from "../ui.js";
+import { ActionButton, ArmedButton, Pending, note } from "../ui.js";
 import { MODES, ROLES } from "../people.js";
 
 const TS = "/api/users/tailscale", LISTENERS = "/api/listeners";
@@ -140,7 +140,7 @@ export default function Users() {
   const users = useResource(path, 30000), ts = useResource(TS, 60000), listeners = useResource(LISTENERS, 15000);
   const data = users.data.value, tsData = ts.data.value, live = listeners.data.value;
   const reload = () => refresh(path);
-  if (!data) return html`<p class="muted">${users.error.value ? users.error.value.message || "Не вдалося завантажити користувачів." : "Завантаження…"}</p>`;
+  if (!data) return html`<${Pending} path=${path} lines=${4} />`;
   const identities = tsData?.items || [];
   const byUser = id => identities.filter(i => i.user_id === id);
   const devices = id => (live?.devices || []).filter(p => p.user_id === id);

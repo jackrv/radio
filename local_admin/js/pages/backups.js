@@ -3,7 +3,7 @@ import { html } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
-import { Chip, Panel, Row, StatTile } from "../ui.js";
+import { Chip, Panel, Pending, Row, StatTile } from "../ui.js";
 import { Icon } from "../icons.js";
 import { ago, now, num, size, stamp, storageSize } from "../format.js";
 
@@ -38,7 +38,7 @@ export default function Backups() {
         <${StatTile} label="Інших" value=${num(policy.manual_count)} extra=${`${storageSize(policy.manual_bytes)} · не видаляються`} />`}
       </div>`}
     </article>
-    ${items === undefined ? html`<p class="muted">Завантаження…</p>` : list.length > 0 && html`<${Panel} title=${html`<${Icon} name="clock" size=${18} />Усі копії`}
+    ${items === undefined ? html`<${Pending} path="/api/backups" />` : list.length > 0 && html`<${Panel} title=${html`<${Icon} name="clock" size=${18} />Усі копії`}
       actions=${html`<span class="head-note">${list.length} · ${size(total)}</span>`}>
       <div class="rows compact backup-rows">
         ${list.map((b, i) => html`<${Row} key=${b.name} tone=${i === 0 ? "new" : ""} icon=${html`<${Icon} name="backup" size=${16} />`}

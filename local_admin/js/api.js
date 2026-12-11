@@ -28,7 +28,9 @@ async function send(path, method, body, headers) {
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       const failure = new Error(typeof error.detail === "string" ? error.detail
-        : `HTTP ${response.status}. Оновіть сторінку або відкрийте панель командою --open.`);
+        : response.status >= 500 ? `Сервер зараз не відповів (HTTP ${response.status}). Спробуйте ще раз за хвилину.`
+        : [401, 403].includes(response.status) ? `Вхід у панель не підтверджено (HTTP ${response.status}). Оновіть сторінку; якщо не допомогло — нове посилання: ./r345 link.`
+        : `Запит не виконано (HTTP ${response.status}).`);
       failure.status = response.status;
       throw failure;
     }

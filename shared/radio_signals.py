@@ -90,7 +90,8 @@ class SignalDetector:
         self.pending = None
 
     def feed(self, frame):
-        info = self.last = analyze(frame, self.sample_rate)
+        # Зі зрізом гулу кадр несе й звук до фільтра: без нього тангенту не видно.
+        info = self.last = analyze(getattr(frame, "unfiltered", None) or frame, self.sample_rate)
         self.alert_run = self.alert_run + 1 if info.alert else 0
         if self.alert_run == ALERT_START_FRAMES:
             self.ptt_run, self.pending = 0, None

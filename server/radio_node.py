@@ -63,6 +63,9 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
         if status:
             log.warning("Стан аудіопотоку: %s", status)
         frame = capture_frame(apply_gain(indata, config.GAIN), frame_count, config.SR, time_info)
+        unfiltered = getattr(indata, "unfiltered", None)
+        if unfiltered is not None:   # зріз гулу: детектор сигналів рації дивиться на звук до нього
+            frame.unfiltered = apply_gain(unfiltered, config.GAIN)
         frames.put(frame)
         meter.add(frame)
 

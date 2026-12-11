@@ -55,11 +55,19 @@ class HighPass:
         return np.clip(np.rint(y), -32768, 32767).astype(np.int16).tobytes()
 
 
+class Filtered(bytes):
+    """Відфільтрований блок; ``unfiltered`` — той самий звук до фільтра (для детектора
+    сигналів рації: гул передачі нижче 200 Гц фільтр вирізає)."""
+
+
 def wrap(callback, sample_rate):
     """Callback PortAudio → той самий callback з відфільтрованим блоком."""
     flt = HighPass(sample_rate)
 
     def on_audio(indata, frame_count, time_info, status):
-        callback(flt.process(bytes(indata)), frame_count, time_info, status)
+        raw = bytes(indata)
+        block = Filtered(flt.process(raw))
+        block.unfiltered = raw
+        callback(block, frame_count, time_info, status)
 
     return on_audio

@@ -43,6 +43,7 @@ class SessionInput(BaseModel):
 
 class RoleSuggestion(BaseModel):
     text: str = Field(max_length=2000)
+    signal: Literal["ptt", "alert"] | None = None   # запис-сигнал рації (radio_signal)
 
 
 class TextCheck(BaseModel):

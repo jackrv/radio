@@ -63,10 +63,10 @@ jobs:
           node-version: "22"
 
       - name: Syntax check
-        # Скрипт панелі збирається з local_admin/js/*.js (як його віддає server/api/local_dashboard.py).
+        # Панель — ES-модулі local_admin/js/**/*.js (без збирання); vendor — сторонні бібліотеки.
         run: |
           for file in apps/miniapp/*.js; do node --check "$file"; done
-          node -e "new (require('vm').Script)(require('./tests/panel_source.cjs'))"
+          find local_admin/js -name '*.js' -print0 | xargs -0 -n1 node --check
 
       - name: JavaScript tests
         run: node --test tests/*.cjs

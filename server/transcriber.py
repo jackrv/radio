@@ -354,7 +354,7 @@ class Transcriber:
             return
         try:
             with runtime.timed("asr.event_processing"):
-                self.event_processor.process(text, pcm, raw_text=text)
+                self.event_processor.process(text, pcm, raw_text=text, signal=signal)
         except Exception:
             runtime.count("asr.event_error")
             self.log.exception("Помилка обробки події; продовжуємо прослуховування ефіру")

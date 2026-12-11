@@ -107,7 +107,7 @@ def test_signal_skips_whisper_and_uses_settings_text():
     worker.process_segment(segment)
     recognizer.transcribe.assert_not_called()
     worker.process_text.assert_not_called()
-    processor.process.assert_called_once_with("Синтетик 1", segment, raw_text="Синтетик 1")
+    processor.process.assert_called_once_with("Синтетик 1", segment, raw_text="Синтетик 1", signal="ptt")
 
 
 def test_empty_signal_text_means_archive_only():

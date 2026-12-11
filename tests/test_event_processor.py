@@ -345,3 +345,14 @@ def test_annotate_notes_roles_and_text_without_event_telegram_or_stream():
     save_event.assert_not_called()
     telegram.notify.assert_not_called()
     processor.fresh.assert_not_called()
+
+
+def test_ptt_signal_makes_its_callsign_the_sender():
+    from shared.callsigns import Callsigns
+    processor, save_event, _, _ = make_processor(callsigns=Callsigns.from_lines(["вишня: 210"]))
+    processor.process("Вишня 210", b"pcm", signal="ptt")
+    args = save_event.call_args[0]
+    assert (args[2], args[3]) == ("", "вишня 210"), "тангента — власна передача: «від», не «кому»"
+    processor, save_event, _, _ = make_processor(callsigns=Callsigns.from_lines(["вишня: 210"]))
+    processor.process("Вишня 210", b"pcm")
+    assert save_event.call_args[0][2] == "вишня 210", "звичайна фраза з одним позивним — як і раніше «кому»"

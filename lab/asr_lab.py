@@ -65,7 +65,11 @@ def split_of(created):
 
 
 def load_records(archive=ARCHIVE, *, statuses=None, labelled_only=False, split="all", limit=None, ids=None, profile=None):
-    """profile — лише цей канал запису (shared.capture_profiles): mac-mic, pi-webcam…"""
+    """profile — лише цей канал запису (shared.capture_profiles): mac-mic, pi-webcam…
+
+    Сигнали рації (data.radio_signal: писк тангенти, повідомлення) пропускаються завжди: у них
+    текст із налаштувань, а не мовлення — у навчанні це вчило б Whisper вигадувати позивний на писку.
+    """
     from shared.capture_profiles import profile_of
     with read_only(Path(archive) / "index.sqlite3") as db:
         db.row_factory = sqlite3.Row
@@ -76,6 +80,8 @@ def load_records(archive=ARCHIVE, *, statuses=None, labelled_only=False, split="
         item["data"] = json.loads(item["data"])
         item["split"] = split_of(item["created"])
         item["profile"] = profile_of(item["data"])
+        if item["data"].get("radio_signal"):
+            continue
         if statuses and item["status"] not in statuses:
             continue
         if labelled_only and item["label"] is None:

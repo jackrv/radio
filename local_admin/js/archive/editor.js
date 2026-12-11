@@ -148,7 +148,7 @@ function EditorImpl({ item: initial, active, codes, api }) {
     const timer = setTimeout(async () => {
       if (!speechLike(d.label) || !d.text.trim()) { setSuggestions([]); applyAutoRoles(null); return; }
       try {
-        const result = await request("/api/recordings/suggest-roles", "POST", { text: d.text });
+        const result = await request("/api/recordings/suggest-roles", "POST", { text: d.text, signal: itemRef.current.data?.radio_signal || null });
         setSuggestions(result.callsigns || []);
         applyAutoRoles(dRef.current.multi ? null : result.roles);
       } catch (_) { setSuggestions([]); }
@@ -342,7 +342,7 @@ function EditorImpl({ item: initial, active, codes, api }) {
             title=${`Клавіша ${key}`} onClick=${() => setCategory(value, true)}><kbd>${key}</kbd>${ROW_KIND[value]}</button>`)}
         </span>
         ${visible && (d.multi ? html`<span class="multi-badge" title="У тексті є «/»: ролі для такого запису не позначаються">Кілька передач у записі</span>`
-          : names.length > 0 && html`<div class="roles-table" title=${flags.current.rolesAutoApplied ? "Ролі підставлено: позивний після «я» — «Від», перед ним — «Кому». Змініть, якщо не так." : ""}>
+          : names.length > 0 && html`<div class="roles-table" title=${flags.current.rolesAutoApplied ? "Ролі підставлено: позивний після «я» — «Від», перед ним — «Кому»; позивний і одразу код доби — «Від». Змініть, якщо не так." : ""}>
             ${names.map(name => {
               const missing = !words(d.text).includes(words(name));
               return html`<div class="role-line" key=${name}>

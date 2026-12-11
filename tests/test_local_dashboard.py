@@ -401,6 +401,12 @@ def test_callsign_suggestions_and_roles_for_two_callsigns(local):
     assert two("Вишня 210, посилку отримав")=={"recipient":None,"sender":"вишня 210"}, "сам говорить, що отримав"
     assert two("Вишня 210, прийнято, прийом")=={"recipient":"вишня 210","sender":None}, "відповідають Вишні"
     assert two("Вишня 210, на звʼязку") is None, "інший зворот — оператор вирішує сам"
+    assert two("Вишня 210, 47 83, прийом")=={"recipient":None,"sender":"вишня 210"}, "сам називає код доби"
+    assert two("Вишня 210, 47 83")=={"recipient":None,"sender":"вишня 210"}, "і без «прийом»"
+    ptt=client.post("/api/recordings/suggest-roles",json={"text":"Вишня 210","signal":"ptt"},headers={"Origin":ORIGIN}).json()["roles"]
+    assert ptt=={"recipient":None,"sender":"вишня 210"}, "тангента — власна передача: позивний — «від»"
+    assert two("Вишня 210, Вишня 210, 47 83, прийом") is None, "двічі названий — виклик, не вгадуємо"
+    assert two("Вишня, 47 83, прийом") is None, "без номера позивний не певний"
     assert two("я Клен 300, 48 62, прийом")=={"recipient":None,"sender":"клен 300"}, "лише «я Х» — тільки «Від»"
     assert two("Вишня 210, дуб, я Клен 300, прийом")=={"recipient":None,"sender":"клен 300"}, "кілька адресатів — «Кому» не вгадуємо"
     assert two("Вишня 210, прийнято / я Клен 300") is None, "кілька передач — ролі не підставляються"

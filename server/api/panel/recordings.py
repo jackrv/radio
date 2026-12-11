@@ -57,7 +57,10 @@ def register(app, ctx):
         # без «я» — лише для двох різних позивних. Інакше оператор вирішує сам.
         roles = None
         from shared.text_check import has_several_transmissions
-        if items and not has_several_transmissions(payload.text):
+        if items and payload.signal == "ptt":
+            # Тангента — власна передача оператора: позивні тексту сигналу — «від».
+            roles = {"recipient": None, "sender": ", ".join(found)}
+        elif items and not has_several_transmissions(payload.text):
             from shared.analyzer import _SELF, split_roles
             to_found, from_found = split_roles(payload.text, callsigns)
             if _SELF.search(payload.text) and len(from_found) == 1:
@@ -69,8 +72,14 @@ def register(app, ctx):
                 # «Клен 15, посилку отримав» — говорить сам Клен 15 → «від» (17 із 17 збігів);
                 # «Клен 15, прийнято, прийом» — відповідають Клену 15 → «кому».
                 from shared.text_metrics import metric_words
+                from shared.analyzer import _header_callsigns
                 words, name = " ".join(metric_words(payload.text)), fmt(items[:1])
-                if "посилку отримав" in words:
+                header = _header_callsigns(payload.text, callsigns)
+                if header.found == items and header.message_digits and header.names == 1:
+                    # «Клен 15, 47 83, прийом» — сам називає код доби → «від» (як у приймачі, split_roles);
+                    # двічі названий «Клен 15, Клен 15, 47 83» — виклик → оператор вирішує сам.
+                    roles = {"recipient": None, "sender": name}
+                elif "посилку отримав" in words:
                     roles = {"recipient": None, "sender": name}
                 elif re.search(r"(?<!\w)прийнято(?!\w)", words):
                     roles = {"recipient": name, "sender": None}

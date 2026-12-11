@@ -64,7 +64,8 @@ class EventProcessor:
                 self.log.info("Відкинуто короткий хибний фрагмент: %s", text)
         return analysis
 
-    def process(self, text, pcm, raw_text=None):
+    def process(self, text, pcm, raw_text=None, signal=None):
+        """signal="ptt" — власна передача (тангента): позивні тексту — відправник, адресата немає."""
         from shared.recording_trace import note
         original = text
         analysis = self.annotate(text)
@@ -78,6 +79,9 @@ class EventProcessor:
         watch_str = fmt(watch_found)
         to_str = fmt(analysis.recipient)
         from_str = fmt(analysis.sender)
+        if signal == "ptt":
+            to_str, from_str = "", cs_str
+            note(predicted_recipient=to_str, predicted_sender=from_str)
 
         if analysis.rejected:
             return

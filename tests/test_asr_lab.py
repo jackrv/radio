@@ -359,3 +359,13 @@ def test_load_records_filters_by_capture_profile(tmp_path):
     rows = {r["id"]: r["profile"] for r in asr_lab.load_records(tmp_path / "recordings")}
     assert rows == {mac: "mac-mic", pi: "pi-webcam", cable: "pi-cable"}
     assert [r["id"] for r in asr_lab.load_records(tmp_path / "recordings", profile="pi-cable")] == [cable]
+
+
+def test_load_records_skips_radio_signals(tmp_path):
+    """Писк тангенти з текстом із налаштувань — не мовлення: ні в навчання, ні в оцінку."""
+    from shared.recordings import RecordingStore
+    store = RecordingStore(tmp_path / "recordings")
+    pcm = np.zeros(1600, "<i2").tobytes()
+    speech = store.save(pcm, 16000, {"status": "ready", "final_text": "Вишня 210, прийом"})
+    store.save(pcm, 16000, {"status": "ready", "radio_signal": "ptt", "final_text": "Вишня 210"})
+    assert [r["id"] for r in asr_lab.load_records(tmp_path / "recordings")] == [speech]

@@ -307,3 +307,23 @@ input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.75); curso
 
 /* Новий фільтр уже застосовано — старий перелік приглушено до відповіді. */
 .rec-rows.stale { opacity: .55; transition: opacity .12s .08s; pointer-events: none; }
+
+/* Над плеєром — помітніший фон вкладки (рішення власника 11.12: лишаємо нинішній плеєр). */
+.rec-deck { background: linear-gradient(180deg, rgba(184, 239, 134, .05), transparent 70%), #142130; border-color: #3a4c5e; }
+
+/* «Кому / Від» — якомога вище: праворуч від заголовка й типу запису (комп’ютер). */
+.shell:not(.phone) .rec-card { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; }
+.shell:not(.phone) .rec-head { grid-column: 1; grid-row: 1; }
+.shell:not(.phone) .rec-form, .shell:not(.phone) .rec-type { display: contents; }
+.shell:not(.phone) .type-seg { grid-column: 1; grid-row: 2; justify-self: start; align-self: start; }
+.shell:not(.phone) .rec-type > .roles-table, .shell:not(.phone) .rec-type > .multi-badge { grid-column: 2; grid-row: 1 / span 2; align-self: start;
+  width: 340px; max-width: none; margin: 0; }
+.shell:not(.phone) .rec-form > :not(.rec-type), .shell:not(.phone) .rec-card > :not(.rec-head):not(.rec-form) { grid-column: 1 / -1; }
+
+/* «Коди доби» приклеєно до поля тексту вкладкою, як у старій панелі. */
+.rec-text { gap: 0; }
+.text-head { align-items: flex-end; min-height: 0; }
+.text-head > .muted { padding-bottom: 4px; }
+.text-head .codes-apron { position: relative; z-index: 1; margin: 0 10px -1px 0; min-height: 24px; border-style: solid; border-bottom: 0;
+  border-radius: 7px 7px 0 0; background: #0e1722; }
+.text-head .codes-apron.missing { background: linear-gradient(rgba(240, 196, 108, .06), rgba(240, 196, 108, .06)), #0e1722; }

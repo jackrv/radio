@@ -88,6 +88,16 @@ def test_sources_hide_secrets(tmp_path):
     assert {"key": "RADIO_PTT", "value": "none"} in result["env"]
     assert "secret" not in repr(result)
     assert result["env_other"] == ["SOMETHING_ELSE"]
+    assert result["database"] == []
+
+
+def test_sources_list_only_changed_settings(tmp_path):
+    from shared.runtime_settings import read_runtime_settings, write_runtime_settings
+    db = tmp_path / "events.db"
+    make_db(db)
+    current = read_runtime_settings(db)
+    write_runtime_settings(db, {"COOLDOWN_S": current["defaults"]["COOLDOWN_S"] + 1}, current["revision"])
+    assert s.sources(tmp_path, db, tmp_path / ".env")["database"] == ["COOLDOWN_S"]
 
 
 def test_collect_survives_failing_step(tmp_path, monkeypatch):

@@ -139,7 +139,8 @@ def sources(root, db_path, env_file=None):
               for key, secret in ENV_KEYS.items() if env.get(key)]
     other = sorted(key for key, value in env.items() if value and key not in ENV_KEYS)
     try:
-        changed = sorted(read_runtime_settings(db_path)["values"])
+        current = read_runtime_settings(db_path)
+        changed = sorted(k for k, v in current["values"].items() if v != current["defaults"].get(k))
     except (sqlite3.Error, OSError):
         changed = []
     return {"env": in_env, "env_other": other, "database": changed}

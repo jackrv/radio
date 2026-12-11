@@ -90,7 +90,8 @@ def send(text, project_root):
     import config
     from shared.telegram_common import TelegramBase
     load_dotenv(Path(project_root) / ".env")
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    from shared.bot_settings import bot_token
+    token = bot_token(config.DB_PATH)
     if not token:
         return False
     thread = TelegramBase(token, 16000, config.DB_PATH, log).notify_admin_async(html.escape(text))

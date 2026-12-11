@@ -130,19 +130,17 @@ def main():
     from shared.recordings import RecordingStore
     from server.segment_spool import SegmentSpool
     from server.transcriber_factory import build_transcriber
-    from shared import conflict, home_marker
+    from shared import conflict
 
     load_dotenv(config.BASE_DIR / ".env")
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    from shared.bot_settings import bot_token
+    token = bot_token(config.DB_PATH)   # .env важливіший; інакше — збережений майстром у базі
     from server.tiny_recognizer import model_label, tiny_model
     tiny = tiny_model(config)
     configure_logging(token, starting_message="Розпізнавання: Whisper tiny.")
     log = logging.getLogger("radio")
     if tiny is None:
         raise SystemExit(f"Немає моделі Whisper tiny: {config.TINY_MODEL_DIR}")
-    other = home_marker.foreign(config.BASE_DIR)
-    if other:
-        conflict.stop(f"Дім на іншому пристрої ({other}): розпізнавання й бота тут не запущено")
     lock = acquire_instance_lock(place(Path(config.BASE_DIR), OWNER_LOCK))
     if lock is None:
         conflict.stop("Інший приймач уже працює з цією базою")
@@ -166,7 +164,7 @@ def main():
         telegram.archive_root = config.RECORDINGS_DIR
         bot = Bot(telegram, log)
     else:
-        log.warning("Telegram вимкнено: не задано TELEGRAM_BOT_TOKEN у .env")
+        log.warning("Telegram вимкнено: бота не під'єднано (панель → Налаштування → Майстер)")
     callsigns, commands, watch, prompt = load_dictionaries(config.DB_PATH, log)
     health = RecognitionHealth()
     from server.node_control import directory

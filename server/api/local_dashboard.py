@@ -22,7 +22,6 @@ import uvicorn
 
 import config
 from server.api.app import create_app
-from shared import home_marker
 from shared.sqlite_connection import get_db
 from shared.user_store import PERMISSIONS
 from shared.diagnostic_history import DiagnosticsHistory, history_directory
@@ -78,7 +77,6 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         (re.compile(r"/api/suggestions/sync-events"), "Запит на оновлення подій за еталонами"),
         (re.compile(r"/api/suggestions/(dismiss|restore)"), "Пропозиції: приховано / повернуто"),
         (re.compile(r"/api/suggestions/mute"), "Пропозиції: перевірку виду вимкнено / увімкнено"),
-        (re.compile(r"/api/devices/(mac|pi)/update"), "Оновлення коду: {0}"),
         (re.compile(r"/api/devices/(mac|pi)/audio"), "Звукові пристрої: {0}"),
         (re.compile(r"/api/text-lists/([a-z_]+)"), "Фільтри тексту: {0}"),
         (re.compile(r"/api/dictionaries/([a-z_]+)"), "Словник: {0}"),
@@ -134,10 +132,6 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
                   or request.url.path.startswith(tuple(f"/{f}/" for f in PANEL_FOLDERS)))
         if not public and not matches(request.cookies.get(cookie,""),session):
             return Response(status_code=401)
-        if (request.method not in ("GET","HEAD") and request.url.path.startswith("/api/")
-                and not re.match(r"/api/(devices|launcher)(/|$)", request.url.path)
-                and home_marker.foreign(root_of(db_path))):
-            return Response('{"detail":"Дім на іншому пристрої: дані змінюйте там"}',status_code=409,media_type="application/json")
         activity_payload=None
         if request.method not in ('GET','HEAD') and any(p.fullmatch(request.url.path) for p,_ in panel_actions):
             length=request.headers.get('content-length','0')
@@ -326,7 +320,7 @@ def main(argv=None):
     print("Відкрити: .venv/bin/python -m server.api.local_dashboard --open")
     if args.open:
         open_when_ready(url)
-    app = create_dashboard(config.DB_PATH,capability,recordings_dir=config.RECORDINGS_DIR,bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip() or "local-preview",suggestions=True,hosts=hosts,client_ok=client_ok)
+    app = create_dashboard(config.DB_PATH,capability,recordings_dir=config.RECORDINGS_DIR,bot_token=__import__("shared.bot_settings", fromlist=["bot_token"]).bot_token(config.DB_PATH) or "local-preview",suggestions=True,hosts=hosts,client_ok=client_ok)
     uvicorn.run(app,host=hosts[0] if hosts else "127.0.0.1",port=PORT,access_log=False,proxy_headers=False)
     return 0
 

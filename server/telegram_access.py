@@ -66,6 +66,15 @@ class AccessMixin:
                 self.log.warning("Відповідь на /start не підтверджена; команду залишено в чаті")
             return delivered
 
+        # Перший адміністратор із майстра: /start <одноразовий код>, поки адміністратора немає.
+        if len(words) > 1:
+            from shared.bot_settings import claim_admin
+            if claim_admin(self.db_path, sender["id"], words[1]):
+                self.log.info("Перший адміністратор зареєстрований через майстер")
+                reply("✅ Ви — адміністратор Radio 345. Запити на доступ нових користувачів надходитимуть сюди.",
+                      reply_markup=self._access_markup(user_chat))
+                return True
+
         state, role = register_request(self.db_path, sender)
         if state == "member":
             extra = "\nЗапити на доступ нових користувачів надходитимуть сюди." if role == "admin" else ""

@@ -107,7 +107,7 @@ def telegram_step(db_path, token):
     if not token:
         return step("telegram", "Telegram", TODO, "Бота ще не під'єднано", token=False, admin=admin)
     if not admin:
-        return step("telegram", "Telegram", TODO, "Бот є, адміністратора немає: напишіть боту /start",
+        return step("telegram", "Telegram", TODO, "Бот є, адміністратора ще немає",
                     token=True, admin=False)
     return step("telegram", "Telegram", DONE, "Бот і адміністратор є", token=True, admin=True)
 

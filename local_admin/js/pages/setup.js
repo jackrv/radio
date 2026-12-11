@@ -3,7 +3,7 @@
 // (server/setup_mode.py, домашня мережа до Tailscale): там доступна лише дія «Підключити Tailscale».
 import { html, useEffect, useState } from "../lib.js";
 import { request } from "../api.js";
-import { useResource } from "../store.js";
+import { refresh, useResource } from "../store.js";
 import { ActionButton, Chip, Meter, Panel, Row } from "../ui.js";
 import { Icon } from "../icons.js";
 
@@ -30,6 +30,45 @@ function TailscaleLogin() {
   </div>`;
 }
 
+// Крок Telegram у панелі: токен від BotFather → перевірка й збереження в базу → посилання з кодом
+// для першого адміністратора (адміністратором стає лише той, хто прийде за ним).
+function TelegramSetup({ step }) {
+  const [token, setToken] = useState("");
+  const [bot, setBot] = useState(null);
+  const [link, setLink] = useState(null);
+  const hasToken = step.details?.token, hasAdmin = step.details?.admin;
+  useEffect(() => {            // чекаємо, поки людина натисне Start у боті
+    if (!link || hasAdmin) return;
+    const id = setInterval(() => refresh("/api/setup"), 3000);
+    return () => clearInterval(id);
+  }, [link, hasAdmin]);
+  if (!hasToken) return html`<div class="setup-action" style="padding:2px 12px 6px">
+    <ol class="small muted" style="margin:4px 0 8px;padding-left:18px">
+      <li>Відкрийте в Telegram <a href="https://t.me/BotFather" target="_blank" rel="noopener"><b>@BotFather</b></a> і надішліть <code>/newbot</code>.</li>
+      <li>Дайте ботові назву, потім ім'я користувача, що закінчується на <code>bot</code>.</li>
+      <li>BotFather надішле токен вигляду <code>123456789:AA…</code> — скопіюйте його сюди.</li>
+    </ol>
+    <div class="stat-row" style="align-items:center">
+      <input type="text" style="flex:1;min-width:0" placeholder="Токен від BotFather" autocomplete="off" spellcheck="false"
+        value=${token} onInput=${e => { setToken(e.currentTarget.value); setBot(null); }} />
+      <${ActionButton} class="ghost" busyText="Перевіряю…" disabled=${!token.trim()}
+        onClick=${() => request("/api/setup/telegram/check", "POST", { token }).then(setBot)}>Перевірити<//>
+    </div>
+    ${bot && html`<p class="small ok-text">Бот знайдено: <b>@${bot.username}</b>${bot.name ? ` · ${bot.name}` : ""}</p>
+      <${ActionButton} busyText="Зберігаю…" onClick=${() => request("/api/setup/telegram/token", "POST", { token })
+        .then(r => { setToken(""); refresh("/api/setup"); if (!r.restarted) throw new Error("Токен збережено. Перезапустіть службу розпізнавання, щоб бот запрацював"); })}>Зберегти й запустити бота<//>`}
+  </div>`;
+  if (!hasAdmin) return html`<div class="setup-action" style="padding:2px 12px 6px">
+    ${link ? html`<p class="small">Відкрийте бота й натисніть <b>Start</b> — ви станете адміністратором:${" "}
+        <a href=${link.link} target="_blank" rel="noopener"><b>@${link.username}</b></a></p>
+        <p class="muted small">Посилання одноразове й діє 15 хвилин. Не пересилайте його: хто прийде за ним першим, той і адміністратор.</p>`
+      : html`<p class="muted small">Бот працює. Залишилося стати його адміністратором.</p>`}
+    <${ActionButton} class=${link ? "ghost" : ""} busyText="Готую посилання…"
+      onClick=${() => request("/api/setup/telegram/claim", "POST").then(setLink)}>${link ? "Нове посилання" : "Отримати посилання"}<//>
+  </div>`;
+  return null;
+}
+
 function Step({ step, index, mode }) {
   const [tone, label] = STATE[step.state] || STATE.unknown;
   const action = mode === "setup" && step.id === "tailscale" && step.state !== "done";
@@ -37,7 +76,8 @@ function Step({ step, index, mode }) {
     title=${`${index + 1}. ${step.title}`} text=${step.summary}>
     <${Chip} tone=${tone}>${label}<//>
   <//>
-  ${action && html`<${TailscaleLogin} />`}`;
+  ${action && html`<${TailscaleLogin} />`}
+  ${mode !== "setup" && step.id === "telegram" && step.state !== "done" && html`<${TelegramSetup} step=${step} />`}`;
 }
 
 function Sources({ sources }) {

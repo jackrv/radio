@@ -140,7 +140,6 @@
 /server/dictionary_setup.py
 /server/event_processor.py
 /server/flow.py
-/server/home_move.py
 /server/level_meter.py
 /server/live_gate.py
 /server/log_security.py
@@ -197,6 +196,7 @@
 /shared/audio.py
 /shared/audio_choice.py
 /shared/audio_devices.py
+/shared/bot_settings.py
 /shared/busy.py
 /shared/callsigns.py
 /shared/capture_profiles.py
@@ -217,14 +217,12 @@
 /shared/event_store.py
 /shared/experiments.py
 /shared/highpass.py
-/shared/home_marker.py
 /shared/instance_lock.py
 /shared/lab_notify.py
 /shared/lab_queue.py
 /shared/lab_results.py
 /shared/listener_sessions.py
 /shared/llm_safety.py
-/shared/mac_service.py
 /shared/management/__init__.py
 /shared/management/common.py
 /shared/management/learning.py
@@ -241,7 +239,6 @@
 /shared/private_files.py
 /shared/process_guard.py
 /shared/ptt_key.py
-/shared/pull_backup.py
 /shared/r345_control.py
 /shared/radio_access.py
 /shared/radio_signals.py

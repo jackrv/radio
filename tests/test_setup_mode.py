@@ -40,12 +40,15 @@ def test_app_serves_page_status_and_static_without_secrets(tmp_path, monkeypatch
     calls = []
     monkeypatch.setattr(ss, "collect", lambda root, db, token: calls.append(token) or
                         {"steps": [], "sources": {"env": [{"key": "TELEGRAM_BOT_TOKEN", "value": "задано"}]}, "ready": False})
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    (tmp_path / ".env").write_text("TELEGRAM_BOT_TOKEN=123:secret\n")
     status = {"BackendState": "NeedsLogin"}
     mode = m.SetupMode(status_fn=lambda: status, start_login=lambda: None, capability="k" * 43)
     client = TestClient(m.create_app(mode, db_path=tmp_path / "x.db", root=tmp_path))
     assert "pages/setup.js" in client.get("/").text
     body = client.get("/api/setup").json()
-    assert body["mode"] == "setup" and body["sources"]["env"] == [] and calls == [""]
+    assert body["mode"] == "setup" and body["sources"]["env"] == [] and calls == ["123:secret"]
+    assert "secret" not in client.get("/api/setup").text
     assert client.get("/js/pages/setup.js").status_code == 200
     assert client.get("/js/../../config.py").status_code == 404
     assert client.get("/api/../config.py").status_code == 404

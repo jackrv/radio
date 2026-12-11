@@ -1,17 +1,17 @@
-# Mac для розробки: увесь репозиторій; бот вимкнено, щоб не подвоїти бота Pi.
-description = "Mac: розробка й лабораторія"
-processes = ["node", "asr", "panel", "api", "worker", "lab", "tunnel"]
-# Публічна адреса API відкривається лише явно: ./r345 up --only api tunnel
-manual = ["tunnel"]
+# Mac: той самий стек, що на Pi (ефір, tiny, бот, панель, API Mini App), плюс лабораторія MLX.
+# Одночасно працює лише один пристрій: другий бот зупиняє свою службу (shared/conflict.py).
+description = "Mac: система й лабораторія"
+processes = ["node", "asr", "panel", "api", "lab", "tunnel"]
+# Публічна адреса API — лише явно: ./r345 up --only node asr panel api tunnel
+manual = ["api", "tunnel"]
 requirements = "deploy/requirements/dev.txt"
-bot = false
+bot = true
 full_checkout = true
 
 [env]
-# Увесь ланцюжок на одному Mac: вузол Whisper лише на loopback.
-RADIO_SPOOL = "1"
+RADIO_INPUT_DEVICE = "USB"
 RADIO_PTT = "none"
-RADIO_ASR_HOST = "127.0.0.1"
-RADIO_ASR_URL = "http://127.0.0.1:8347"
+RADIO_SPOOL = "1"
+RADIO345_PANEL_HOST = "tailscale"
 
 [required_env]

@@ -128,7 +128,7 @@ def test_unknown_profile_process_and_missing_env():
     with pytest.raises(SystemExit):
         radio345.load_profile("немає")
     with pytest.raises(SystemExit):
-        radio345.selected(radio345.load_profile("mac-worker"), ["panel"])
+        radio345.selected(radio345.load_profile("pi"), ["worker"])
     pi = radio345.load_profile("pi")
     assert radio345.missing_env(pi, {}) == []   # tiny на Pi: адреса Mac не обов'язкова
     fake = {"required_env": {"RADIO_X": "опис"}}
@@ -273,17 +273,11 @@ def test_foreign_lock_blocks_r345_and_is_not_stopped_by_it(tmp_path, capsys):
         os.close(old)
 
 
-def test_plain_up_uses_env_choice_and_respects_home(tmp_path):
-    from shared import home_marker
-    profile = radio345.load_profile("mac-all")
-    chosen = {"RADIO345_ONLY": "worker node asr panel api tunnel"}
+def test_plain_up_uses_env_choice(tmp_path):
+    profile = radio345.load_profile("mac-dev")
+    chosen = {"RADIO345_ONLY": "node asr panel api tunnel"}
     assert "tunnel" not in radio345.default_processes(profile, tmp_path, {}), "без явного вибору публічної адреси немає"
-    assert set(radio345.default_processes(profile, tmp_path, chosen)) == {"worker", "node", "asr", "panel", "api", "tunnel"}
-    other = "pi" if home_marker.this_device() == "mac" else "mac"
-    home_marker.write(tmp_path, other, 1)
-    assert set(radio345.default_processes(profile, tmp_path, chosen)) == {"worker"}
-    home_marker.write(tmp_path, home_marker.this_device(), 2)
-    assert "asr" in radio345.default_processes(profile, tmp_path, chosen)
+    assert set(radio345.default_processes(profile, tmp_path, chosen)) == {"node", "asr", "panel", "api", "tunnel"}
     with pytest.raises(SystemExit):
         radio345.default_processes(profile, tmp_path, {"RADIO345_ONLY": "невідомий"})
 
@@ -294,7 +288,6 @@ def doctor(monkeypatch, capsys, remote, ios="Встановлено: 1 дн. т�
     from server import devices
     from shared import pull_backup
     monkeypatch.setattr(radio345, "show_status", lambda control, title="": 0)
-    monkeypatch.setattr(radio345, "service_root", lambda: None)
     monkeypatch.setattr(devices, "pi_host", lambda env: "pi@test")
     monkeypatch.setattr(devices, "remote", lambda host: remote)
     monkeypatch.setattr(devices, "code_hash", lambda: "same")
@@ -316,36 +309,9 @@ def test_doctor_backup_freshness(monkeypatch, age, healthy):
     from shared import pull_backup
     from types import SimpleNamespace
     monkeypatch.setattr(radio345, "base_environment", lambda _: {})
-    monkeypatch.setattr(radio345, "service_root", lambda: None)
     monkeypatch.setattr(pull_backup, "overview", lambda: {"count": int(age is not None), "keep": 3, "age_h": age})
     rows = radio345.mac_rows(lambda *a, **k: SimpleNamespace(stdout=""))
     assert next(row[0] for row in rows if row[1] == "Копії Pi") is healthy
-
-
-def test_doctor_prefers_fresh_service_backup(monkeypatch, tmp_path):
-    from shared import pull_backup
-    from types import SimpleNamespace
-    monkeypatch.setattr(radio345, "base_environment", lambda _: {})
-    monkeypatch.setattr(radio345, "service_root", lambda: tmp_path)
-    monkeypatch.setattr(pull_backup, "overview", lambda out=None: {"count": 1, "keep": 3, "age_h": 1 if out else 230})
-    rows = radio345.mac_rows(lambda *a, **k: SimpleNamespace(stdout=""))
-    row = next(row for row in rows if row[1] == "Копії Pi")
-    assert row[0] is True and "1 год" in row[2]
-
-
-def test_doctor_in_sparse_worker_without_pi_manifest(monkeypatch, tmp_path):
-    from server import devices
-    from shared import pull_backup
-    from types import SimpleNamespace
-    monkeypatch.setattr(radio345, "base_environment", lambda _: {"RADIO345_PI_SSH": "pi@test"})
-    monkeypatch.setattr(radio345, "service_root", lambda: None)
-    monkeypatch.setattr(devices, "remote", lambda _: {"reachable": True, "processes": {}, "code": "remote"})
-    original = devices.code_hash
-    monkeypatch.setattr(devices, "code_hash", lambda: original(tmp_path))
-    monkeypatch.setattr(pull_backup, "overview", lambda: {"count": 1, "keep": 3, "age_h": 1})
-    rows = radio345.mac_rows(lambda *a, **k: SimpleNamespace(stdout=""))
-    assert next(row for row in rows if row[1] == "Код на Pi")[0] is None
-    assert any(row[1] == "Копії Pi" for row in rows)
 
 
 def test_worker_doctor_checks_remote_data_without_local_marker(monkeypatch):
@@ -388,7 +354,7 @@ def test_table_aligns_columns_and_marks():
 def test_help_lists_every_command(words, capsys):
     assert radio345.main(words) == 0
     out = capsys.readouterr().out
-    for command in ("up", "check", "status", "stop", "restart", "pause-model", "resume-model", "doctor", "update", "service", "move-data", "link", "home"):
+    for command in ("up", "check", "status", "stop", "restart", "doctor", "update", "service", "move-data", "link", "home"):
         assert command in out
     assert "usage:" not in out
 
@@ -449,37 +415,19 @@ def test_update_order_and_stop_on_failure(monkeypatch):
     done, result = [], {"mac": 0}
     monkeypatch.setattr(radio345, "update_mac", lambda updater=None: done.append("mac") or result["mac"])
     monkeypatch.setattr(radio345, "update_pi", lambda updater=None: done.append("pi") or 0)
-    monkeypatch.setattr(radio345, "update_service", lambda updater=None: done.append("service") or 0)
-    assert radio345.update() == 0 and done == ["mac", "service", "pi"]
+    assert radio345.update() == 0 and done == ["mac", "pi"]
     done.clear()
     result["mac"] = 1
-    assert radio345.update() == 1 and done == ["mac", "service"], "служба бере закомічене й без GitHub; Pi — ні"
+    assert radio345.update() == 1 and done == ["mac"], "без нового коду Mac Pi не оновлюється"
     done.clear()
     assert radio345.update("pi") == 0 and done == ["pi"]
 
 
-def test_worker_update_skips_pi_and_explicit_pi_fails_safely(monkeypatch, tmp_path, capsys):
-    from server import devices
-    monkeypatch.setattr(radio345, "ROOT", tmp_path)
-    monkeypatch.setattr(radio345.sys, "platform", "darwin")
-    calls = []
-    monkeypatch.setattr(radio345, "update_mac", lambda _: calls.append("mac") or 0)
-    monkeypatch.setattr(radio345, "update_service", lambda _: calls.append("service") or 0)
-    monkeypatch.setattr(devices, "remote", lambda _: pytest.fail("Worker must not deploy to Pi"))
-    assert radio345.update() == 0
-    assert calls == ["mac", "service"]
-    assert "пропущено" in capsys.readouterr().out
-    assert radio345.update("pi") == 1
-    assert "повного репозиторію" in capsys.readouterr().out
-
-
 def test_named_sets_expand_and_unknown_name_lists_them():
-    profile = radio345.load_profile("mac-all")
-    assert set(radio345.selected(profile, ["whisper"])) == {"worker", "panel"}
+    profile = {"processes": ["node", "asr", "panel", "tunnel"], "manual": ["tunnel"],
+               "sets": {"home": ["node", "asr", "panel"], "home-miniapp": ["node", "asr", "panel", "tunnel"]}}
     assert "tunnel" in radio345.selected(profile, ["home-miniapp"]) and "tunnel" not in radio345.selected(profile, ["home"])
-    for name in profile["sets"]:
-        assert "panel" in radio345.selected(profile, [name])
-    with pytest.raises(SystemExit, match="whisper"):
+    with pytest.raises(SystemExit, match="home"):
         radio345.selected(profile, ["невідомий"])
 
 

@@ -8,7 +8,7 @@ from shared.audio import prepare_audio
 from shared.analyzer import is_low_confidence_short, looks_like_garbage, strip_dictionary_echo
 from shared.callsigns import normalize
 from shared.diagnostics import runtime
-from shared.whisper_result import RecognizerUnavailable, is_looped
+from shared.whisper_result import is_looped
 
 
 class Transcriber:
@@ -52,7 +52,6 @@ class Transcriber:
         self.echo_min_run = 3
         self._whisper_called = False
         self._whisper_failed = False
-        self._unavailable = False
         self.recognizer = recognizer
         self.process_text = process_text
         self.event_processor = event_processor
@@ -104,18 +103,12 @@ class Transcriber:
         trace = {"predicted_recipient": "", "predicted_sender": "", "roles_parsed": False} if self.recorder is not None else None
         token = _trace.set(trace)
         span = {}
-        self._unavailable = False
         try:
             with runtime.asr_segment(pcm, self.sample_rate, self.segments) as span:
                 self._process_segment(pcm, deferred_id)
         finally:
             _trace.reset(token)
-            if self._unavailable:
-                if deferred_id is None:
-                    self._store_deferred(pcm)   # накопичений запис і так лишається deferred
-                else:
-                    self._deferred_idle_until = time.monotonic() + 10
-            elif trace is not None and not self.abandon_event.is_set():
+            if trace is not None and not self.abandon_event.is_set():
                 from shared.diagnostics import _ASR_RECORD_FIELDS
                 trace.update({key: value for key, value in span.items() if key in _ASR_RECORD_FIELDS})
                 with runtime.lock:
@@ -219,12 +212,6 @@ class Transcriber:
                 "start", "end", "text", "avg_logprob", "no_speech_prob", "compression_ratio", "temperature") if k in segment}
                 for segment in (result.get("segments", []) if isinstance(result, dict) else [])]
             note(raw_text=raw_text, whisper_segments=whisper_segments)
-        except RecognizerUnavailable:
-            # Вузол розшифровки (Mac) спить чи зайнятий: це не помилка моделі, фразу відкладаємо.
-            self._whisper_called = False
-            self._unavailable = True
-            runtime.count("asr.recognizer_unavailable")
-            return
         except Exception:
             self._whisper_failed = True
             runtime.asr_status("whisper_error")
@@ -401,8 +388,7 @@ class Transcriber:
         self._dry = True
         try:
             self.process_segment(pcm, deferred_id=record_id)
-            if not self._unavailable:
-                runtime.count("asr.deferred_done")
+            runtime.count("asr.deferred_done")
         except sqlite3.Error:
             # Запис звуку лишається deferred: збій індексу не є помилкою Whisper.
             runtime.count("asr.deferred_store_error")

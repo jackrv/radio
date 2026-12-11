@@ -50,14 +50,6 @@ def test_error_series_alerts(world):
     assert "5 фразах" in world.sent[0]
 
 
-def test_unavailable_mac_is_not_a_recognition_failure(world):
-    for _ in range(20):
-        world.health.started()
-        world.health.finished(None)
-    world.alerts.tick()
-    assert world.sent == []
-
-
 def test_node_without_input_alerts_after_delay(world):
     for _ in range(int(NODE_DOWN_S // 5) + 2):
         world.node("stopped")
@@ -119,25 +111,6 @@ def test_node_writes_gap_to_state(tmp_path):
     node.record_gap(120)
     node.publish()
     assert json.loads((tmp_path / "state.json").read_text())["gap"] == {"seconds": 120.0, "at": 77.0}
-
-
-def test_mac_offline_alert_is_off_by_default_and_optional(tmp_path):
-    silent = World(tmp_path, offline_since=lambda: 0.0)
-    silent.go(90000)
-    silent.alerts.tick()
-    assert silent.sent == []
-    since = [0.0]
-    loud = World(tmp_path, offline_since=lambda: since[0], offline_alert_s=1800)
-    loud.go(1700)
-    loud.alerts.tick()
-    assert loud.sent == []
-    loud.go(200)
-    loud.alerts.tick()
-    loud.alerts.tick()
-    assert len(loud.sent) == 1
-    since[0] = None
-    loud.alerts.tick()
-    assert "знову доступний" in loud.sent[1]
 
 
 def test_failed_delivery_does_not_stop_checks(tmp_path):

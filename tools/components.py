@@ -18,18 +18,17 @@ PROCESSES = {
     "panel": ("server", ("server.api.local_dashboard",)),
     "api": ("server", ("server.api.app", "server.api.local_server")),
     "tunnel": ("server", ("server.miniapp_tunnel",)),
-    "worker": ("worker", ("worker.asr_worker",)),
     "lab": ("lab", ("lab.asr_lab", "lab.whisper_finetune", "lab.text_replay", "lab.analysis")),
 }
 # Не входять до жодного нового процесу: нинішній моноліт Mac, обслуговування, разові інструменти.
 LEGACY_ENTRIES = ("radio345", "tools.manage_database", "tools.diagnose")
-FOLDERS = ("shared", "server", "worker", "lab")
+FOLDERS = ("shared", "server", "lab")
 MLX = ("mlx", "mlx_whisper", "mlx_lm")
 
 
 def modules(root=ROOT):
     result = {}
-    for top in ("shared", "server", "worker", "lab", "tools"):
+    for top in ("shared", "server", "lab", "tools"):
         for path in sorted((root / top).rglob("*.py")):
             if "__pycache__" not in path.parts:
                 result[".".join(path.relative_to(root).with_suffix("").parts).removesuffix(".__init__")] = path
@@ -101,7 +100,7 @@ def main(argv=None):
         return 0
     for name, ms in process_closures(inner).items():
         print(f"{name:7} {len(ms):3} модулів")
-    for folder in ("shared", "server", "worker", "lab", "legacy"):
+    for folder in ("shared", "server", "lab", "legacy"):
         print(f"{folder + '/':8} {sum(f == folder for f in placed.values()):3}")
     return 0
 

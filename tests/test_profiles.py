@@ -39,9 +39,10 @@ def test_profile_is_valid(name):
     assert not {k for k in {**data["env"], **data["required_env"]} if "TOKEN" in k or "SECRET" in k}
 
 
-def test_bot_runs_only_in_home_profiles():
-    """Бот — лише там, де живе система: на Pi або, замість неї, на одному Mac."""
-    assert [n for n in profiles.names() if profiles.load(n)["bot"]] == ["mac-all", "pi"]
+def test_every_profile_runs_the_same_stack():
+    """Будь-який пристрій запускає той самий стек із ботом; другий бот зупиняє свою службу."""
+    stacks = {n: [p for p in profiles.load(n)["processes"] if p != "lab"] for n in profiles.names()}
+    assert all(profiles.load(n)["bot"] for n in stacks) and len({tuple(v) for v in stacks.values()}) == 1
 
 
 @pytest.mark.parametrize("name", SPARSE)

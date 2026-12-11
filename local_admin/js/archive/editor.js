@@ -399,12 +399,6 @@ function EditorImpl({ item: initial, active, codes, api }) {
       ? `✎ Правка в Mini App: ${c.name} · ${new Date(c.ts * 1000).toLocaleString("uk-UA")}: «${c.from}» → «${c.to}»`
       : `✎ Відкрито й збережено без змін: ${c.name} · ${new Date(c.ts * 1000).toLocaleString("uk-UA")}`}</p>`)}
     ${!it.corrections && it.reference_source === "miniapp" && html`<p class="recording-edit small muted">✎ Еталон із правки в Mini App (автор невідомий: до журналу дій)</p>`}
-    ${it.shadow && html`<div class="recording-comparison">
-      <p class="recording-raw"><strong>Mac</strong> ${data.final_text || "Текст відсутній"}</p>
-      <p class="recording-raw"><strong>Pi · tiny</strong> ${it.shadow.text || "Текст відсутній"}
-        ${it.shadow.text?.trim() && html`<button type="button" class="ghost small-button" aria-label="Підставити текст із Pi"
-          onClick=${() => { update({ label: "speech", text: it.shadow.text }); setTimeout(() => input.current?.focus()); }}>Підставити</button>`}</p>
-    </div>`}
     </div>
     <div class="rec-apron">
       <div class="apron-raw">
@@ -419,7 +413,6 @@ function EditorImpl({ item: initial, active, codes, api }) {
         <p>Вихід конвеєра: ${data.final_text || "Не передано далі"}</p>
         <p class="muted small">Розбір програми — кому: ${role("predicted_recipient")} · від кого: ${role("predicted_sender")}</p>
         <p class="muted small">${qualityText}</p>
-        ${it.shadow?.raw_text && it.shadow.raw_text !== it.shadow.text && html`<p class="recording-raw"><strong>Сирий текст tiny</strong> ${it.shadow.raw_text}</p>`}
         <pre>${JSON.stringify(data, null, 2)}</pre>
       </details>
     </div>

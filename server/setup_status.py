@@ -18,7 +18,7 @@ DONE, TODO, SKIP, UNKNOWN = "done", "todo", "skip", "unknown"
 
 # Ключі .env, які мають переїхати в базу чи панель (секрети показуємо лише як «задано»).
 ENV_KEYS = {
-    "TELEGRAM_BOT_TOKEN": True, "TELEGRAM_CHAT_ID": False, "RADIO_ASR_URL": False,
+    "TELEGRAM_BOT_TOKEN": True, "TELEGRAM_CHAT_ID": False,
     "RADIO_INPUT_DEVICE": False, "RADIO_OUTPUT_DEVICE": False, "RADIO_CAPTURE_PROFILE": False,
     "RADIO_PTT": False, "RADIO345_NGROK_URL": False, "RADIO_STREAM_MODE": False,
     "RADIO_STREAM_LISTENER_LOGINS": False, "RADIO345_PI_SSH": False,

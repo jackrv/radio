@@ -62,7 +62,7 @@ def test_missing_codes_database_means_no_prompt(tmp_path):
     assert model.calls[0]["initial_prompt"] is None
 
 
-def test_build_recognizer_prefers_tiny_when_model_is_present(tmp_path, monkeypatch):
+def test_build_recognizer_uses_tiny(tmp_path):
     from types import SimpleNamespace
     from server import transcriber_factory
     from server.tiny_recognizer import model_label, tiny_model, whisper_model
@@ -70,13 +70,11 @@ def test_build_recognizer_prefers_tiny_when_model_is_present(tmp_path, monkeypat
     model.mkdir()
     cfg = SimpleNamespace(LANGUAGE="uk", SR=16000, MODEL_REPO="mlx", DB_PATH=str(tmp_path / "e.db"),
                           TINY_MODEL_DIR=model, TINY_THREADS=2)
-    monkeypatch.setenv("RADIO_ASR_URL", "http://127.0.0.1:9")
     log = SimpleNamespace(info=lambda *a: None, warning=lambda *a: None)
-    assert tiny_model(cfg) is None and whisper_model(cfg) == ("mlx", "Mac")
-    assert type(transcriber_factory.build_recognizer(cfg, "", log)).__name__ == "RemoteRecognizer"
+    assert tiny_model(cfg) is None and whisper_model(cfg) is None
     (model / "model.bin").write_bytes(b"x")
     recognizer = transcriber_factory.build_recognizer(cfg, "", log)
     assert type(recognizer).__name__ == "TinyRecognizer" and recognizer.db_path == cfg.DB_PATH
     assert model_label(model) == "whisper-tiny"
     (model / "VERSION").write_text("v5\n")
-    assert model_label(model) == "whisper-tiny:v5" and whisper_model(cfg) == ("whisper-tiny:v5", "Pi")
+    assert model_label(model) == "whisper-tiny:v5" and whisper_model(cfg) == "whisper-tiny:v5"

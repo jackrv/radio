@@ -124,7 +124,7 @@ def test_factory_uses_configured_db_for_word_corrections(
     )
 
     monkeypatch.setattr(
-        "shared.recognition.WhisperRecognizer",
+        "server.tiny_recognizer.TinyRecognizer",
         Mock(),
     )
 

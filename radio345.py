@@ -6,7 +6,6 @@
     ./r345 restart [panel …]                       # перезапустити всі або вибрані процеси
     ./r345 check                                   # що запуститься й чого бракує
     ./r345 doctor                                  # перевірити все
-    ./r345 pause-model [--minutes 120]             # віддати модель вузла лабораторії; resume-model — повернути
 
 Кожен процес окремий: падіння одного не зупиняє інші, він перезапускається з паузою.
 Якщо зникне сам наглядач, process_guard зупинить служби. На Pi процеси веде systemd (deploy/hub).
@@ -32,7 +31,6 @@ from shared.r345_control import Control
 ROOT = Path(__file__).resolve().parent
 PROFILES = ROOT / "deploy" / "profiles"
 COMMANDS = {
-    "worker": ("-m", "worker.asr_worker"),
     "node": ("-m", "server.radio_node"),
     "asr": ("-m", "server.asr_service"),
     "api": ("-m", "server.api.local_server"),
@@ -79,11 +77,7 @@ def selected(profile, only=()):
 
 
 def default_processes(profile, root=None, environ=None):
-    """`up` без параметрів: RADIO345_ONLY з .env. Дім на іншому пристрої — лише модель (решту не пустить conflict)."""
-    if home_marker.foreign(root or ROOT):
-        away = [p for p in ("worker",) if p in profile["processes"]]
-        if away:
-            return selected(profile, away)
+    """`up` без параметрів: RADIO345_ONLY з .env."""
     wanted = (base_environment({}) if environ is None else environ).get("RADIO345_ONLY", "").split()
     return selected(profile, wanted)
 
@@ -313,49 +307,6 @@ def restart(control, names, timeout=GRACE_S + 20):
     return 1
 
 
-def lock_root():
-    from shared.model_pause import model_root
-    return model_root(ROOT, base_environment({}))
-
-
-def pause_model(minutes, root=ROOT, timeout=90.0):
-    from shared.model_pause import MAX_PAUSE_S, ModelPause
-    pause = ModelPause(root)
-    if not pause.worker_running():
-        print("Вузол розшифровки не запущено: модель у ньому не тримається")
-        return 3
-    if not 0 < minutes * 60 <= MAX_PAUSE_S - 1:
-        print(f"Строк — від 1 до {MAX_PAUSE_S // 60 - 1} хв")
-        return 2
-    pause.start(time.time() + minutes * 60)
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if pause.ready():
-            print(f"Модель вільна на {minutes} хв; фрази відкладаються. Повернути: ./r345 resume-model")
-            return 0
-        time.sleep(0.3)
-    pause.stop()
-    print("Вузол не підтвердив звільнення моделі; запит скасовано")
-    return 1
-
-
-def resume_model(root=ROOT, timeout=120.0):
-    from shared.model_pause import ModelPause
-    pause = ModelPause(root)
-    pause.stop()
-    if not pause.worker_running():
-        print("Вузол розшифровки не запущено")
-        return 3
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if pause.restored():
-            print("Модель повернуто, розпізнавання працює")
-            return 0
-        time.sleep(0.3)
-    print("Модель ще зайнята (лабораторія?): вузол забере її, щойно звільниться")
-    return 1
-
-
 def capture(run, command):
     try:
         return run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60).stdout
@@ -409,10 +360,7 @@ def mac_rows(run):
         state = devices.remote(host)
         if state.get("reachable"):
             on = [n for n, p in state["processes"].items() if p["alive"]]
-            try:
-                local_code = devices.code_hash()
-            except OSError:
-                local_code = None   # скорочена поставка worker не містить файлів Pi
+            local_code = devices.code_hash()
             same = bool(local_code) and state.get("code") == local_code
             code_text = ("як на Mac" if same else "інший: «Оновити код Pi» в панелі") if local_code else "не порівняно: у цій поставці немає повного коду Pi"
             rows += [(True, "Pi", "працює: " + (", ".join(on) or "нічого")),
@@ -426,11 +374,6 @@ def mac_rows(run):
     if "Агент" in ios:
         rows.append((ios["Агент"] == "увімкнено", "Продовження підпису", ios["Агент"]))
     info = pull_backup.overview()
-    root = service_root()
-    if root:
-        service_info = pull_backup.overview(place(root, ".local-backups") / "pi")
-        if service_info["age_h"] is not None and (info["age_h"] is None or service_info["age_h"] < info["age_h"]):
-            info = service_info
     fresh = info["age_h"] is not None and 0 <= info["age_h"] < pull_backup.STALE_H
     rows.append((True if fresh else False, "Копії Pi", f"{info['count']} з {info['keep']}"
                  + (f", остання {info['age_h']:.0f} год тому" if info["age_h"] is not None else "")))
@@ -508,21 +451,16 @@ def follow(updater, refused):
         time.sleep(0.5)
 
 
-def update(target="all", mac=None, pi=None, whisper=None):
-    """Mac — з GitHub, служба Whisper і Pi — той самий коміт, напряму з цієї папки."""
+def update(target="all", mac=None, pi=None):
+    """Mac — з GitHub, Pi — той самий коміт."""
     if sys.platform != "darwin":
         print("Оновлення запускають з Mac: ./r345 update там або кнопка в панелі")
         return 1
     code = 0
     if target in ("all", "mac"):
         code = update_mac(mac)
-        # Служба бере закомічене з цієї папки, навіть якщо тут є незакомічені правки.
-        code = update_service(whisper) or code
     if target in ("all", "pi") and code == 0:
-        if target == "all" and not (ROOT / "deploy/profiles/pi.files").is_file():
-            print("Pi: пропущено — оновлюйте з повного репозиторію на Mac, не з папки служби Whisper")
-        else:
-            code = update_pi(pi)
+        code = update_pi(pi)
     return code
 
 
@@ -540,42 +478,9 @@ def update_mac(updater=None):
     return 0
 
 
-def service_root():
-    """Окрема папка служби Whisper (RADIO_ASR_LOCK_ROOT), якщо це інший checkout; інакше None."""
-    root = lock_root()
-    try:
-        other = root.resolve() != ROOT.resolve()
-    except OSError:
-        return None
-    return root if other and (root / ".git").exists() and (root / "r345").is_file() else None
-
-
-def update_service(updater=None):
-    """Служба Whisper (~/radio345-mac) = коміт main цієї папки, як Pi; без GitHub."""
-    from server import mac_update
-    root = service_root()
-    if root is None and updater is None:
-        return 0
-    print("Служба Whisper", flush=True)
-    updater = updater or mac_update.MacUpdate(root, control=Control(place(root, ".radio345-launcher")),
-                                              source=str(ROOT), python=str(root / ".venv" / "bin" / "python"))
-    current = follow(updater, mac_update.UpdateError)
-    if current is None or current["phase"] != "done":
-        if current is not None:
-            print(f"  не оновлено: {current.get('error', 'невідома помилка')}")
-        return 1
-    print("  оновлено, Whisper перезапускається" if current.get("changed") else "  вже той самий код")
-    if current.get("supervisor"):
-        print(f"  змінився сам r345: cd {root} && ./r345 service off && ./r345 service on")
-    return 0
-
-
 def update_pi(updater=None):
     """Pi сама бере main із GitHub (коміт Mac має бути запушений). Те саме, що кнопка «Оновити код Pi»."""
     from server import devices, pi_update
-    if not (ROOT / "deploy/profiles/pi.files").is_file():
-        print("Pi: оновлення недоступне в папці служби Whisper; запустіть ./r345 update pi з повного репозиторію на Mac")
-        return 1
     host = devices.pi_host(base_environment({}))
     if not host:
         print("Pi\n  не налаштовано RADIO345_PI_SSH")
@@ -721,7 +626,7 @@ HELP = """Radio 345
   ./r345 up                 запустити; що саме — RADIO345_PROFILE і RADIO345_ONLY у .env
   ./r345 stop               зупинити все (або Ctrl+C)
   ./r345 status             що працює
-  ./r345 restart [служба]   перезапустити: worker, node, asr, api, panel, tunnel
+  ./r345 restart [служба]   перезапустити: node, asr, api, panel, tunnel
   ./r345 doctor             перевірити все: служби, база, Pi, підпис iPhone, копії
   ./r345 link               посилання з ключем панелі дому — у буфер (для браузера й телефона)
 
@@ -733,11 +638,10 @@ HELP = """Radio 345
 Рідко
   ./r345 update [mac | pi]  Mac — з GitHub, Pi — напряму з Mac
   ./r345 check              що запуститься й чого бракує
-  ./r345 pause-model        віддати модель лабораторії (--minutes 120); resume-model — повернути
   ./r345 service on | off   на Mac: працювати службою без вікна термінала (проєкт — не в ~/Documents)
   ./r345 move-data          перенести робочі дані в .local-data
 
-Явний запуск: ./r345 up --profile mac-dev --only worker panel
+Явний запуск: ./r345 up --profile mac-dev --only panel
 Подробиці команди: ./r345 <команда> --help. Усі команди: docs/commands.md
 На Pi службами керує systemd і панель Mac: там корисні status і doctor."""
 
@@ -756,10 +660,8 @@ def main(argv=None):
     sub.add_parser("status", help="стан процесів")
     sub.add_parser("stop", help="зупинити все")
     sub.add_parser("restart", help="перезапустити все або вибране").add_argument("names", nargs="*", metavar="ПРОЦЕС")
-    sub.add_parser("pause-model", help="віддати модель лабораторії").add_argument("--minutes", type=int, default=120)
-    sub.add_parser("resume-model", help="повернути модель вузлу")
     sub.add_parser("service", help="служба macOS замість вікна термінала").add_argument("switch", choices=("on", "off", "status"))
-    sub.add_parser("update", help="Mac — з GitHub; служба Whisper і Pi — напряму з цієї папки").add_argument("target", nargs="?", choices=("all", "mac", "pi"), default="all")
+    sub.add_parser("update", help="Mac — з GitHub; Pi — той самий коміт").add_argument("target", nargs="?", choices=("all", "mac", "pi"), default="all")
     sub.add_parser("link", help="посилання з ключем панелі дому — у буфер обміну")
     where = sub.add_parser("home", help="де працює система: показати, перенести, вимкнути")
     where.add_argument("target", nargs="?", choices=("pi", "mac", "off", "rollback"))
@@ -767,10 +669,6 @@ def main(argv=None):
     sub.add_parser("doctor", help="усе одним поглядом: служби, база, Pi, підпис iPhone, копії")
     sub.add_parser("move-data", help="перенести робочі дані в .local-data (служби зупинено)")
     args = parser.parse_args(argv)
-    if args.action == "pause-model":
-        return pause_model(args.minutes, lock_root())
-    if args.action == "resume-model":
-        return resume_model(lock_root())
     if args.action == "service":
         return service(args.switch)
     if args.action == "update":

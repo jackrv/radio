@@ -258,31 +258,6 @@ def test_recording_view_api_validation(setup, tmp_path):
             assert client.get('/api/recordings', params={parameter:'all'}).status_code == 422
 
 
-def test_recording_page_pairs_shadow_output_without_changing_reference(setup, tmp_path):
-    from server.shadow_asr import enqueue, open_results, recognize_next
-
-    _, db = setup
-    store = RecordingStore(tmp_path / 'archive')
-    ident = store.save(pcm(), 16000, {'status': 'ready', 'final_text': 'текст Mac'})
-    work = tmp_path / 'experiments' / 'shadow-tiny'
-    work.mkdir(parents=True)
-    now = time.time()
-    with closing(open_results(work / 'results.sqlite3', now)) as results:
-        enqueue(store.root, results, now)
-        assert recognize_next(store.root, results, lambda _audio, _prompt=None: ('сирий текст', 'текст Pi'))
-    other = store.save(pcm(), 16000, {'status': 'ready', 'final_text': 'інший запис'})
-    app = create_dashboard(db, 'x'*43, recordings_dir=store.root, experiments_dir=work.parent)
-    with TestClient(app, base_url='http://127.0.0.1:8766', client=('127.0.0.1', 1234)) as client:
-        assert client.get('/api/recordings').status_code == 401
-        client.post('/session', json={'token': 'x'*43}, headers={'Origin': 'http://127.0.0.1:8766'})
-        items = {item['id']: item for item in client.get('/api/recordings').json()['items']}
-        assert items[ident]['shadow']['text'] == 'текст Pi'
-        assert items[ident]['data']['final_text'] == 'текст Mac'
-        assert items[ident]['reference'] is None
-        assert 'shadow' not in items[other]
-
-
-
 def test_filtered_view_is_live_and_has_no_sample_limit(tmp_path):
     store = RecordingStore(tmp_path/'archive')
     ids = [store.save(pcm(), 16000, {'status':'vad_short'}) for _ in range(22)]

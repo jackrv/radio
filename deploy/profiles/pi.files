@@ -18,7 +18,6 @@
 /deploy/hub/git-clean-stale.sh
 /deploy/hub/git-setup.sh
 /deploy/hub/import.sh
-/deploy/hub/install-shadow.sh
 /deploy/hub/install.sh
 /deploy/hub/radio345-api.service
 /deploy/hub/radio345-asr.service
@@ -30,7 +29,6 @@
 /deploy/hub/radio345-upgrade-check.timer
 /deploy/hub/radio345-upgrade.service
 /deploy/hub/radio345-wifi.service
-/deploy/hub/user/radio345-shadow.service
 /deploy/profiles/pi.files
 /deploy/profiles/pi.toml
 /deploy/requirements/hub.txt
@@ -166,7 +164,6 @@
 /server/radio_node.py
 /server/receiver_status.py
 /server/recognition_health.py
-/server/remote_recognizer.py
 /server/restart_policy.py
 /server/segment_spool.py
 /server/segment_timing.py
@@ -174,7 +171,6 @@
 /server/selection_reader.py
 /server/setup_mode.py
 /server/setup_status.py
-/server/shadow_asr.py
 /server/storage_status.py
 /server/supervisor.py
 /server/system_upgrade.py
@@ -197,7 +193,6 @@
 /shared/archive_inventory.py
 /shared/archive_learning.py
 /shared/archive_telegram_recall.py
-/shared/asr_protocol.py
 /shared/audio.py
 /shared/audio_choice.py
 /shared/audio_devices.py
@@ -235,7 +230,6 @@
 /shared/mention_selection.py
 /shared/miniapp_correction_editor.py
 /shared/mixer.py
-/shared/model_pause.py
 /shared/move_data.py
 /shared/noise_candidates.py
 /shared/panel_jobs.py

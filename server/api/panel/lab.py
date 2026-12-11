@@ -59,7 +59,6 @@ def register(app, ctx):
         data = lab_queue.read(root)
         records = labelled_records()
         capture = {}
-        capture["pending_records"] = ctx.recordings.count_status("deferred")
         capture["archive"] = ctx.recordings.capture_summary()
         from server.api.panel.common import read_diagnostics
         try:

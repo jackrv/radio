@@ -38,7 +38,7 @@ def make_dependencies():
 
 
 @patch("server.transcriber_factory.Transcriber")
-@patch("shared.recognition.WhisperRecognizer")
+@patch("server.tiny_recognizer.TinyRecognizer")
 @patch("server.transcriber_factory.EventProcessor")
 @patch("server.transcriber_factory.build_text_pipeline")
 @patch("server.transcriber_factory.build_llm_corrector")
@@ -63,11 +63,13 @@ def test_build_transcriber(
     assert live_commands._current is deps["commands"]
 
     mock_whisper.assert_called_once_with(
-        model_repo=config.MODEL_REPO,
+        config.TINY_MODEL_DIR,
         language=config.LANGUAGE,
         sample_rate=config.SR,
         prompt=deps["prompt"],
         log=deps["log"],
+        db_path=config.DB_PATH,
+        threads=config.TINY_THREADS,
     )
 
     mock_event_processor.assert_called_once()
@@ -101,7 +103,7 @@ def test_factory_does_not_start_models():
     deps = make_dependencies()
 
     with (
-        patch("shared.recognition.WhisperRecognizer") as whisper,
+        patch("server.tiny_recognizer.TinyRecognizer") as whisper,
         patch("server.transcriber_factory.build_llm_corrector") as llm,
         patch("server.transcriber_factory.Transcriber") as worker,
     ):
@@ -123,7 +125,7 @@ def test_recognition_formatter_uses_confirmed_codes_for_the_recording_day():
 
     with (
         patch("server.transcriber_factory.Transcriber") as transcriber,
-        patch("shared.recognition.WhisperRecognizer"),
+        patch("server.tiny_recognizer.TinyRecognizer"),
         patch("server.transcriber_factory.EventProcessor"),
         patch("server.transcriber_factory.build_text_pipeline"),
         patch("server.transcriber_factory.build_llm_corrector"),
@@ -146,7 +148,7 @@ def test_receiver_loads_number_evidence_and_refreshes_it_without_model_calls(mon
     deps.update(callsigns=Callsigns.from_lines(['клен: 600 609']),
                 commands=command_dictionary([]),watch=Callsigns.from_lines([]))
     with (patch('server.transcriber_factory.Transcriber') as transcriber,
-          patch('shared.recognition.WhisperRecognizer') as whisper,
+          patch('server.tiny_recognizer.TinyRecognizer') as whisper,
           patch('server.transcriber_factory.EventProcessor') as processor,
           patch('server.transcriber_factory.build_text_pipeline'),
           patch('server.transcriber_factory.build_llm_corrector')):

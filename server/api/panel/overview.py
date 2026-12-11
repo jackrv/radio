@@ -18,10 +18,9 @@ from server.api.panel.common import ROOT, events_by_hour, users_overview, backup
 from shared.paths import place
 
 def models(cfg):
-    """Моделі для картки «Моделі й потоки»: Whisper цього дому й де він працює."""
+    """Моделі для картки «Моделі й потоки»."""
     from server.tiny_recognizer import whisper_model
-    whisper, where = whisper_model(cfg)
-    return {"whisper": whisper, "whisper_where": where, "qwen": cfg.LLM_REPO}
+    return {"whisper": whisper_model(cfg), "qwen": cfg.LLM_REPO}
 
 
 def register(app, ctx):

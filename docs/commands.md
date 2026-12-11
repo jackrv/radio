@@ -35,31 +35,13 @@
 
 | Команда | Що робить |
 | --- | --- |
-| `./r345 update` | Mac — з GitHub, потім служба Whisper (з цієї папки) і Pi (сама з GitHub); `update mac` (папка + служба) / `update pi` — окремо. Для служби досить commit; для Pi — commit і push. Те саме в панелі |
+| `./r345 update` | Mac — з GitHub, потім Pi (сама з GitHub); `update mac` / `update pi` — окремо. Для Pi — commit і push. Те саме в панелі |
 | `./r345 doctor` | усе одним поглядом: служби, база, Pi, підпис iPhone, копії |
 | `./r345 service on` / `off` / `status` | на Mac: служба замість вікна термінала; проєкт має лежати не в `~/Documents` |
-| `./r345 pause-model` / `resume-model` | віддати модель лабораторії / повернути |
 | `tools/ios_reinstall.sh --force` | поставити застосунок на iPhone зараз |
 | `.venv/bin/python -m tools.manage_database export` | словники у файл; `restore --from …` — відновити базу |
 
 Лабораторія — [lab.md](lab.md).
-
-## Служба Whisper на Mac (`~/radio345-mac`)
-
-> Запасний вузол: основне розпізнавання — tiny на Pi; вузол буде вилучено ([план](ideas.md)).
-
-Окрема папка з git (профіль `mac-worker`: лише файли вузла Whisper, свій `.venv`, `.env` = `RADIO345_PROFILE=mac-worker`).
-launchd не бачить `~/Documents`, тому служба живе тут, а розробка — у `~/Documents/Projects/radio`.
-
-| Де | Команда | Що робить |
-| --- | --- | --- |
-| `~/radio345-mac` | `./r345 service on` / `off` / `status` | Whisper службою: сам після входу й після падіння |
-| розробка | `./r345 update` / `update mac` | служба бере закомічений `main` папки розробки (як Pi, без push), перевіряє імпорт своїм Python і перезапускає Whisper |
-| `~/radio345-mac` | `./r345 update mac` | запасний шлях: код служби з GitHub (потрібен push) |
-| `~/radio345-mac` | `./r345 status` | стан вузла |
-| розробка | `./r345 pause-model` / `resume-model`, лабораторія | діють на службу: `RADIO_ASR_LOCK_ROOT=~/radio345-mac` у `.env` розробки — спільні замки моделі |
-
-У папці розробки `worker` не запускайте: одна модель на Mac.
 
 ## На Pi (`ssh <користувач>@radio345`, каталог `~/radio345-hub`)
 

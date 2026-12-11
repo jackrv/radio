@@ -45,7 +45,7 @@ Mini App чи локальній панелі, і система вчиться 
 
 ## 🚀 Старт
 
-[Встановлення](docs/install.md), потім `./r345 up --profile mac-worker` на Mac; на Pi — [служби](docs/raspberry-pi.md).
+[Встановлення](docs/install.md), потім `./r345 up` на Mac або [служби](docs/raspberry-pi.md) на Pi — стек той самий.
 Панель на Mac: `.venv/bin/python -m server.api.local_dashboard --open`. Панель Pi (`http://radio345:8766/`): `./r345 link` копіює посилання з ключем.
 
 ## 📖 Документація
@@ -77,7 +77,6 @@ config.py                 базові параметри
 r345, radio345.py         запуск процесів за профілем пристрою (deploy/profiles)
 shared/                   спільне: аудіо, VAD, розбір тексту, словники, архів, SQLite
 server/                   ефір, розпізнавання з ботом, панель, API
-worker/                   вузол Whisper
 lab/                      лабораторія: asr_lab, text_replay, analysis, навчання
 server/management/        керування з панелі й Mini App: словники, навчання, користувачі, налаштування
 server/api/               FastAPI для Mini App; local_dashboard.py — вхід і безпека панелі

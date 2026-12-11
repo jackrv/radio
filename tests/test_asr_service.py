@@ -9,7 +9,6 @@ import pytest
 
 from server.segment_timing import SegmentTiming, TimedSegment
 from server.transcriber import Transcriber
-from shared.whisper_result import RecognizerUnavailable
 from server.asr_service import AsrService, NullTelegram, SpoolRecorder
 from shared.recordings import RecordingStore
 from server.segment_spool import SegmentSpool
@@ -24,13 +23,10 @@ def phrase(age=0.0, amp=1500):
 
 class Remote:
     prompt = ""
-    up = True
     calls = 0
 
     def transcribe(self, audio, prompt=None):
         self.calls += 1
-        if not self.up:
-            raise RecognizerUnavailable("спить")
         return {"segments": [{"text": " клен", "compression_ratio": 1.0}]}
 
     extract_text = staticmethod(lambda r: r["segments"][0]["text"].strip())
@@ -71,22 +67,6 @@ def test_fresh_phrase_becomes_one_event_and_one_record(system):
     system.spool.put(phrase(), 16000)
     assert system.service.step() and system.events.live == ["клен"]
     assert len(rows(system.store)) == 1 and not system.spool.files()
-
-
-def test_mac_asleep_then_awake(system):
-    system.remote.up = False
-    for _ in range(3):
-        system.spool.put(phrase(), 16000)
-    for _ in range(3):
-        assert system.service.step()
-    assert not system.spool.files() and [s for _, s in rows(system.store)] == ["deferred"] * 3
-    assert system.events.live == []
-    system.remote.up = True
-    for _ in range(4):
-        system.worker._deferred_idle_until = 0
-        system.service.step()
-    assert len(rows(system.store)) == 3 and all(s != "deferred" for _, s in rows(system.store))
-    assert system.events.live == [], "догнане не створює подій"
 
 
 def test_old_phrase_is_archived_without_events(system):

@@ -1,4 +1,4 @@
-"""Попередження адміністратору від служби розпізнавання: модель, ефір, розрив циклу, вузол Mac.
+"""Попередження адміністратору від служби розпізнавання: модель, ефір, розрив циклу.
 
 Кожна проблема — одне повідомлення й одне про відновлення. Працює в окремому потоці, тож
 помічає й зависання самого розпізнавання. Без бота попередження лишаються в журналі.
@@ -15,21 +15,18 @@ RECOGNITION = {
     "stuck": lambda v: ("⚠️ <b>Розпізнавання не відповідає</b>\n"
                         f"Обробка фрази триває вже {max(1, round(v / 60))} хв. Ефір працює, фрази чекають у черзі."),
     "failing": lambda v: ("⚠️ <b>Розпізнавання не працює</b>\n"
-                          f"Помилка на {v} фразах поспіль. Перевірте вузол Whisper на Mac."),
+                          f"Помилка на {v} фразах поспіль. Перевірте журнал служби розпізнавання."),
 }
 
 
 class Alerts:
-    def __init__(self, notify, log, health, state_path, *, offline_since=lambda: None, offline_alert_s=0.0,
-                 clock=time.time, monotonic=time.monotonic):
+    def __init__(self, notify, log, health, state_path, *, clock=time.time, monotonic=time.monotonic):
         self.notify, self.log, self.health, self.state_path = notify, log, health, state_path
-        self.offline_since, self.offline_alert_s = offline_since, offline_alert_s
         self.clock, self.monotonic = clock, monotonic
         self.started = clock()
         self.recognition = None
         self.node_bad_since, self.node_seen, self.node_alerted = None, False, False
         self.last_gap = 0.0
-        self.offline_alerted = False
 
     def send(self, text):
         self.log.warning("Попередження: %s", text.replace("\n", " "))
@@ -43,7 +40,6 @@ class Alerts:
         state = read_json(self.state_path) or {}
         self._node(state)
         self._gap(state)
-        self._offline()
 
     def _recognition(self):
         problem = self.health.problem()
@@ -85,17 +81,6 @@ class Alerts:
         self.send("⚠️ <b>Розрив приймання</b>\n"
                   f"З {begin:%d.%m %H:%M} до {end:%d.%m %H:%M} ефір не записувався. Причину не встановлено: "
                   "можливі сон системи або затримка процесу.")
-
-    def _offline(self):
-        """Вузол Mac недоступний: це звичайний сон, тож типово мовчимо (RADIO_ASR_OFFLINE_ALERT_MIN)."""
-        since = self.offline_since()
-        if since is None:
-            if self.offline_alerted:
-                self.offline_alerted = False
-                self.send("✅ Вузол розшифровки знову доступний.")
-        elif self.offline_alert_s and not self.offline_alerted and self.monotonic() - since >= self.offline_alert_s:
-            self.offline_alerted = True
-            self.send("⚠️ <b>Вузол розшифровки недоступний</b>\nФрази відкладаються в архів і будуть розпізнані пізніше.")
 
     def run(self, stop, interval=5.0):
         while not stop.wait(interval):

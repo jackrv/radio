@@ -1,12 +1,12 @@
-# Raspberry Pi: ефір, розпізнавання Whisper tiny, бот, панель, API Mini App. Секрети — лише в .env пристрою.
-description = "Pi: дім системи"
+# Raspberry Pi: той самий стек, що на Mac (ефір, tiny, бот, панель, API Mini App), без лабораторії. Секрети — лише в .env.
+description = "Pi: система"
 processes = ["node", "asr", "panel", "api", "tunnel"]
 # Публічна адреса — лише явно: sudo sh deploy/hub/install.sh --miniapp
 manual = ["api", "tunnel"]
 requirements = "deploy/requirements/hub.txt"
 bot = true
 # Запускаються за іменем: фонові завдання панелі, створення бази й адміністратора.
-extra_modules = ["server.wifi_setup", "server.setup_mode", "server.system_upgrade", "server.pi_updates", "server.selection_query", "server.shadow_asr", "shared.panel_jobs", "tools.manage_database", "tools.diagnose", "server.api.bootstrap_admin", "radio345"]
+extra_modules = ["server.wifi_setup", "server.setup_mode", "server.system_upgrade", "server.pi_updates", "server.selection_query", "shared.panel_jobs", "tools.manage_database", "tools.diagnose", "server.api.bootstrap_admin", "radio345"]
 extra = ["r345", "shared/process_guard.py", "local_admin", "apps/miniapp", "deploy/hub", "deploy/profiles/pi.toml", "deploy/requirements/pi.txt",
          "docs/raspberry-pi.md", "deploy/templates/dictionaries.example.txt", ".gitignore"]
 exclude_modules = ["shared.recognition"]    # MLX лише на Mac; Pi розпізнає tiny (server.tiny_recognizer)
@@ -17,5 +17,4 @@ RADIO_PTT = "none"
 RADIO_SPOOL = "1"
 RADIO345_PANEL_HOST = "tailscale"
 
-# Адреса Mac (RADIO_ASR_URL) не обов'язкова: розпізнає tiny на Pi.
 [required_env]

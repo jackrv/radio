@@ -62,9 +62,9 @@ def model_label(path):
 
 
 def whisper_model(config):
-    """(назва, де працює) моделі розпізнавання цього пристрою — для панелі."""
+    """Назва моделі розпізнавання для панелі; None — моделі немає."""
     tiny = tiny_model(config)
-    return (model_label(tiny), "Pi") if tiny is not None else (config.MODEL_REPO, "Mac")
+    return model_label(tiny) if tiny is not None else None
 
 
 def day_codes_prompt(db_path, at):
@@ -86,7 +86,7 @@ class TinyRecognizer:
         self.model_path = str(model_path)
         self.language = language
         self.sample_rate = sample_rate
-        self.prompt = prompt          # повна підказка Mac; tiny її не використовує (лише для сумісності)
+        self.prompt = prompt          # повна підказка словника; tiny її не використовує (лише для сумісності)
         self.log = log
         self.db_path = db_path
         self.threads = threads
@@ -95,6 +95,15 @@ class TinyRecognizer:
         self.codes_ttl = codes_ttl
         self._codes = {}              # доба → (monotonic, prompt)
         self._model = None
+        self.on_state = None          # (sending | ready) — для схеми панелі
+
+    def _state(self, state):
+        if self.on_state is None:
+            return
+        try:
+            self.on_state(state)
+        except Exception:
+            runtime.count("whisper_state.error")   # показ стану не заважає розпізнаванню
 
     def _load(self):
         if self._model is None:
@@ -131,9 +140,14 @@ class TinyRecognizer:
 
     def transcribe(self, audio, prompt=None):
         initial = None if prompt == "" else self.codes_prompt()
-        segments, _ = self._load().transcribe(
-            audio, language=self.language, temperature=0.0, condition_on_previous_text=False,
-            vad_filter=False, initial_prompt=initial, repetition_penalty=self.repetition_penalty)
+        self._state("sending")
+        try:
+            segments, _ = self._load().transcribe(
+                audio, language=self.language, temperature=0.0, condition_on_previous_text=False,
+                vad_filter=False, initial_prompt=initial, repetition_penalty=self.repetition_penalty)
+            segments = list(segments)   # генератор: розпізнавання йде тут
+        finally:
+            self._state("ready")
         parts = []
         for s in segments:
             part = {"start": s.start, "end": s.end, "text": s.text, "avg_logprob": s.avg_logprob,

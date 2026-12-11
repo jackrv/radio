@@ -65,16 +65,17 @@ def test_same_code_changes_nothing(world):
 
 
 @pytest.mark.parametrize("fail_import", [False, True])
-def test_sparse_worker_checkout_tracks_manifest_and_restores_it_on_rollback(world, fail_import):
-    manifest = u.WORKER_MANIFEST
+def test_sparse_checkout_tracks_manifest_and_restores_it_on_rollback(world, fail_import):
+    manifest = "deploy/profiles/pi.files"
+    world.updater.MANIFEST = manifest
     old_paths = f"/{manifest}\n/a.py\n"
     before = world.commit(manifest, old_paths)
     git(world.mac, "pull", "-q", "--ff-only")
     subprocess.run(["git", "-C", str(world.mac), "sparse-checkout", "set", "--no-cone", "--stdin"],
                    input=old_paths, text=True, env=ENV, check=True)
-    world.commit("shared/new_worker_dependency.py", "")
-    after = world.commit(manifest, f"/{manifest}\n/shared/new_worker_dependency.py\n")
-    dependency = world.mac / "shared/new_worker_dependency.py"
+    world.commit("shared/new_dependency.py", "")
+    after = world.commit(manifest, f"/{manifest}\n/shared/new_dependency.py\n")
+    dependency = world.mac / "shared/new_dependency.py"
     run = world.updater.run
 
     def check_import(command, **kwargs):
@@ -104,23 +105,6 @@ def test_changed_requirements_are_installed_and_supervisor_is_reported(world):
     world.commit("radio345.py")
     state = finish(world)
     assert world.python == ["pip", "import"] and state["supervisor"] is True
-
-
-def test_worker_only_folder_checks_its_own_modules_and_requirements(tmp_path):
-    # Служба Whisper (профіль mac-worker) — лише частина файлів і свої залежності.
-    (tmp_path / "worker").mkdir()
-    (tmp_path / "worker" / "asr_worker.py").write_text("")
-    (tmp_path / "radio345.py").write_text("")
-    (tmp_path / "deploy" / "profiles").mkdir(parents=True)
-    (tmp_path / "deploy" / "requirements").mkdir()
-    (tmp_path / "deploy" / "requirements" / "worker.txt").write_text("")
-    (tmp_path / "deploy" / "profiles" / "mac-worker.toml").write_text('requirements = "deploy/requirements/worker.txt"\n')
-    (tmp_path / ".env").write_text("RADIO345_PROFILE=mac-worker\n")
-    updater = u.MacUpdate(tmp_path)
-    assert updater.modules() == ["worker.asr_worker", "radio345"]
-    assert updater.requirements() == "deploy/requirements/worker.txt"
-    (tmp_path / ".env").write_text("")
-    assert updater.requirements() == "deploy/requirements/dev.txt"
 
 
 @pytest.mark.parametrize("fail", ["import", "pip"])
@@ -165,33 +149,6 @@ def test_other_branch_and_busy_are_refused(world):
 def test_without_network_nothing_changes(world):
     git(world.mac, "remote", "set-url", "origin", str(world.mac / "none"))
     assert world.updater.available() is None and "GitHub" in finish(world)["error"]
-
-
-def test_service_folder_takes_main_of_the_dev_folder_without_github(tmp_path):
-    # Служба Whisper (~/radio345-mac) оновлюється з папки розробки, як Pi: потрібен лише коміт.
-    dev, service = tmp_path / "dev", tmp_path / "service"
-    dev.mkdir()
-    git(dev, "init", "-q", "-b", "main")
-    (dev / "a.py").write_text("1")
-    git(dev, "add", "-A"); git(dev, "commit", "-qm", "x")
-    subprocess.run(["git", "clone", "-q", str(dev), str(service)], env=ENV, check=True)
-    git(service, "remote", "set-url", "origin", "https://example.invalid/repo.git")   # GitHub недоступний
-    (dev / "a.py").write_text("2")
-    git(dev, "commit", "-qam", "y")
-    calls, restarted = [], []
-
-    def run(command, **kwargs):
-        if command[0] == "/service/python":
-            calls.append(command[1:3])
-            return SimpleNamespace(returncode=0, stdout="")
-        return subprocess.run(command, **kwargs)
-    control = SimpleNamespace(read=lambda: {"processes": {"worker": {"wanted": True}}},
-                              request=lambda verb, names: restarted.append((verb, names)))
-    updater = u.MacUpdate(service, run, control, source=str(dev), python="/service/python")
-    updater.start(); updater.thread.join(30)
-    assert updater.state["changed"] is True and git(service, "rev-parse", "HEAD") == git(dev, "rev-parse", "HEAD")
-    assert calls == [["-c", "import " + u.MODULES]]
-    assert restarted == [("restart", ["worker"])]
 
 
 def test_read_never_reports_a_stale_phase_as_finished(tmp_path):

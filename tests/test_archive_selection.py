@@ -104,21 +104,13 @@ def test_mentions_exclude_non_speech_and_use_chronology_on_every_page(tmp_path):
         assert store.get(b)['data']['raw_text'] == 'Клен 12'
 
 
-def test_model_slot_blocks_competing_receivers_and_labs(tmp_path):
-    from shared.instance_lock import acquire_instance_lock
-    from shared.model_exclusion import lab_model_slot,receiver_model_available
+def test_model_slot_allows_one_lab_run(tmp_path):
+    from shared.model_exclusion import lab_model_slot
     path=tmp_path/'events.db'
-    with sqlite3.connect(path) as db:db.execute('create table synthetic(id int)')
-    receiver=acquire_instance_lock(place(tmp_path, ".radio345.lock"))
-    try:
-        with pytest.raises(RuntimeError):
-            with lab_model_slot(path): pytest.fail('модель не має завантажитися')
-    finally:os.close(receiver)
     with lab_model_slot(path):
-        assert not receiver_model_available(tmp_path)
         with pytest.raises(RuntimeError):
             with lab_model_slot(path):pass
-    assert receiver_model_available(tmp_path)
+    with lab_model_slot(path):pass
 
 
 def test_abandoned_inflight_asr_has_no_late_event_or_archive_submission():

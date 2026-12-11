@@ -76,7 +76,7 @@ sudo sh deploy/hub/install.sh            # і після оновлення ко
 ```
 
 Модель розпізнавання — `.local-data/models/whisper-tiny` (файли CTranslate2 і `VERSION`, не в git; копія — з Mac).
-`.env` на Pi: `RADIO_ASR_URL` (необов'язково: запасний вузол Whisper на Mac, якщо моделі немає), `RADIO_INPUT_DEVICE=USB`,
+`.env` на Pi: `RADIO_INPUT_DEVICE=USB`,
 `RADIO_CAPTURE_PROFILE` ([канал запису](data.md#канал-запису-профіль), зараз `pi-usb-audio`), `RADIO_PTT`, токен бота. Бот має працювати
 лише на одному пристрої. Бази з Mac — `deploy/hub/import.sh`.
 Стан: `systemctl is-active radio345-node radio345-panel radio345-asr`, журнал: `journalctl -u radio345-asr -f`.

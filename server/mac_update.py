@@ -9,9 +9,8 @@ from pathlib import Path
 from shared.busy import Busy, exclusive
 
 CHECK_S = 600.0
-MODULES = "server.radio_node,server.asr_service,server.api.local_dashboard,server.api.local_server,worker.asr_worker,radio345,shared.radio_stream"
+MODULES = "server.radio_node,server.asr_service,server.api.local_dashboard,server.api.local_server,radio345,shared.radio_stream"
 SUPERVISOR = ("radio345.py", "shared/r345_control.py", "shared/process_guard.py", "shared/conflict.py")
-WORKER_MANIFEST = "deploy/profiles/mac-worker.files"
 
 
 class UpdateError(Exception):
@@ -20,12 +19,12 @@ class UpdateError(Exception):
 
 class MacUpdate:
     NAME = "Mac"                       # у текстах помилок
-    MANIFEST = WORKER_MANIFEST         # профіль із частиною файлів (sparse checkout)
-    def __init__(self, root, run=subprocess.run, control=None, clock=time.monotonic, source="origin", python=None):
-        """``source`` — звідки брати main: GitHub (origin) чи інша папка (служба Whisper бере коміт розробки,
-        як Pi); ``python`` — інтерпретатор цієї папки для перевірки імпорту й залежностей."""
+    MANIFEST = None                    # профіль із частиною файлів (sparse checkout), як на Pi
+
+    def __init__(self, root, run=subprocess.run, control=None, clock=time.monotonic, python=None):
+        """``python`` — інтерпретатор цієї папки для перевірки імпорту й залежностей."""
         self.root, self.run, self.control, self.clock = Path(root), run, control, clock
-        self.source, self.python = source, python or sys.executable
+        self.python = python or sys.executable
         self.state, self.thread, self.guard = {"phase": "idle"}, None, threading.Lock()
         self._checked, self._available = float("-inf"), None
 
@@ -51,7 +50,7 @@ class MacUpdate:
 
     def read(self):
         # Спершу «чи триває», потім стан: available() ходить у мережу до 10 с, і швидке оновлення
-        # (служба з сусідньої папки) встигало завершитися — повертався застарілий «copying» з active=False.
+        # встигало завершитися — повертався застарілий «copying» з active=False.
         active = self.thread is not None and self.thread.is_alive()
         available = self.available()
         return {**self.state, "available": available, "active": active}
@@ -85,11 +84,11 @@ class MacUpdate:
 
     def _update(self):
         before = self.git("rev-parse", "HEAD")
-        if self.git("fetch", "-q", self.source, "main", timeout=120) is None:
-            raise UpdateError("GitHub недоступний: перевірте інтернет" if self.source == "origin" else "Папка розробки недоступна")
+        if self.git("fetch", "-q", "origin", "main", timeout=120) is None:
+            raise UpdateError("GitHub недоступний: перевірте інтернет")
         target = self.git("rev-parse", "FETCH_HEAD")
         if self.git("merge-base", "--is-ancestor", target, "HEAD") is not None:
-            self.refresh_worker_checkout()
+            self.refresh_sparse_checkout()
             self.state = {"phase": "done", "changed": False}
             return
         if self.git("merge-base", "--is-ancestor", "HEAD", target) is None:
@@ -99,7 +98,7 @@ class MacUpdate:
             raise UpdateError("Не вдалося застосувати оновлення")
         self.state = {"phase": "checking"}
         try:
-            self.refresh_worker_checkout()
+            self.refresh_sparse_checkout()
             if any(n.startswith("deploy/requirements/") for n in changed):
                 self._python("-m", "pip", "install", "-q", "-r", self.requirements(), error="Залежності не встановилися")
             self._python("-c", "import " + ",".join(self.modules()), error="Новий код не завантажується")
@@ -107,7 +106,7 @@ class MacUpdate:
             if self.git("reset", "-q", "--keep", before) is None:
                 raise UpdateError(f"{exc}; повернути попередній код не вдалося") from None
             try:
-                self.refresh_worker_checkout()
+                self.refresh_sparse_checkout()
             except UpdateError:
                 raise UpdateError(f"{exc}; попередній коміт повернуто, список файлів не відновлено") from None
             raise UpdateError(f"{exc}; повернуто попередній") from None
@@ -122,7 +121,9 @@ class MacUpdate:
                 self.control.request("restart", [n for n, p in running["processes"].items() if p.get("wanted", True)])
         return {"supervisor": any(n in SUPERVISOR for n in changed)}
 
-    def refresh_worker_checkout(self):
+    def refresh_sparse_checkout(self):
+        if self.MANIFEST is None:
+            return
         manifest = self.root / self.MANIFEST
         if not manifest.is_file() or self.git("config", "--bool", "--get", "core.sparseCheckout") != "true":
             return
@@ -134,7 +135,7 @@ class MacUpdate:
             raise UpdateError("Не вдалося застосувати список файлів профілю")
 
     def modules(self):
-        """Лише модулі, що є в цій папці: служба Whisper (профіль mac-worker) має частину файлів."""
+        """Лише модулі, що є в цій папці: Pi має частину файлів (pi.files)."""
         present = [m for m in MODULES.split(",") if (self.root / (m.replace(".", "/") + ".py")).is_file()]
         return present or MODULES.split(",")
 

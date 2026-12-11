@@ -1,4 +1,3 @@
-import os
 import sqlite3
 import time
 
@@ -15,19 +14,12 @@ from shared.paths import place, root_of
 
 
 def build_recognizer(config, prompt, log):
-    """Tiny на місці — вона; інакше RADIO_ASR_URL — модель на вузлі Mac; порожньо — локальна MLX."""
-    url = os.environ.get("RADIO_ASR_URL", "").strip()
-    common = {"language": config.LANGUAGE, "sample_rate": config.SR, "prompt": prompt, "log": log}
-    from server.tiny_recognizer import tiny_model
-    tiny = tiny_model(config)
-    if tiny is not None:
-        from server.tiny_recognizer import TinyRecognizer
-        return TinyRecognizer(tiny, db_path=config.DB_PATH, threads=getattr(config, "TINY_THREADS", 2), **common)
-    if url:
-        from server.remote_recognizer import RemoteRecognizer
-        return RemoteRecognizer(url, **common)
-    from shared.recognition import WhisperRecognizer
-    return WhisperRecognizer(model_repo=config.MODEL_REPO, **common)
+    """Донавчена Whisper tiny (config.TINY_MODEL_DIR) — та сама на будь-якому пристрої.
+
+    Модель вантажиться під час першого виклику; її наявність перевіряє служба під час старту."""
+    from server.tiny_recognizer import TinyRecognizer
+    return TinyRecognizer(config.TINY_MODEL_DIR, language=config.LANGUAGE, sample_rate=config.SR, prompt=prompt, log=log,
+                          db_path=config.DB_PATH, threads=getattr(config, "TINY_THREADS", 2))
 
 
 def prompt_codes(db_path):

@@ -104,7 +104,6 @@ def commit(root=ROOT):
 
 def local(db_path, root=ROOT):
     from shared.event_store import get_db
-    from shared.model_pause import ModelPause, model_root
     from shared.r345_control import Control
     running = Control(place(root, ".radio345-launcher")).read()
     processes = {n: {"alive": bool(p.get("alive")), "enabled": p.get("wanted", True), "restarts": p.get("restarts", 0),
@@ -114,7 +113,7 @@ def local(db_path, root=ROOT):
         events, last = db.execute("SELECT COUNT(*), MAX(CAST(strftime('%s', ts) AS INTEGER)) FROM radio_events").fetchone()
     spool = Path(os.environ.get("RADIO_SPOOL_DIR", "").strip() or place(root, ".local-segment-spool"))
     return {"reachable": True, "profile": (running or {}).get("profile"), "processes": processes,
-            "model": ModelPause(model_root(root)).state(), "events": events, "last_event": last,
+            "events": events, "last_event": last,
             "queue": sum(1 for _ in spool.glob("*.seg")) if spool.is_dir() else 0,
             "code": code_hash(root), "commit": commit(root), "disk_free": shutil.disk_usage(root).free}
 

@@ -1,8 +1,8 @@
 """Розпізнавання на Pi окремо від ефіру: черга фраз → Whisper tiny на Pi → архів, база.
 
-Запуск: ``.venv/bin/python -m server.asr_service``. Модель — config.TINY_MODEL_DIR; без неї — вузол Mac
-(RADIO_ASR_URL). Розпізнавач недоступний або фраза стара — вона йде в архів як deferred і розпізнається пізніше без подій.
-Бот працює тут, якщо на Pi задано TELEGRAM_BOT_TOKEN; водночас із лаунчером Mac його не запускати.
+Запуск: ``.venv/bin/python -m server.asr_service``. Модель — config.TINY_MODEL_DIR. Збій розпізнавання або
+стара фраза — вона йде в архів як deferred і розпізнається пізніше без подій.
+Бот працює тут, якщо задано TELEGRAM_BOT_TOKEN; другий такий самий бот на іншому пристрої зупиняє службу.
 """
 import logging
 import os
@@ -136,14 +136,13 @@ def main():
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     from server.tiny_recognizer import model_label, tiny_model
     tiny = tiny_model(config)
-    configure_logging(token, starting_message="Розпізнавання Pi: Whisper tiny." if tiny else "Розпізнавання Pi через вузол Mac.")
+    configure_logging(token, starting_message="Розпізнавання: Whisper tiny.")
     log = logging.getLogger("radio")
-    if tiny is None and not os.environ.get("RADIO_ASR_URL", "").strip():
-        raise SystemExit(f"Немає моделі tiny ({config.TINY_MODEL_DIR}) і не задано RADIO_ASR_URL")
+    if tiny is None:
+        raise SystemExit(f"Немає моделі Whisper tiny: {config.TINY_MODEL_DIR}")
     other = home_marker.foreign(config.BASE_DIR)
     if other:
         conflict.stop(f"Дім на іншому пристрої ({other}): розпізнавання й бота тут не запущено")
-    # Не замок моделі: на Mac її поруч тримає worker.asr_worker.
     lock = acquire_instance_lock(place(Path(config.BASE_DIR), OWNER_LOCK))
     if lock is None:
         conflict.stop("Інший приймач уже працює з цією базою")
@@ -155,7 +154,7 @@ def main():
     store = RecordingStore(config.RECORDINGS_DIR, retention_days=config.RECORDINGS_RETENTION_DAYS,
                            max_bytes=config.RECORDINGS_MAX_BYTES,
                            low_rms_retention_seconds=config.RECORDINGS_LOW_RMS_RETENTION_SECONDS)
-    recorder = SpoolRecorder(store, {"MODEL_REPO": model_label(tiny) if tiny else config.MODEL_REPO,
+    recorder = SpoolRecorder(store, {"MODEL_REPO": model_label(tiny),
                                      "LANGUAGE": config.LANGUAGE, "SR": config.SR})
     bot, telegram = None, NullTelegram()
     if token:
@@ -177,11 +176,10 @@ def main():
         prompt=prompt, telegram_service=telegram, cooldown=Cooldown(config.COOLDOWN_S), log=log, recorder=recorder,
         health=health, radio_stream=outbox)
     worker.recognizer.on_state = whisper_state(directory(config) / "whisper.json")
-    if tiny:
-        try:
-            worker.recognizer.warmup()   # модель у пам'яті до першої фрази
-        except Exception:
-            log.exception("Whisper tiny не завантажилася; спробую на першій фразі")
+    try:
+        worker.recognizer.warmup()   # модель у пам'яті до першої фрази
+    except Exception:
+        log.exception("Whisper tiny не завантажилася; спробую на першій фразі")
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *a: stop.set())
     signal.signal(signal.SIGINT, lambda *a: stop.set())
@@ -189,13 +187,8 @@ def main():
     from server.node_bridge import NodeBridge
     NodeBridge(config.DB_PATH, directory(config), config, log).start(stop)
     from server.asr_alerts import Alerts
-    try:
-        offline_s = max(0.0, float(os.environ.get("RADIO_ASR_OFFLINE_ALERT_MIN", "0") or 0) * 60)
-    except ValueError:
-        offline_s = 0.0
     alerts = Alerts(telegram.notify_admin_async if bot else (lambda text: None), log, health,
-                    directory(config) / "state.json", offline_alert_s=offline_s,
-                    offline_since=lambda: getattr(worker.recognizer, "down_since", None))
+                    directory(config) / "state.json")
     threading.Thread(target=alerts.run, args=(stop,), name="asr-alerts", daemon=True).start()
     from shared.db_backup import start_backup_scheduler
     backup_stop = start_backup_scheduler(config.DB_PATH, place(config.BASE_DIR, ".local-backups"), log=log)
@@ -230,7 +223,7 @@ def tick(bot, runtime):
 
 
 def whisper_state(path):
-    """Останній обмін із Whisper — для схеми в панелі: стан, час і номер запиту, без текстів."""
+    """Останній виклик Whisper — для схеми в панелі: стан, час і номер запиту, без текстів."""
     from server.node_control import write_json
     sent = 0
 

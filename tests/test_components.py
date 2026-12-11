@@ -28,11 +28,6 @@ def test_node_has_no_database_bot_or_model():
     assert not {m for m in node if OUTER[m] & (set(c.MLX) | {"sqlite3", "fastapi", "requests"})}
 
 
-def test_worker_has_no_bot_api_or_dictionaries():
-    worker = CLOSURES["worker"]
-    assert not {m for m in worker if "telegram" in m or "dictionary" in m or m.startswith("server.api") or top(m) == "tools"}
-
-
 @pytest.mark.parametrize("name", ["panel", "api"])
 def test_panel_and_api_never_reach_mlx(name):
     assert not {m for m in CLOSURES[name] if OUTER[m] & set(c.MLX)}

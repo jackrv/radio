@@ -158,7 +158,7 @@ export default function Recordings({ params, active }) {
       if (mine !== seq.current) return false;   // фільтр уже змінили — відповідь застаріла
       if (reset) {
         controllers.current.clear(); rowStates.value = {}; archiveDrafts.value = 0;
-        baseline.current = { key: JSON.stringify(f), total: list.total, first: list.items[0]?.id, shadow: list.items[0]?.shadow?.finished_at };
+        baseline.current = { key: JSON.stringify(f), total: list.total, first: list.items[0]?.id };
         setFresh(false);
         const first = list.items[0]?.id || null;
         setOpened(new Set(first ? [first] : [])); setActiveId(first);
@@ -199,7 +199,7 @@ export default function Recordings({ params, active }) {
         // Лічильники видів — щоб списки, де з’явилися записи, стали видимі без оновлення сторінки.
         setPage(prev => ({ ...prev, views: p.views || prev.views, editors: p.editors || prev.editors }));
         loadSummary();
-        setFresh(p.total !== b.total || p.items[0]?.id !== b.first || p.items[0]?.shadow?.finished_at !== b.shadow);
+        setFresh(p.total !== b.total || p.items[0]?.id !== b.first);
       } catch (_) { /* наступного разу */ }
     }, 20000);
     return () => clearInterval(timer);

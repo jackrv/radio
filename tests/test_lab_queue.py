@@ -3,29 +3,6 @@ import pytest
 from shared import lab_queue
 
 
-class FakeCapture:
-    def __init__(self, *, ready=True):
-        self.ready_state, self.events = ready, []
-        self.restored_state = True
-
-    def start(self, until):
-        self.events.append(("start", until))
-        self.restored_state = False
-
-    def renew(self, until):
-        self.events.append(("renew", until))
-
-    def ready(self):
-        return self.ready_state
-
-    def stop(self):
-        self.events.append(("stop",))
-        self.restored_state = True
-
-    def restored(self):
-        return self.restored_state
-
-
 class FakeProcess:
     pid = 4242
 
@@ -64,21 +41,19 @@ def test_queue_order_move_cancel_and_validation(tmp_path):
         lab_queue.add(tmp_path, "base", "<script>")
 
 
-def test_runner_keeps_receiver_listening_and_always_restores_recognition(tmp_path):
+def test_runner_runs_jobs_in_order_with_cooldown(tmp_path):
     lab_queue.add(tmp_path, "base")
     lab_queue.add(tmp_path, "dictionary-blocks")
-    capture, clock, started = FakeCapture(), Clock(), []
+    clock, started = Clock(), []
 
     def spawn(args, log):
         started.append(args)
         return FakeProcess(0 if len(started) == 1 else 3)
 
-    lab_queue.run(tmp_path, capture=capture, spawn=spawn, sleep=clock.sleep,
+    lab_queue.run(tmp_path, spawn=spawn, sleep=clock.sleep,
                   now=clock.now, cooldown=300)
     jobs = lab_queue.read(tmp_path)["jobs"]
     assert [j["status"] for j in jobs] == ["done", "failed"]
-    assert [event[0] for event in capture.events] == ["start", "stop"]
-    assert capture.events[0][1] > jobs[0]["started"]
     assert started[0][3:6] == ["run", "--name", "q-base"] and "--retry" in started[1]
     assert jobs[1]["started"] - jobs[0]["finished"] >= 300, "пауза між тестами"
     assert lab_queue.read(tmp_path)["runner"]["state"] == "idle"
@@ -88,33 +63,21 @@ def test_runner_waits_for_start_time_and_honours_stop(tmp_path):
     lab_queue.add(tmp_path, "base")
     clock = Clock()
     lab_queue.set_start_at(tmp_path, clock.t + 100)
-    lab_queue.run(tmp_path, capture=FakeCapture(), spawn=lambda a, l: FakeProcess(0),
+    lab_queue.run(tmp_path, spawn=lambda a, l: FakeProcess(0),
                   sleep=clock.sleep, now=clock.now)
     job = lab_queue.read(tmp_path)["jobs"][0]
     assert job["started"] >= 1100
     lab_queue.add(tmp_path, "base")
     lab_queue.request_stop(tmp_path)
-    lab_queue.run(tmp_path, capture=FakeCapture(), spawn=lambda a, l: FakeProcess(0),
+    lab_queue.run(tmp_path, spawn=lambda a, l: FakeProcess(0),
                   sleep=clock.sleep, now=clock.now)
     assert lab_queue.read(tmp_path)["jobs"][-1]["status"] == "queued"
-
-
-def test_capture_mode_is_disabled_even_when_the_runner_fails(tmp_path):
-    lab_queue.add(tmp_path, "base")
-
-    def spawn(args, log):
-        raise OSError("no python")
-
-    capture = FakeCapture()
-    with pytest.raises(OSError):
-        lab_queue.run(tmp_path, capture=capture, spawn=spawn, sleep=lambda s: None)
-    assert [event[0] for event in capture.events] == ["start", "stop"]
 
 
 def test_window_end_pauses_job_and_next_window_resumes_it_from_the_same_run(tmp_path, monkeypatch):
     for preset in ("base", "word-silence", "resegment"):
         lab_queue.add(tmp_path, preset)
-    clock, capture, started = Clock(), FakeCapture(), []
+    clock, started = Clock(), []
     left = {"base": 85 * 60, "word-silence": 85 * 60, "resegment": 100 * 60}
     current = {}
 
@@ -149,7 +112,7 @@ def test_window_end_pauses_job_and_next_window_resumes_it_from_the_same_run(tmp_
 
     w1, w2 = (clock.t + 600, clock.t + 600 + 115 * 60), (clock.t + 600 + 135 * 60, clock.t + 600 + 355 * 60)
     lab_queue.set_windows(tmp_path, [w1, w2])
-    lab_queue.run(tmp_path, capture=capture, spawn=spawn, sleep=sleep, now=clock.now, cooldown=300,
+    lab_queue.run(tmp_path, spawn=spawn, sleep=sleep, now=clock.now, cooldown=300,
                   estimate=lambda preset: 85 * 60)
     assert [(p, r is not None) for p, _, r in started] == [
         ("base", False), ("word-silence", False), ("word-silence", True), ("resegment", False)]
@@ -157,14 +120,13 @@ def test_window_end_pauses_job_and_next_window_resumes_it_from_the_same_run(tmp_
     assert all(w2[0] <= t < w2[1] for _, t, _ in started[2:]), "продовження — у другому вікні"
     assert started[2][2].endswith("_q-word-silence"), "та сама тека прогону"
     assert left["word-silence"] <= 0 and left["resegment"] <= 0
-    assert [event[0] for event in capture.events if event[0] != "renew"] == ["start", "stop", "start", "stop"]
     assert [j["status"] for j in lab_queue.read(tmp_path)["jobs"]] == ["done", "done", "done"]
 
 
 def test_manual_pause_stops_queue_and_resume_continues_same_run_first(tmp_path, monkeypatch):
     import json
     a = lab_queue.add(tmp_path, "base"); b = lab_queue.add(tmp_path, "resegment")
-    clock, capture, calls = Clock(), FakeCapture(), []
+    clock, calls = Clock(), []
     folder = tmp_path / "20261122T190000Z_q-base"
 
     class Paused(FakeProcess):
@@ -192,32 +154,20 @@ def test_manual_pause_stops_queue_and_resume_continues_same_run_first(tmp_path, 
             self.returncode = -15
         return self.returncode
     Paused.poll = poll
-    lab_queue.run(tmp_path, capture=capture, spawn=spawn, sleep=clock.sleep, now=clock.now)
+    lab_queue.run(tmp_path, spawn=spawn, sleep=clock.sleep, now=clock.now)
     jobs = {j["id"]: j for j in lab_queue.read(tmp_path)["jobs"]}
     assert jobs[a["id"]]["status"] == "paused" and jobs[b["id"]]["status"] == "queued", "черга зупинилась на паузі"
-    assert capture.events[-1][0] == "stop", "розпізнавання ефіру відновлено"
     assert lab_queue.resumable(tmp_path, jobs[a["id"]])
     lab_queue.resume(tmp_path, a["id"])
     queued = [j for j in lab_queue.read(tmp_path)["jobs"] if j["status"] == "queued"]
     assert [j["id"] for j in queued] == [a["id"], b["id"]], "продовження — першим"
     assert abs(lab_queue.remaining_fraction(tmp_path, queued[0]) - 0.75) < 1e-9
-    lab_queue.run(tmp_path, capture=FakeCapture(), spawn=spawn, sleep=clock.sleep, now=clock.now,
+    lab_queue.run(tmp_path, spawn=spawn, sleep=clock.sleep, now=clock.now,
                   cooldown=0)
     assert calls[1][calls[1].index("--resume") + 1] == str(folder)
     assert "--resume" not in calls[2]
     with pytest.raises(LookupError):
         lab_queue.resume(tmp_path, b["id"])
-
-
-def test_runner_does_not_start_whisper_test_until_receiver_confirms_unload(tmp_path):
-    lab_queue.add(tmp_path, "base")
-    clock, capture, started = Clock(), FakeCapture(ready=False), []
-    lab_queue.run(tmp_path, capture=capture,
-                  spawn=lambda args, log: started.append(args), sleep=clock.sleep, now=clock.now)
-    job = lab_queue.read(tmp_path)["jobs"][0]
-    assert job["status"] == "failed" and "не віддав модель" in job["error"]
-    assert started == []
-    assert [event[0] for event in capture.events] == ["start", "stop"]
 
 
 def test_estimates_scale_with_records_and_preset(tmp_path):
@@ -292,11 +242,11 @@ def test_short_telegram_summary_compares_with_base(tmp_path):
 def test_runner_reports_each_finished_job_through_notify(tmp_path, monkeypatch):
     sent = []
     lab_queue.add(tmp_path, "base")
-    capture, clock = FakeCapture(), Clock()
+    clock = Clock()
 
     def spawn(args, log):
         return FakeProcess(0)
     lab_queue.run(tmp_path, spawn=spawn, sleep=clock.sleep, now=clock.now, cooldown=0,
-                  capture=capture, notify=sent.append, estimate=lambda preset: 600)
+                  notify=sent.append, estimate=lambda preset: 600)
     assert len(sent) == 2 and sent[0].startswith("▶️ Лабораторія: старт «Як зараз у приймачі», орієнтовно 10 хв")
     assert "Як зараз у приймачі" in sent[1] and "Черга завершена" in sent[1]

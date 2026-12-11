@@ -1,12 +1,8 @@
-"""Розбір результату Whisper без MLX: спільний для локального й мережевого розпізнавача."""
+"""Розбір результату Whisper без MLX: спільний для розпізнавання й лабораторії."""
 
 COMPRESSION_LIMIT = 2.4   # вище — Whisper зациклився («Грозу, Грозу, Грозу…»): сегмент відкидається
 NO_SPEECH_PROB = 0.6      # шматок-тиша: no_speech_prob вище І avg_logprob нижче — відкидається
 NO_SPEECH_LOGPROB = -0.8
-
-
-class RecognizerUnavailable(Exception):
-    """Вузол розшифровки недоступний чи зайнятий: фразу треба відкласти, а не втратити."""
 
 
 def is_looped(result, compression_limit=COMPRESSION_LIMIT):

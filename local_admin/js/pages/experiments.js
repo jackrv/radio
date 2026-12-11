@@ -114,8 +114,7 @@ function Windows({ presets, onStarted }) {
 }
 
 // ---------- Черга тестів ----------
-const LAB_STATE = { starting: "запускається…", starting_capture: "вивантажую Whisper…", capturing_audio: "лише запис аудіофрагментів",
-  restoring_recognition: "відновлюю Whisper…", running: "іде тест", cooldown: "пауза від перегріву", waiting: "чекає часу старту", idle: "не запущено" };
+const LAB_STATE = { starting: "запускається…", running: "іде тест", cooldown: "пауза від перегріву", waiting: "чекає часу старту", idle: "не запущено" };
 const ICON = { queued: "○", running: "◉", done: "✓", failed: "⚠", cancelled: "✕", paused: "⏸" };
 
 function Queue({ q, reload }) {
@@ -128,18 +127,15 @@ function Queue({ q, reload }) {
   const act = async (path, body, message) => { await request(path, "POST", body); await reload(); if (message) note(message); };
   const windowsText = (runner.windows || []).map(w => `${hm(w[0])}–${hm(w[1])}`).join(", ");
   const until = runner.until ? ` до ${hm(runner.until)}` : "";
-  const banner = runner.capture_error ? `⚠ ${runner.capture_error}` : !active ? ""
-    : runner.state === "waiting" ? `Черга чекає ${windowsText ? `вікон ${windowsText}` : `старту о ${hm(runner.start_at || runner.until)}`}. Приймач поки працює.`
-    : runner.state === "cooldown" ? `Пауза між тестами${until}, щоб Mac охолов. Приймач слухає й записує фрагменти без розпізнавання.`
-    : runner.state === "starting_capture" ? "Приймач слухає; чекаємо, поки Whisper вивантажиться перед тестом."
-    : runner.state === "restoring_recognition" ? "Тести завершені; приймач завантажує Whisper і доробить накопичені фрагменти."
-    : `Іде тест — приймач слухає й готує аудіофрагменти без розпізнавання. Очікують: ${num(q.capture?.pending_records || 0)}.`;
+  const banner = !active ? ""
+    : runner.state === "waiting" ? `Черга чекає ${windowsText ? `вікон ${windowsText}` : `старту о ${hm(runner.start_at || runner.until)}`}.`
+    : runner.state === "cooldown" ? `Пауза між тестами${until}, щоб комп’ютер охолов.` : "";
   const a = q.capture?.archive;
   const order = { base: 0, resegment: 1 };
   return html`<article class="panel lab-queue">
     <div class="panel-head"><h2>Черга тестів</h2><span class="head-note">${active ? LAB_STATE[runner.state] || runner.state
       : queued.length ? `у черзі ${queued.length} · ≈${duration(minutes)}` : "черга порожня"}</span></div>
-    ${banner && html`<p class=${`lab-banner${runner.capture_error ? " bad" : ""}`}>${banner}</p>`}
+    ${banner && html`<p class="lab-banner">${banner}</p>`}
     <div class="lab-jobs">${!jobs.length ? html`<p class="muted small">Тестів у черзі немає. Додайте рецепт нижче.</p>` : jobs.map(job => {
       const title = presets[job.preset]?.title || job.preset, p = job.progress;
       const done = p?.done ? `${num(p.done)}${p.total ? ` з ${num(p.total)}` : ""} записів` : "";

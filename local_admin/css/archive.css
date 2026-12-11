@@ -130,7 +130,7 @@ input.role-name { min-height: 30px; padding: 3px 10px; border: 0; border-radius:
 .transcript-boundary { background: #ffca8040; }
 .transcript-problem { text-decoration: underline wavy var(--bad); text-decoration-skip-ink: none; text-underline-offset: 4px; background: #ff777720; }
 .transcript-backdrop .transcript-playing { background: #e1bd5270; box-shadow: 0 0 0 1px #e1bd52; }
-.fix-all { flex: none; width: var(--fix-w, auto); align-self: stretch; min-height: 0; padding: 0 12px; font-size: var(--fs-sm); border-radius: 0; border: 0; border-left: 1px solid var(--border);
+.fix-all { flex: none; width: var(--fix-w, auto); align-self: stretch; min-height: 0; padding: 0 6px; white-space: nowrap; font-size: var(--fs-xs); border-radius: 0; border: 0; border-left: 1px solid var(--border);
   background: rgba(184, 239, 134, .12); color: var(--lime); }
 .fix-all.idle { background: transparent; color: var(--off); }
 .highlight-legend { font-size: var(--fs-xs); }
@@ -146,11 +146,17 @@ input.role-name { min-height: 30px; padding: 3px 10px; border: 0; border-radius:
 /* Колонка «Зберегти»: велика кнопка на висоту поля, стан — у ній; «Далі одразу» — під нею */
 .rec-actions { display: flex; flex-direction: column; gap: 0; border-radius: var(--r-md); overflow: hidden; border: 1px solid #3d5a49; }
 .save-primary { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 6px 10px;
-  border: 0; border-radius: 0; background: linear-gradient(180deg, #c6f59a, var(--lime)); color: #10220f; font-size: var(--fs-lg); font-weight: 800; line-height: 1.15; text-align: center; }
+  border: 0; border-radius: 0; background: linear-gradient(160deg, rgba(184, 239, 134, .15), rgba(184, 239, 134, .04) 70%), var(--surface);
+  color: var(--lime); font-size: var(--fs-lg); font-weight: 800; line-height: 1.15; text-align: center; }
+/* Як у старій розмітці: спокійний фон; є зміни — фон наливається лаймом; збережено без змін — тихо. */
+.save-primary:hover { background: linear-gradient(160deg, rgba(184, 239, 134, .22), rgba(184, 239, 134, .07) 70%), var(--surface); filter: none; }
+.rec-editor.dirty .save-primary { color: var(--text); background: linear-gradient(160deg, rgba(184, 239, 134, .26), rgba(184, 239, 134, .09) 70%), var(--surface); }
+.rec-editor.done:not(.dirty) .save-primary { color: var(--lime2); background: var(--surface); }
+.rec-editor.done:not(.dirty) .save-primary:hover { background: rgba(184, 239, 134, .07); }
 .save-primary .save-status { max-width: 100%; font-size: var(--fs-label); font-weight: 600; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .save-primary .save-status:empty { display: none; }
-.save-primary .save-status.warn { color: #6b4a00; opacity: 1; }
-.save-primary .save-status.bad, .save-primary .save-status.alert { color: #7a0000; opacity: 1; }
+.save-primary .save-status.warn { color: var(--warn); opacity: 1; }
+.save-primary .save-status.bad, .save-primary .save-status.alert { color: var(--bad); opacity: 1; }
 .autoplay-toggle { min-height: 30px; border: 0; border-top: 1px solid #3d5a49; border-radius: 0; font-size: var(--fs-sm); color: var(--muted); background: rgba(184, 239, 134, .04); }
 .autoplay-toggle.on { color: var(--lime); }
 
@@ -324,14 +330,23 @@ input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.75); curso
 .shell:not(.phone) .rec-form > :not(.rec-type), .shell:not(.phone) .rec-card > :not(.rec-head):not(.rec-form) { grid-column: 1 / -1; }
 
 /* «Коди доби» приклеєно до поля тексту вкладкою, як у старій панелі. */
-.rec-text { gap: 0; }
+.rec-text { gap: 0; --fix-w: 96px; }   /* ширина «Оформлення» = ширина кодів у вкладці над нею */
 .text-head { align-items: flex-end; min-height: 0; }
 .text-head > .muted { padding-bottom: 4px; white-space: nowrap; }
 .text-head .codes-apron { flex-wrap: nowrap; white-space: nowrap; }
-.text-head .codes-apron { position: relative; z-index: 1; margin: 0 var(--fix-w) -1px 0; min-height: 26px; padding: 0 12px; gap: 10px; align-items: baseline;
-  align-content: center; border-style: solid; border-bottom: 0; border-radius: 7px 7px 0 0; background: #0e1722; line-height: 1; }
-/* Права межа вкладки — на лінії лівої межі «Оформлення»: ширина кнопки спільна. */
-.rec-text { --fix-w: 124px; }
-.codes-list { display: inline-flex; gap: 8px; }
-.codes-list .codes-code { font-size: var(--fs-md); letter-spacing: .02em; }
-.text-head .codes-apron.missing { background: linear-gradient(rgba(240, 196, 108, .06), rgba(240, 196, 108, .06)), #0e1722; }
+/* Невелика вкладка над полем: своя рамка й ледь блакитний фон; коди не внесено — жовті. */
+.text-head .codes-apron { position: relative; z-index: 1; margin: 0 0 -1px 0; min-height: 22px; padding: 0; gap: 0; align-items: stretch;
+  border: 1px solid rgba(140, 196, 255, .35); border-bottom: 0; border-radius: 6px 6px 0 0;
+  background: linear-gradient(rgba(140, 196, 255, .08), rgba(140, 196, 255, .08)), #0e1722; font-size: var(--fs-xs); line-height: 1; }
+.rec-text:has(.text-head .codes-apron) .text-input-box { border-top-right-radius: 0; }
+.text-head .codes-apron:hover { border-color: rgba(140, 196, 255, .6); filter: none; }
+/* Назва «.codes-label» збігається з підписом на сторінці кодів — тут без її відступу й розміру. */
+.codes-apron .codes-label { display: inline-flex; align-items: center; padding: 0 10px; font-size: inherit; }
+/* Коди — над «Оформлення»: підпис закінчується на межі кнопки. */
+.text-head .codes-apron .codes-list, .text-head .codes-apron .codes-missing { min-width: var(--fix-w); box-sizing: border-box; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; border-left: 1px solid rgba(140, 196, 255, .25); }
+.codes-list { display: inline-flex; gap: 5px; }
+.codes-list .codes-code { letter-spacing: .02em; }
+.text-head .codes-apron.missing { border-color: rgba(240, 196, 108, .45); background: linear-gradient(rgba(240, 196, 108, .07), rgba(240, 196, 108, .07)), #0e1722; }
+.text-head .codes-apron.missing .codes-missing { border-left-color: rgba(240, 196, 108, .3); }
+.text-head .codes-apron.missing:hover { border-color: rgba(240, 196, 108, .65); }

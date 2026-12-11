@@ -19,7 +19,7 @@ function CodesField({ id, label, value, saved, placeholder, onInput, onSave, inp
   return html`<div class="codes-line">
     <label class="codes-label" for=${id}>${label}</label>
     <div class="codes-entry">
-      <input id=${id} ref=${inputRef} value=${value} placeholder=${placeholder} maxlength="500" autocomplete="off" inputmode="numeric"
+      <input type="text" id=${id} ref=${inputRef} value=${value} placeholder=${placeholder} maxlength="500" autocomplete="off" inputmode="numeric"
         onInput=${e => onInput(e.currentTarget.value)} onKeyDown=${e => { if (e.key === "Enter" && dirty) save(); }} />
       ${codes.length > 0 && html`<div class="code-chips">${codes.map(code => html`<button type="button" key=${code} class="ghost code-chip"
         title="Прибрати з чернетки; діє лише після збереження" onClick=${() => onInput(codes.filter(c => c !== code).join(", "))}>${code} ×</button>`)}</div>`}

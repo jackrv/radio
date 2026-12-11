@@ -45,15 +45,17 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
   font-weight: 700; cursor: pointer; text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:hover, .button:hover { filter: brightness(1.06); }
 button:disabled { opacity: .5; cursor: wait; }
-button:focus-visible, .button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 2px solid var(--lime); outline-offset: 2px; }
+button:focus-visible, .button:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+/* Поле у фокусі — м'яка рамка за його ж скругленням, без яскравого обведення. */
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none; border-color: rgba(184, 239, 134, .55); box-shadow: 0 0 0 3px rgba(184, 239, 134, .12); }
 button.ghost, .button.ghost { background: transparent; color: var(--lime); border-color: #4f7359; }
 button.danger { background: transparent; color: var(--bad); border-color: #6b3b3b; }
 button.small-button { min-height: 30px; padding: 3px 10px; font-size: var(--fs-sm); }
 /* Друге натискання підтверджує: кнопка сама питає, без спливного вікна. */
 button.armed { background: rgba(240, 196, 108, .14); color: var(--warn); border-color: var(--warn); animation: armed-pulse 1s ease-in-out infinite; }
 @keyframes armed-pulse { 50% { border-color: rgba(240, 196, 108, .35); } }
-input[type=search], input[type=text], input[type=number], input[type=date], select, textarea {
+input:not([type]), input[type=search], input[type=text], input[type=number], input[type=date], select, textarea {
   background: var(--surface2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 7px 10px; min-height: var(--tap); }
 /* iOS збільшує сторінку на полях дрібніше за 16 px. */
 @media (max-width: 900px) { input, select, textarea { font-size: var(--fs-lg); } }

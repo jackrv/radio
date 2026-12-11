@@ -205,6 +205,7 @@
 /shared/correction.py
 /shared/daily_codes.py
 /shared/db_backup.py
+/shared/db_import.py
 /shared/default_text_lists.py
 /shared/default_text_lists.txt
 /shared/diagnostic_history.py

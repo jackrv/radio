@@ -1,10 +1,10 @@
 // «Налаштування → Майстер»: стан кроків першого ввімкнення Pi (/api/setup). На робочій Pi усі кроки
 // «готово», нічого не змінюється. mode="setup" — та сама сторінка в режимі налаштування свіжої Pi
 // (server/setup_mode.py, домашня мережа до Tailscale): там доступна лише дія «Підключити Tailscale».
-import { html, useEffect, useState } from "../lib.js";
+import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
-import { ActionButton, Chip, Meter, Panel, Row } from "../ui.js";
+import { ActionButton, ArmedButton, Chip, Meter, Panel, Row } from "../ui.js";
 import { Icon } from "../icons.js";
 import { AudioSettings } from "./system.js";
 
@@ -114,6 +114,34 @@ function SoundSetup({ open }) {
   </div>`;
 }
 
+// Крок «База»: з нуля — у «Словники» (хоча б один позивний), або перенести стару events.db.
+// Сервер дозволяє перенесення лише без адміністратора й спершу робить копію поточної бази.
+async function upload(file) {
+  const response = await fetch("/api/setup/database/import", { method: "POST", body: file, credentials: "same-origin",
+    headers: { "Content-Type": "application/octet-stream" } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`);
+  return body;
+}
+function DatabaseSetup() {
+  const [file, setFile] = useState(null);
+  const [done, setDone] = useState(null);
+  const picker = useRef(null);
+  if (done) return html`<p class="ok-text small" style="padding:2px 12px 6px">Базу перенесено: словник ${done.counts.entries},
+    подій ${done.counts.events}, користувачів ${done.counts.users}.${done.backup ? " Попередню збережено в копії." : ""}</p>`;
+  return html`<div class="setup-action" style="padding:2px 12px 6px">
+    <p class="small"><b>З нуля:</b> додайте хоча б один позивний у${" "}<a href="?view=dictionaries"><b>Словники</b></a> — без нього приймач не стартує.</p>
+    <p class="small" style="margin-top:8px"><b>Перенести стару:</b> файл <code>events.db</code> зі старої Pi чи Mac або копія з <code>.local-backups</code>.
+      Архів записів не переноситься. Приймач на час копіювання зупиниться.</p>
+    <div class="stat-row" style="align-items:center">
+      <input ref=${picker} type="file" accept=".db,.sqlite,.sqlite3" hidden onChange=${e => setFile(e.currentTarget.files[0] || null)} />
+      <button type="button" class="ghost small-button" onClick=${() => picker.current?.click()}>${file ? "Інший файл…" : "Вибрати файл бази…"}</button>
+      ${file && html`<${ArmedButton} class="ghost" question="Замінити базу? Ще раз" busyText="Переношу…"
+        onConfirm=${async () => { const r = await upload(file); setDone(r); refresh("/api/setup"); }}>Перенести ${file.name}<//>`}
+    </div>
+  </div>`;
+}
+
 function Step({ step, index, mode }) {
   const [tone, label] = STATE[step.state] || STATE.unknown;
   const action = mode === "setup" && step.id === "tailscale" && step.state !== "done";
@@ -123,6 +151,7 @@ function Step({ step, index, mode }) {
   <//>
   ${action && html`<${TailscaleLogin} />`}
   ${mode !== "setup" && step.id === "telegram" && step.state !== "done" && html`<${TelegramSetup} step=${step} />`}
+  ${mode !== "setup" && step.id === "database" && step.state === "todo" && html`<${DatabaseSetup} />`}
   ${mode !== "setup" && step.id === "sound" && step.state !== "skip" && html`<${SoundSetup} open=${step.state !== "done"} />`}`;
 }
 

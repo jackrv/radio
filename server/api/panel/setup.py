@@ -6,7 +6,7 @@ import sys
 import urllib.error
 import urllib.request
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from shared.paths import root_of
@@ -42,6 +42,28 @@ def restart_bot(run=subprocess.run):
         return run(["systemctl", "--no-block", "restart", BOT_UNIT], capture_output=True, timeout=15).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+MAX_IMPORT_BYTES = 2 * 1024 ** 3
+
+
+def systemd_units(run=subprocess.run):
+    """(stop, start) для служб radio345-* на Pi; на інших системах — нічого не робити."""
+    linux = sys.platform.startswith("linux") and shutil.which("systemctl")
+
+    def stop(names):
+        stopped = []
+        for name in names if linux else ():
+            unit = f"radio345-{name}"
+            if run(["systemctl", "is-active", "--quiet", unit]).returncode == 0:
+                run(["systemctl", "stop", unit], capture_output=True, timeout=60)
+                stopped.append(name)
+        return stopped
+
+    def start(names):
+        for name in names if linux else ():
+            run(["systemctl", "start", f"radio345-{name}"], capture_output=True, timeout=60)
+    return stop, start
 
 
 def register(app, ctx):
@@ -83,3 +105,41 @@ def register(app, ctx):
         bot = telegram_get_me(token)
         code = new_claim(ctx.db_path)
         return {**bot, "link": f"https://t.me/{bot['username']}?start={code}"}
+
+    @app.post("/api/setup/database/import")
+    async def database_import(request: Request, admin=Depends(ctx.actor)):
+        """Тіло — файл events.db. Лише на свіжій Pi (без адміністратора); поточна база — спершу в копію."""
+        import os
+        import tempfile
+        from server.dictionary_setup import has_active_admin
+        from shared.db_backup import create_backup
+        from shared.db_import import ImportRefused, import_database
+        if has_active_admin(ctx.db_path):
+            raise HTTPException(409, "У поточній базі вже є адміністратор: перенесення лише для свіжої Pi")
+        folder = os.fspath(ctx.backup_dir)
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        fd, temp = tempfile.mkstemp(prefix="import-", suffix=".db", dir=folder)
+        try:
+            size = 0
+            with os.fdopen(fd, "wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > MAX_IMPORT_BYTES:
+                        raise HTTPException(413, "Файл завеликий (понад 2 ГБ)")
+                    out.write(chunk)
+            if not size:
+                raise HTTPException(400, "Файл порожній")
+            stop, start = systemd_units()
+            try:
+                from starlette.concurrency import run_in_threadpool   # зупинка служб і копія — не в циклі подій
+                return await run_in_threadpool(import_database, temp, ctx.db_path, ctx.backup_dir,
+                                               has_admin=has_active_admin, stop_units=stop, start_units=start,
+                                               backup=create_backup)
+            except ImportRefused as exc:
+                raise HTTPException(422, str(exc)) from None
+        finally:
+            for suffix in ("", "-wal", "-shm"):
+                try:
+                    os.unlink(temp + suffix)
+                except FileNotFoundError:
+                    pass

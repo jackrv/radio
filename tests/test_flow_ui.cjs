@@ -1,9 +1,15 @@
-const {test}=require('node:test');
+// Схема «Служби → Схема» (local_admin/js/pages/flow-model.js), команди служб і підказка входу панелі.
+const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
-const vm=require('node:vm');
-const source=require('./panel_source.cjs');
-const c=vm.createContext({ago:s=>`${s} с`});
-vm.runInContext(source.slice(source.indexOf('  function flowModel('),source.indexOf('  function flowRender('))+'\nglobalThis.m=flowModel;globalThis.ch=flowChanges;globalThis.cards=flowPhoneCards;',c);
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {pathToFileURL}=require('node:url');
+const js=name=>path.join(__dirname,'../local_admin/js',name);
+// Функції без імпортів беруться з модулів текстом: самі модулі тягнуть Preact.
+const pick=(file,from,to,name)=>{const src=fs.readFileSync(js(file),'utf8');const c=vm.createContext({});
+ vm.runInContext(src.slice(src.indexOf(from),src.indexOf(to))+`\nglobalThis.f=${name};`,c);return c.f;};
+const c={};
+before(async()=>{const m=await import(pathToFileURL(js('pages/flow-model.js')).href);
+ Object.assign(c,{m:m.flowModel,ch:m.flowChanges,cards:m.flowPhoneCards,lv:m.flowLevel});});
 
 test('listener cards show audio sessions rather than online devices',()=>{
  const flow={age_s:0,data:{listeners_now:[{name:'Test phone',user_name:'Test user',platform:'iOS',duration_s:30}],phones:[{name:'Idle tablet',online:true}]}};
@@ -49,7 +55,6 @@ test('exchange between two snapshots still pulses',()=>{
  assert.deepEqual([...c.ch(a,{...a,whisper:{state:'ready',sent:2}})],['whisper']);
 });
 test('level bar follows RMS, threshold and clipping',()=>{
- vm.runInContext(source.slice(source.indexOf('  function flowLevel('),source.indexOf('  // Що змінилося між'))+'\nglobalThis.lv=flowLevel;',c);
  const l=(rms,peak=.1,phrase)=>c.lv({min_rms:.02,level:{rms,peak,phrase_rms:phrase}});
  assert.equal(l(.01).tone,'');assert.equal(l(.03).tone,'above');assert.equal(l(.03,.99).tone,'clip');
  assert.ok(l(.01).part<l(.01).mark&&l(.03).part>l(.03).mark);
@@ -61,13 +66,13 @@ test('level bar follows RMS, threshold and clipping',()=>{
  assert.equal(c.lv(null).tone,'off');assert.equal(c.lv({level:{}}).tone,'off');
 });
 test('service command is finished only by the observed state',()=>{
- vm.runInContext(source.slice(source.indexOf('  function serviceDone('),source.indexOf('  async function runService('))+'\nglobalThis.sd=serviceDone;',c);
+ c.sd=pick('pages/system.js','function serviceDone(','async function runService(','serviceDone');
  assert.equal(c.sd({alive:true,pid:5},'restart',5),null);assert.equal(c.sd({alive:false},'restart',5),null);assert.equal(c.sd({alive:true,pid:6},'restart',5),true);
  assert.equal(c.sd({alive:true},'stop'),null);assert.equal(c.sd({alive:false},'stop'),true);
  assert.equal(c.sd({alive:false,blocked:true},'start'),false);assert.equal(c.sd({alive:true,pid:1},'start'),true);assert.equal(c.sd(undefined,'start'),null);
 });
 test('login help names the right device and command',()=>{
- vm.runInContext(source.slice(source.indexOf('  function accessHelp('),source.indexOf('  // Без входу — окремий екран'))+'\nglobalThis.ah=accessHelp;',c);
+ c.ah=pick('main.js','function accessHelp(','const command =','accessHelp');
  const pi=c.ah('radio345','http://radio345:8766'),mac=c.ah('127.0.0.1','http://127.0.0.1:8766');
  for(const h of ['radio345','100.64.0.9','radio345.example.ts.net']) assert.match(c.ah(h,'x').steps[0]+c.ah(h,'x').where,/r345 link.*http:\/\/radio345:8766\/#ключ.*http:\/\/radio345:8766\//);
  assert.match(pi.where,/на Pi/);assert.match(mac.where,/Mac/);assert.match(mac.steps.join(),/server\.api\.local_dashboard --open/);assert.match(mac.steps.join(),/r345 link/);

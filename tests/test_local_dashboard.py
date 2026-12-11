@@ -248,6 +248,22 @@ def test_local_auth_host_origin_and_remote_are_enforced(setup,tmp_path):
         assert remote.get("/").status_code==403
 
 
+
+def test_panel_is_served_from_root_and_old_address_redirects(setup,tmp_path):
+    _,path=setup
+    app=create_dashboard(path,KEY)
+    with TestClient(app,base_url=ORIGIN,client=("127.0.0.1",12345)) as client:
+        home=client.get("/")
+        assert home.status_code==200 and 'src="/js/main.js"' in home.text and "/next/" not in home.text
+        script=client.get("/js/main.js")
+        assert script.status_code==200 and script.headers["content-type"].startswith("text/javascript"), "код — до входу"
+        assert client.get("/css/base.css").headers["content-type"].startswith("text/css")
+        old=client.get("/next?view=users",follow_redirects=False)
+        assert old.status_code==308 and old.headers["location"]=="/?view=users"
+        for bad in ("/js/../index.html","/js/%2e%2e/%2e%2e/config.py","/docs/panel.md","/js/missing.js","/admin.js"):
+            assert client.get(bad).status_code in (401,404), bad
+        assert client.get("/api/summary").status_code==401, "дані — лише після входу"
+
 @pytest.mark.parametrize("role",["viewer","editor","admin"])
 def test_preview_uses_actual_role_permissions_and_all_writes_are_blocked(local,role):
     client,path,_=local
@@ -650,10 +666,7 @@ def test_panel_is_read_only_when_home_is_elsewhere(local, monkeypatch):
     denied = client.put("/api/receiver-pause", json={"minutes": 5}, headers=h)
     assert denied.status_code == 409 and "іншому пристрої" in denied.json()["detail"]
     assert client.get("/api/receiver-pause").status_code == 200
-    assert client.post("/api/home-move/rollback", headers=h).json()["detail"] != denied.json()["detail"], "керування доступне"
-    monkeypatch.setattr("server.devices.Devices.apply_mode", lambda self, mode: None)
-    mode = client.post("/api/devices-mode/off", headers=h)
-    assert mode.status_code == 200 or "іншому пристрої" not in mode.json()["detail"], "режим — теж"
+    assert client.post("/api/launcher/kill", headers=h).status_code == 422, "керування службами доступне"
     home_marker.write(path.parent, home_marker.this_device(), 2)
     assert client.put("/api/receiver-pause", json={"minutes": 5}, headers=h).status_code != 409
     assert home_marker.foreign(path.parent) is None

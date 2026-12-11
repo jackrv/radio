@@ -82,7 +82,7 @@ lab/                      лабораторія: asr_lab, text_replay, analysis
 server/management/        керування з панелі й Mini App: словники, навчання, користувачі, налаштування
 server/api/               FastAPI для Mini App; local_dashboard.py — вхід і безпека панелі
 server/api/panel/         ендпоінти панелі за розділами (огляд, архів, розпізнавання, сигнали, люди, система)
-local_admin/              сторінка панелі; js/ — скрипт за розділами (сервер склеює їх в один /admin.js)
+local_admin/              панель (Preact + htm без збирання): js/pages/ — вкладки, css/ — стилі
 apps/miniapp/             Mini App (HTML/CSS/JS без збирання, GitHub Pages)
 tools/                    обслуговування: база (manage_database), diagnose, профілі, бекап Pi
 tests/                    pytest і node-тести на тимчасових даних

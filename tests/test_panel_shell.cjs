@@ -1,14 +1,14 @@
-// Нова панель (local_admin/next): структура розділів, старі адреси ?view= і пошук по панелі.
+// Панель (local_admin): структура розділів, старі адреси ?view= і пошук по панелі.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const js = name => pathToFileURL(path.join(__dirname, '../local_admin/next/js', name)).href;
+const js = name => pathToFileURL(path.join(__dirname, '../local_admin/js', name)).href;
 
 // Модулям каркаса потрібні лише кілька браузерних глобалів під час імпорту.
 globalThis.window ??= { addEventListener() {} };
-globalThis.location ??= { search: '', pathname: '/next' };
+globalThis.location ??= { search: '', pathname: '/' };
 globalThis.history ??= { pushState() {}, replaceState() {} };
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.document ??= { addEventListener() {}, removeEventListener() {} };

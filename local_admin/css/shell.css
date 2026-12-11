@@ -107,8 +107,6 @@
 .tabs .tab:hover { color: var(--text); filter: none; }
 .tabs .tab.active { color: var(--lime); border-bottom-color: var(--lime); }
 
-.not-ported { max-width: 560px; }
-.not-ported p { margin: 0 0 12px; }
 
 /* ---------- «Ще» ---------- */
 .more-page { display: grid; gap: 0; max-width: 640px; }

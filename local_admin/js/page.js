@@ -6,20 +6,6 @@ import { scrollByView } from "./router.js";
 import { TABS } from "./routes.js";
 import { flash } from "./ui.js";
 
-// Вкладки, уже перенесені в нову панель (модуль pages/<page>.js). Решта — посилання на стару.
-const PORTED = new Set(["overview", "recordings", "mentions", "dictionaries", "codes", "texts", "learning", "quality", "experiments", "settings", "checks", "more", "system", "telegram", "flow", "backups", "storage", "sessions", "users", "activity", "preview"]);
-// Нові вкладки, яких у старій панелі немає окремо.
-const OLD_VIEW = { backups: "storage", telegram: "system" };
-
-function NotPorted({ view }) {
-  const tab = TABS[view];
-  return html`<article class="panel not-ported">
-    <h2>${tab?.title || view}</h2>
-    <p class="muted">Цю вкладку ще переносять у нову панель.</p>
-    <a class="button ghost" href=${`/?view=${OLD_VIEW[view] || view}`}>Відкрити в старій панелі</a>
-  </article>`;
-}
-
 // Модулі сторінок: завантажені тримаємо, щоб перше відкриття вкладки не блимало «Завантаження…».
 const modules = new Map();
 const loadPage = page => {
@@ -28,7 +14,7 @@ const loadPage = page => {
 };
 // Після старту, у вільний час, — решта сторінок по черзі; мережа й процесор вільні для поточної.
 export function prefetchPages() {
-  const queue = [...PORTED];
+  const queue = [...new Set(Object.values(TABS).map(t => t.page))];
   const next = () => { const page = queue.shift(); if (page) loadPage(page).catch(() => {}).finally(() => setTimeout(next, 150)); };
   setTimeout(() => (window.requestIdleCallback || (f => f()))(next), 1500);
 }
@@ -38,7 +24,7 @@ export function Page({ view, page, active, anchor, params }) {
   const [module, setModule] = useState(() => (ready && !(ready instanceof Promise) ? ready : null));
   const [failed, setFailed] = useState(null);
   useEffect(() => {
-    if (!PORTED.has(page) || module) return;
+    if (module) return;
     loadPage(page).then(setModule, setFailed);
   }, [page]);
   // Повернення на вкладку — туди ж, де її залишили.
@@ -57,8 +43,7 @@ export function Page({ view, page, active, anchor, params }) {
     return () => clearInterval(timer);
   }, [active, anchor]);
   let body;
-  if (!PORTED.has(page)) body = html`<${NotPorted} view=${view} />`;
-  else if (failed) body = html`<p class="alert">Не вдалося завантажити сторінку: ${failed.message}</p>`;
+  if (failed) body = html`<p class="alert">Не вдалося завантажити сторінку: ${failed.message}</p>`;
   else if (!module) body = html`<p class="muted loading">Завантаження…</p>`;
   else body = h(module.default, { params, active });
   return html`<section class="page" data-view=${view} hidden=${!active}>

@@ -4,7 +4,7 @@ from fastapi import Depends, HTTPException
 from typing import Literal
 
 import config
-from server.api.panel.models import AudioDevicesUpdate, HighpassUpdate, HomeMoveStart, PauseUpdate
+from server.api.panel.models import AudioDevicesUpdate, HighpassUpdate, PauseUpdate
 from server.api.panel.common import backups_overview, read_diagnostics, diagnostics_view
 from shared.paths import root_of
 
@@ -177,52 +177,6 @@ def register(app, ctx):
         except pi_update.UpdateError as exc:
             raise HTTPException(409, str(exc)) from None
         return {"started": True}
-
-    def need_mover():
-        if mover is None:
-            raise HTTPException(409, "Перенесення — лише з панелі на Mac")
-        return mover
-
-    @app.get("/api/home-move")
-    def home_move_state(admin=Depends(actor)):
-        return mover.read() if mover else {"phase": "idle"}
-
-    @app.get("/api/home-move/check")
-    def home_move_check(target: Literal["mac", "pi"], admin=Depends(actor)):
-        return need_mover().check(target)
-
-    @app.post("/api/home-move", status_code=202)
-    def home_move_start(payload: HomeMoveStart, admin=Depends(actor)):
-        if updater is not None and updater.read()["active"]:
-            raise HTTPException(409, "Триває оновлення коду Pi")
-        try:
-            need_mover().start(payload.target, payload.accept_warnings)
-        except home_move.MoveError as exc:
-            raise HTTPException(409, str(exc)) from None
-        return {"started": True}
-
-    @app.post("/api/home-move/rollback", status_code=202)
-    def home_move_rollback(admin=Depends(actor)):
-        try:
-            need_mover().rollback()
-        except home_move.MoveError as exc:
-            raise HTTPException(409, str(exc)) from None
-        return {"started": True}
-
-    @app.post("/api/devices-mode/{mode}")
-    def device_mode(mode: Literal["mac", "pi", "off"], admin=Depends(actor)):
-        """Режим роботи: увімкнути потрібні служби, зупинити зайві. Зміна дому — /api/home-move."""
-        if mover is None:
-            raise HTTPException(409, "Режими — лише з панелі на Mac")
-        move = mover.read()
-        if move.get("active") or move.get("interrupted"):
-            raise HTTPException(409, "Перенесення не завершено")
-        from shared.busy import Busy, exclusive
-        try:
-            with exclusive(root):
-                return {"note": device_state.apply_mode(mode)}
-        except (Busy, devices.Refused) as exc:
-            raise HTTPException(409, str(exc)) from None
 
     @app.get("/api/devices/{device}/audio")
     def device_audio(device: Literal["mac", "pi"], admin=Depends(actor)):

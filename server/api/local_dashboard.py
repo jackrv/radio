@@ -14,8 +14,8 @@ import sys
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.concurrency import run_in_threadpool
 import uvicorn
@@ -36,20 +36,10 @@ PORT = 8766
 ROOT = Path(__file__).resolve().parents[2]
 ACCESS_DIR = place(config.BASE_DIR, ".radio345-local-admin")
 SESSION_DAYS = 30
-PANEL_JS = ROOT / "local_admin/js"
-# Нова панель (Preact + htm, без збірки): модулі віддаються як є, доки не замінить стару.
-NEXT_DIR = ROOT / "local_admin/next"
-NEXT_TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
-
-
-def panel_script():
-    """Скрипт панелі: розділи з local_admin/js/ за номерами, в одній функції (як раніше один файл).
-
-    Збірки немає: файли склеюються при кожному запиті, тож правка діє після оновлення сторінки.
-    """
-    parts = "".join(p.read_text() for p in sorted(PANEL_JS.glob("*.js")))
-    return ('"use strict";\n// Radio 345 · локальна панель. Лише 127.0.0.1; дані з того самого Mac.\n'
-            "(() => {\n" + parts + "})();\n")
+# Панель (Preact + htm, без збірки): модулі й стилі віддаються як є, правка діє після оновлення сторінки.
+PANEL_DIR = ROOT / "local_admin"
+PANEL_FOLDERS = ("css", "js", "vendor")
+PANEL_TYPES = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 
 
 def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, bot_token="local-preview", backup_dir=None, recordings_dir=None, launcher_root=None, experiments_dir=None, suggestions=False, hosts=None, client_ok=None):
@@ -102,8 +92,6 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         (re.compile(r"/api/training/export"), "Запит на вивантаження набору для дообучення"),
         (re.compile(r"/api/receiver-pause"), "Пауза приймача"),
         (re.compile(r"/api/launcher/([a-z-]+)"), "Служби: {0}"),
-        (re.compile(r"/api/home-move(/rollback)?"), "Перенесення дому"),
-        (re.compile(r"/api/devices-mode/([a-z]+)"), "Режим роботи: {0}"),
         (re.compile(r"/api/devices/(mac|pi)/([a-z]+)/([a-z]+)"), "Пристрій {0}: {1} — {2}"),
     )
 
@@ -142,12 +130,12 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
             return Response(status_code=403)
         if request.method not in ("GET","HEAD") and request.headers.get("origin") not in allowed_origins:
             return Response(status_code=403)
-        public = (request.url.path in ("/","/admin.js","/styles.css","/session","/next")
-                  or request.url.path.startswith("/next/"))
+        public = (request.url.path in ("/","/session","/next")
+                  or request.url.path.startswith(tuple(f"/{f}/" for f in PANEL_FOLDERS)))
         if not public and not matches(request.cookies.get(cookie,""),session):
             return Response(status_code=401)
         if (request.method not in ("GET","HEAD") and request.url.path.startswith("/api/")
-                and not re.match(r"/api/(devices|devices-mode|home-move|launcher)(/|$)", request.url.path)
+                and not re.match(r"/api/(devices|launcher)(/|$)", request.url.path)
                 and home_marker.foreign(root_of(db_path))):
             return Response('{"detail":"Дім на іншому пристрої: дані змінюйте там"}',status_code=409,media_type="application/json")
         activity_payload=None
@@ -180,7 +168,13 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
 
     @app.get("/")
     def home():
-        return HTMLResponse((ROOT/"local_admin/index.html").read_text())
+        return HTMLResponse((PANEL_DIR/"index.html").read_text())
+
+    @app.get("/next")
+    def next_home(request: Request):
+        # Закладки часів переходу (до 11.12 нова панель жила на /next).
+        query = request.url.query
+        return RedirectResponse("/" + (f"?{query}" if query else ""), status_code=308)
 
     @app.post("/session")
     def login(payload: SessionInput):
@@ -189,24 +183,6 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         response = Response(status_code=204)
         response.set_cookie(cookie,session,httponly=True,samesite="strict",max_age=SESSION_DAYS*86400,path="/")
         return response
-
-    @app.get("/admin.js")
-    def script(): return Response(panel_script(),media_type="text/javascript")
-
-    @app.get("/styles.css")
-    def styles(): return Response((ROOT/"local_admin/styles.css").read_text(),media_type="text/css")
-
-    @app.get("/next")
-    def next_home():
-        return HTMLResponse((NEXT_DIR/"index.html").read_text())
-
-    @app.get("/next/{name:path}")
-    def next_file(name: str):
-        # Лише код і стилі панелі: без даних, тому доступні до входу, як /admin.js.
-        path = (NEXT_DIR/name).resolve()
-        if not path.is_relative_to(NEXT_DIR) or path.suffix not in NEXT_TYPES or not path.is_file():
-            raise HTTPException(404)
-        return Response(path.read_text(), media_type=NEXT_TYPES[path.suffix])
 
     # HTTP-адаптери розділів незалежні; спільна доменна логіка — у shared/ і server/.
     ctx = SimpleNamespace(db_path=db_path, recordings=recordings, actor=actor, diagnostics_path=diagnostics_path, diagnostic_history=diagnostic_history, experiments_dir=experiments_dir, suggestion_worker=suggestion_worker, backup_dir=backup_dir, bot_token=bot_token, launcher_root=launcher_root, port=port)
@@ -242,6 +218,16 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         preview.add_api_route("/",make_home(role),methods=["GET"])
         preview.mount("/",StaticFiles(directory=ROOT/"apps/miniapp"))
         app.mount("/preview/"+role,preview)
+    # Останнім: маршрут з параметром у першому сегменті інакше перехопив би /api/… і /preview/….
+    @app.get("/{folder}/{name:path}")
+    def panel_file(folder: str, name: str):
+        # Лише код і стилі панелі: без даних, тому доступні до входу.
+        path = (PANEL_DIR/folder/name).resolve()
+        if (folder not in PANEL_FOLDERS or not path.is_relative_to(PANEL_DIR/folder)
+                or path.suffix not in PANEL_TYPES or not path.is_file()):
+            raise HTTPException(404)
+        return Response(path.read_text(), media_type=PANEL_TYPES[path.suffix])
+
     return app
 
 

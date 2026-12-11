@@ -147,7 +147,6 @@ class HighpassUpdate(BaseModel):
     enabled: bool = Field(strict=True)
 
 
-
 class SettingsUpdate(BaseModel):
     values: RecognitionValues
     expected_revision: int = Field(ge=0, strict=True)
@@ -156,10 +155,3 @@ class SettingsUpdate(BaseModel):
 class PauseUpdate(BaseModel):
     minutes: int = Field(ge=0, le=60, strict=True)
     expected_revision: int = Field(ge=0, strict=True)
-
-
-
-
-class HomeMoveStart(BaseModel):
-    target: Literal["mac", "pi"]
-    accept_warnings: bool = False

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const load = () => import(pathToFileURL(path.join(__dirname, '../local_admin/next/js/lists/lines.js')).href);
+const load = () => import(pathToFileURL(path.join(__dirname, '../local_admin/js/lists/lines.js')).href);
 
 test('рядки: вимкнені через #, порожні пропускаються', async () => {
   const { toLines, fromLines } = await load();

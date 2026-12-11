@@ -1,5 +1,8 @@
-# Pi як дім системи: панель, БД, архів, розпізнавання через вузол Mac (без MLX).
+# Pi як дім системи: панель, БД, архів, розпізнавання Whisper tiny (без MLX).
 -r pi.txt
+# Донавчена tiny на CPU (server/tiny_recognizer.py); ті самі версії вже працюють у тіньовій службі.
+faster-whisper==1.2.1
+ctranslate2==4.9.2
 rapidfuzz==3.14.6
 requests==2.34.2
 fastapi>=0.115,<1

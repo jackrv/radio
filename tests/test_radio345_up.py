@@ -130,8 +130,10 @@ def test_unknown_profile_process_and_missing_env():
     with pytest.raises(SystemExit):
         radio345.selected(radio345.load_profile("mac-worker"), ["panel"])
     pi = radio345.load_profile("pi")
-    assert radio345.missing_env(pi, {}) == ["RADIO_ASR_URL"]
-    assert radio345.missing_env(pi, {}, ["panel"]) == []
+    assert radio345.missing_env(pi, {}) == []   # tiny на Pi: адреса Mac не обов'язкова
+    fake = {"required_env": {"RADIO_X": "опис"}}
+    assert radio345.missing_env(fake, {}) == ["RADIO_X"]
+    assert radio345.missing_env(fake, {}, ["panel"]) == []
 
 
 def test_model_and_owner_locks_are_independent(tmp_path):

@@ -6,7 +6,7 @@ DATA = ".local-data"
 NAMES = {
     "events.db": "events.db", "radio.log": "radio.log", "diagnostics.json": "diagnostics.json",
     ".local-diagnostics": "diagnostics", ".local-recordings": "recordings", ".local-backups": "backups",
-    ".local-experiments": "experiments",
+    ".local-experiments": "experiments", ".local-models": "models",
     ".local-segment-spool": "segment-spool", ".local-selections": "selections", ".local-text-checks": "text-checks",
     ".local-telegram-wishlist": "telegram-wishlist", ".local-training": "training", ".local-node": "node",
     ".local-radio-access": "access",

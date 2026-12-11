@@ -32,6 +32,11 @@ BASE_DIR = Path(__file__).resolve().parent
 from shared.paths import DATA, place
 
 DB_PATH = str(place(BASE_DIR, "events.db"))
+# Основна модель Pi з 11.12.2026: донавчена Whisper tiny (CTranslate2 INT8, faster-whisper на CPU).
+# Є model.bin у цій папці — розпізнає вона, вузол Mac не потрібен. На 120 фразах лінії 11.12 крізь
+# увесь конвеєр: без правок 84 проти 39 у Mac, коди доби 79/86 проти 75/86 (docs/reports/2026-12-11-tiny-v5.md).
+TINY_MODEL_DIR = place(BASE_DIR, ".local-models") / "whisper-tiny"
+TINY_THREADS = 2   # на Pi 2 потоки швидші за 3: RTF 0,24 проти 0,42
 DICTIONARIES_PATH = BASE_DIR / "dictionaries.txt"
 LOG_PATH = place(BASE_DIR, "radio.log")
 DIAGNOSTICS_PATH = place(BASE_DIR, "diagnostics.json")
@@ -82,8 +87,10 @@ LOW_CONFIDENCE_MAX_WORDS = 2
 LOW_CONFIDENCE_LOGPROB = -0.7
 # Шматки відповіді Whisper, що відкидаються мовчки (shared/whisper_result.py; 0 — вимкнено), docs/filters.md:
 WHISPER_COMPRESSION_LIMIT = 2.4   # зациклення: стиснення шматка вище
-WHISPER_NO_SPEECH_PROB = 0.6      # тиша: no_speech_prob вище…
-WHISPER_NO_SPEECH_LOGPROB = -0.8  # …і впевненість нижче
+# Тиша для tiny (11.12.2026): шум 18 → 5 записів із текстом, пропущеного мовлення 0 на 481 фразі лінії.
+# Для large-v3 на Mac було 0,6 / −0,8.
+WHISPER_NO_SPEECH_PROB = 0.99     # тиша: no_speech_prob вище…
+WHISPER_NO_SPEECH_LOGPROB = -0.2  # …і впевненість нижче
 DICTIONARY_ECHO_MIN_RUN = 3       # перелік назв із підказки: від N назв підряд за абеткою (0 — вимкнено)
 REJECT_BARE_CALLSIGN = True       # відкидати одиночний позивний без номера й команд
 # Виправлення тексту після словника (shared/template_text.py); вимикачі — у панелі.

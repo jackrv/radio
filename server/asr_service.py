@@ -1,7 +1,7 @@
-"""Розпізнавання на Pi окремо від ефіру: черга фраз → вузол Mac → архів, база.
+"""Розпізнавання на Pi окремо від ефіру: черга фраз → Whisper tiny на Pi → архів, база.
 
-Запуск: ``.venv/bin/python -m server.asr_service`` (потрібен RADIO_ASR_URL).
-Mac недоступний або фраза стара — вона йде в архів як deferred і розпізнається пізніше без подій.
+Запуск: ``.venv/bin/python -m server.asr_service``. Модель — config.TINY_MODEL_DIR; без неї — вузол Mac
+(RADIO_ASR_URL). Розпізнавач недоступний або фраза стара — вона йде в архів як deferred і розпізнається пізніше без подій.
 Бот працює тут, якщо на Pi задано TELEGRAM_BOT_TOKEN; водночас із лаунчером Mac його не запускати.
 """
 import logging
@@ -134,10 +134,12 @@ def main():
 
     load_dotenv(config.BASE_DIR / ".env")
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    configure_logging(token, starting_message="Розпізнавання Pi через вузол Mac.")
+    from server.transcriber_factory import tiny_model
+    tiny = tiny_model(config)
+    configure_logging(token, starting_message="Розпізнавання Pi: Whisper tiny." if tiny else "Розпізнавання Pi через вузол Mac.")
     log = logging.getLogger("radio")
-    if not os.environ.get("RADIO_ASR_URL", "").strip():
-        raise SystemExit("Не задано RADIO_ASR_URL")
+    if tiny is None and not os.environ.get("RADIO_ASR_URL", "").strip():
+        raise SystemExit(f"Немає моделі tiny ({config.TINY_MODEL_DIR}) і не задано RADIO_ASR_URL")
     other = home_marker.foreign(config.BASE_DIR)
     if other:
         conflict.stop(f"Дім на іншому пристрої ({other}): розпізнавання й бота тут не запущено")
@@ -153,7 +155,8 @@ def main():
     store = RecordingStore(config.RECORDINGS_DIR, retention_days=config.RECORDINGS_RETENTION_DAYS,
                            max_bytes=config.RECORDINGS_MAX_BYTES,
                            low_rms_retention_seconds=config.RECORDINGS_LOW_RMS_RETENTION_SECONDS)
-    recorder = SpoolRecorder(store, {"MODEL_REPO": config.MODEL_REPO, "LANGUAGE": config.LANGUAGE, "SR": config.SR})
+    recorder = SpoolRecorder(store, {"MODEL_REPO": model_label(tiny) if tiny else config.MODEL_REPO,
+                                     "LANGUAGE": config.LANGUAGE, "SR": config.SR})
     bot, telegram = None, NullTelegram()
     if token:
         if conflict.bot_busy(lambda: poll_bot(token)):
@@ -174,6 +177,11 @@ def main():
         prompt=prompt, telegram_service=telegram, cooldown=Cooldown(config.COOLDOWN_S), log=log, recorder=recorder,
         health=health, radio_stream=outbox)
     worker.recognizer.on_state = whisper_state(directory(config) / "whisper.json")
+    if tiny:
+        try:
+            worker.recognizer.warmup()   # модель у пам'яті до першої фрази
+        except Exception:
+            log.exception("Whisper tiny не завантажилася; спробую на першій фразі")
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *a: stop.set())
     signal.signal(signal.SIGINT, lambda *a: stop.set())
@@ -210,6 +218,15 @@ def main():
             telegram.shutdown(timeout=10.0)
         runtime.finish()
         os.close(lock)
+
+
+def model_label(path):
+    """Назва моделі для архіву: «whisper-tiny:v5» з файла VERSION поруч із моделлю."""
+    try:
+        version = (path / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        version = ""
+    return f"{path.name}:{version}" if version else path.name
 
 
 def tick(bot, runtime):

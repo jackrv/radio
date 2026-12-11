@@ -198,6 +198,7 @@
 /server/telegram_audio.py
 /server/telegram_updates.py
 /server/telegram_wishlist.py
+/server/tiny_recognizer.py
 /server/transcriber.py
 /server/transcriber_factory.py
 /server/user_activity.py

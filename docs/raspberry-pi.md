@@ -2,7 +2,7 @@
 
 [← Вікі](README.md) · [Рація на iPhone](iphone-radio.md)
 
-Pi — дім системи: ефір і передача для iPhone, розпізнавання через Whisper на Mac, бот, панель, API Mini App.
+Pi — дім системи: ефір і передача для iPhone, розпізнавання донавченою Whisper tiny на самому Pi, бот, панель, API Mini App.
 Карта — USB-аудіо AB17X (профіль запису `pi-usb-audio`); з 09.12 на її вхід MIC іде вихід прийому DM4600e ([кабель](radio-cable.md)).
 Без USB-карти ефір не запускається, решта працює. Вузол ефіру: [server/radio_node.py](../server/radio_node.py).
 
@@ -75,7 +75,8 @@ cd ~/radio345-hub
 sudo sh deploy/hub/install.sh            # і після оновлення коду: змінюються команди служб
 ```
 
-`.env` на Pi: `RADIO_ASR_URL` (вузол Whisper на Mac), `RADIO_INPUT_DEVICE=USB`,
+Модель розпізнавання — `.local-data/models/whisper-tiny` (файли CTranslate2 і `VERSION`, не в git; копія — з Mac).
+`.env` на Pi: `RADIO_ASR_URL` (необов'язково: запасний вузол Whisper на Mac, якщо моделі немає), `RADIO_INPUT_DEVICE=USB`,
 `RADIO_CAPTURE_PROFILE` ([канал запису](data.md#канал-запису-профіль), зараз `pi-usb-audio`), `RADIO_PTT`, токен бота. Бот має працювати
 лише на одному пристрої. Бази з Mac — `deploy/hub/import.sh`.
 Стан: `systemctl is-active radio345-node radio345-panel radio345-asr`, журнал: `journalctl -u radio345-asr -f`.

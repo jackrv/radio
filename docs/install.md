@@ -18,7 +18,7 @@ cp deploy/templates/dictionaries.example.txt dictionaries.txt      # позив�
 | `TELEGRAM_BOT_TOKEN` | бот; лише на одному пристрої |
 | `TELEGRAM_CHAT_ID` | реєстрація першого адміністратора |
 | `RADIO345_PROFILE` | `mac-worker`, `mac-dev` або `pi` |
-| `RADIO_ASR_URL` | на Pi: адреса вузла Whisper на Mac |
+| `RADIO_ASR_URL` | на Pi, необов’язково: запасний вузол Whisper на Mac (без моделі tiny) |
 | `RADIO345_NGROK_URL` | домен тунелю Mini App |
 
 Дайте терміналу доступ до мікрофона. Далі — [запуск](launcher.md).

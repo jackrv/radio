@@ -46,6 +46,8 @@
 
 ## Служба Whisper на Mac (`~/radio345-mac`)
 
+> Запасний вузол: основне розпізнавання — tiny на Pi; вузол буде вилучено ([план](ideas.md)).
+
 Окрема папка з git (профіль `mac-worker`: лише файли вузла Whisper, свій `.venv`, `.env` = `RADIO345_PROFILE=mac-worker`).
 launchd не бачить `~/Documents`, тому служба живе тут, а розробка — у `~/Documents/Projects/radio`.
 

@@ -121,7 +121,7 @@ input.role-name { min-height: 30px; padding: 3px 10px; border: 0; border-radius:
 .text-input-layer { position: relative; flex: 1 1 auto; min-width: 0; display: flex; line-height: 1.55; font-size: var(--fs-lg); }
 .text-input-layer > textarea { position: relative; z-index: 1; flex: 1 1 auto; width: 100%; min-height: 64px; padding: 8px 12px; font: inherit; line-height: inherit;
   background: transparent; border: 0; resize: vertical; caret-color: var(--lime); }
-.text-input-layer > textarea:focus-visible { outline: none; }
+.text-input-layer > textarea:focus-visible { outline: none; border-color: transparent; box-shadow: none; }   /* фокус показує рамка поля */
 .transcript-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; padding: 8px 12px; border: 0;
   font: inherit; line-height: inherit; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; color: transparent; }
 .transcript-backdrop span { position: relative; top: -1px; padding: 1px 0; border-radius: 4px; transition: background-color .12s, box-shadow .12s; }
@@ -130,7 +130,7 @@ input.role-name { min-height: 30px; padding: 3px 10px; border: 0; border-radius:
 .transcript-boundary { background: #ffca8040; }
 .transcript-problem { text-decoration: underline wavy var(--bad); text-decoration-skip-ink: none; text-underline-offset: 4px; background: #ff777720; }
 .transcript-backdrop .transcript-playing { background: #e1bd5270; box-shadow: 0 0 0 1px #e1bd52; }
-.fix-all { flex: none; width: var(--fix-w, auto); align-self: stretch; min-height: 0; padding: 0 6px; white-space: nowrap; font-size: var(--fs-xs); border-radius: 0; border: 0; border-left: 1px solid var(--border);
+.fix-all { flex: none; width: var(--fix-w, auto); align-self: stretch; min-height: 0; padding: 0 6px; line-height: 1.2; text-wrap: balance; font-size: var(--fs-xs); border-radius: 0; border: 0; border-left: 1px solid var(--border);
   background: rgba(184, 239, 134, .12); color: var(--lime); }
 .fix-all.idle { background: transparent; color: var(--off); }
 .highlight-legend { font-size: var(--fs-xs); }

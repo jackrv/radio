@@ -1,6 +1,6 @@
 # Розпізнавання через вузол Mac: окремо від ефіру й панелі.
 [Unit]
-Description=Radio 345 recognition (Mac worker client)
+Description=Radio 345 recognition and bot (Whisper tiny)
 After=network-online.target tailscaled.service
 Wants=network-online.target
 StartLimitIntervalSec=0

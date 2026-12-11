@@ -13,15 +13,6 @@ def device(**alive):
     return {"reachable": True, "processes": {n: {"alive": v} for n, v in alive.items()}, "code": "c"}
 
 
-@pytest.mark.parametrize("mac,pi,home", [
-    (device(asr=True), device(asr=False), "mac"), (device(asr=False), device(asr=True), "pi"),
-    (device(asr=True), device(asr=True), "both"), (device(), device(), None),
-    (device(), {"reachable": False}, "unknown"), (device(asr=True), {"reachable": False}, "mac"),
-    (device(asr=True), None, "mac"), (device(panel=True), device(panel=True), None)])
-def test_home_is_where_bot_and_database_run(mac, pi, home):
-    assert d.home_of({"mac": mac, "pi": pi}) == home
-
-
 @pytest.mark.parametrize("value,ok", [("pi@radio345", True), ("radio345", True), ("-oProxyCommand=x", False),
                                       ("a b", False), ("pi@x;rm", False), ("", False)])
 def test_host_is_validated(value, ok):
@@ -89,7 +80,7 @@ def test_result_is_cached_and_pi_failure_does_not_break_the_page(monkeypatch, tm
         calls.append(host)
         return {"reachable": False, "error": "SSH недоступний"}
     state = d.Devices("x", tmp_path, "pi@test", fetch, clock=lambda: clock[0])
-    assert state.read()["home"] == "mac" and state.read()["code_matches"] is None and len(calls) == 1
+    assert state.read()["code_matches"] is None and len(calls) == 1
     clock[0] = d.FRESH_S
     state.read()
     assert len(calls) == 2
@@ -169,47 +160,6 @@ def test_mac_panel_cannot_stop_itself_and_needs_r345(tmp_path):
         d.control_mac("asr", "stop", tmp_path)
 
 
-@pytest.mark.parametrize("mode,marker,mac,pi,expected", [
-    ("pi", "pi", {"node", "tunnel"}, {"tunnel"},
-     ["mac node stop", "mac tunnel stop", "mac worker start", "pi api start", "pi asr start", "pi node start"]),
-    ("mac", "mac", {"worker", "tunnel"}, {"node"}, ["pi node stop", "mac api start", "mac asr start", "mac node start"]),
-    ("off", "pi", {"worker"}, {"node", "asr", "panel"}, ["mac worker stop", "pi node stop", "pi asr stop"])])
-def test_mode_starts_needed_and_stops_extra(monkeypatch, tmp_path, mode, marker, mac, pi, expected):
-    names = ("node", "asr", "api", "tunnel", "worker", "panel")
-    state, calls = mode_state(monkeypatch, tmp_path, marker,
-                              {n: {"alive": n in mac} for n in names}, {n: {"alive": n in pi} for n in names if n != "worker"})
-    assert state.apply_mode(mode, *recorder(calls)) is None
-    assert calls == expected
-
-
-def test_mode_never_moves_home_and_reports_lost_pi(monkeypatch, tmp_path):
-    state, calls = mode_state(monkeypatch, tmp_path, "mac", {"worker": {"alive": True}}, None)
-    with pytest.raises(d.Refused, match="перенесіть"):
-        state.apply_mode("pi", *recorder(calls))
-    assert calls == []
-    assert "Pi недоступна" in state.apply_mode("off", *recorder(calls)) and calls == ["mac worker stop"]
-
-
-def test_current_mode():
-    off, on = {"reachable": True, "processes": {}}, {"reachable": True, "processes": {"node": {"alive": True}}}
-    home = {"home": "mac", "epoch": 1}
-    assert d.mode_of({"mac": off, "pi": off}, home) == "off"
-    assert d.mode_of({"mac": off, "pi": on}, home) == "mac"
-    assert d.mode_of({"mac": off, "pi": {"reachable": False}}, home) == "mac"
-
-
-def mode_state(monkeypatch, tmp_path, marker, mac, pi):
-    from shared import home_marker
-    home_marker.write(tmp_path, marker, 1)
-    monkeypatch.setattr(d, "local", lambda db, root: {"reachable": True, "code": "c", "processes": mac})
-    remote = {"reachable": False} if pi is None else {"reachable": True, "processes": pi}
-    return d.Devices(tmp_path / "e.db", tmp_path, host="u@pi", fetch=lambda host: remote), []
-
-
-def recorder(calls):
-    return (lambda host, p, verb: calls.append(f"pi {p} {verb}"), lambda p, verb, root: calls.append(f"mac {p} {verb}"))
-
-
 def test_pi_panel_controls_only_its_own_services(tmp_path):
     run = ssh()
     pi = d.ThisPi(tmp_path, run=run)
@@ -228,11 +178,9 @@ def test_pi_panel_controls_only_its_own_services(tmp_path):
 
 
 def test_pi_panel_reads_its_own_state(tmp_path):
-    from shared import home_marker
-    home_marker.write(tmp_path, "pi", 1)
     answer = SimpleNamespace(returncode=0, stdout='{"processes": {"asr": {"alive": true}}}\n', stderr="")
     data = d.ThisPi(tmp_path, run=lambda *a, **k: answer).read()
-    assert data["self"] == "pi" and data["mac"] is None and data["home"] == data["mode"] == "pi" and "asr" in data["needed"]["pi"]
+    assert data["self"] == "pi" and data["mac"] is None and data["pi"]["processes"]["asr"]["alive"]
     broken = d.ThisPi(tmp_path, run=lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="")).read()
     assert broken["pi"]["reachable"] is False
 

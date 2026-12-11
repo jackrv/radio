@@ -24,7 +24,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from shared import conflict, home_marker
+from shared import conflict
 from shared.paths import place
 from shared.r345_control import Control
 
@@ -89,8 +89,7 @@ def missing_env(profile, env, names=()):
 
 
 def blocked_text():
-    home = home_marker.foreign(ROOT)
-    return f"дім на {'Pi' if home == 'pi' else 'Mac'}" if home else "зайнято на іншому пристрої"
+    return "зайнято на іншому пристрої"
 
 
 class Child:
@@ -315,7 +314,7 @@ def capture(run, command):
 
 
 def doctor(run=subprocess.run):
-    """Лише читання. Pi й iPhone — з Mac; на Pi — її служби, база й діагностика."""
+    """Лише читання: служби, база й діагностика цього пристрою; на Mac — ще підпис iPhone."""
     show_status(Control(), "Служби")
     rows = data_rows(run)
     if sys.platform == "darwin":
@@ -326,78 +325,33 @@ def doctor(run=subprocess.run):
 
 
 def data_rows(run):
-    """База, діагностика й ефір — того пристрою, де дім: на Mac застигла копія була б хибною тривогою."""
-    command, where = [sys.executable, "-m", "tools.diagnose", "--rows"], ""
-    remote_home = sys.platform == "darwin" and home_marker.foreign(ROOT) == "pi"
-    if sys.platform == "darwin" and home_marker.read(ROOT) is None:
-        from server import devices
-        from shared import pull_backup
-        host = devices.pi_host(base_environment({}))
-        if host:
-            try:
-                remote_home = pull_backup.remote_home(host) == "pi"
-            except (OSError, ValueError, subprocess.SubprocessError):
-                return [(False, "Дані Pi", "не вдалося перевірити дім системи")]
-    if remote_home:
-        from server import devices
-        host = devices.pi_host(base_environment({}))
-        if not host:
-            return [(False, "Дані Pi", "не налаштовано RADIO345_PI_SSH")]
-        where = " Pi"
-        command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", host,
-                   "cd radio345-hub && .venv/bin/python -m tools.diagnose --rows"]
+    """База, діагностика й ефір цього пристрою."""
     try:
-        return [(ok, name + where, value) for name, value, ok in json.loads(capture(run, command))]
+        return [(ok, name, value) for name, value, ok in json.loads(capture(run, [sys.executable, "-m", "tools.diagnose", "--rows"]))]
     except ValueError:
-        return [(False, "Дані Pi" if where else "База", "перевірка не виконалася")]
+        return [(False, "База", "перевірка не виконалася")]
 
 
 def mac_rows(run):
-    from server import devices
-    from shared import pull_backup
-    rows, host = [], devices.pi_host(base_environment({}))
-    if host:
-        state = devices.remote(host)
-        if state.get("reachable"):
-            on = [n for n, p in state["processes"].items() if p["alive"]]
-            local_code = devices.code_hash()
-            same = bool(local_code) and state.get("code") == local_code
-            code_text = ("як на Mac" if same else "інший: «Оновити код Pi» в панелі") if local_code else "не порівняно: у цій поставці немає повного коду Pi"
-            rows += [(True, "Pi", "працює: " + (", ".join(on) or "нічого")),
-                     (True if same else None, "Код на Pi", code_text)]
-        else:
-            rows.append((False, "Pi", state.get("error", "недоступна")))
+    """Підпис застосунку iPhone (tools/ios_reinstall.sh) — лише на Mac."""
+    rows = []
     text = capture(run, ["/bin/bash", str(ROOT / "tools" / "ios_reinstall.sh"), "--status"])
     ios = dict(line.split(": ", 1) for line in text.splitlines() if ": " in line)
     if "Підпис діє до" in ios:
         rows.append((True, "iPhone", f"підпис до {ios['Підпис діє до']}"))
     if "Агент" in ios:
         rows.append((ios["Агент"] == "увімкнено", "Продовження підпису", ios["Агент"]))
-    info = pull_backup.overview()
-    fresh = info["age_h"] is not None and 0 <= info["age_h"] < pull_backup.STALE_H
-    rows.append((True if fresh else False, "Копії Pi", f"{info['count']} з {info['keep']}"
-                 + (f", остання {info['age_h']:.0f} год тому" if info["age_h"] is not None else "")))
     return rows
 
 
 def link(run=subprocess.run):
-    """Посилання з ключем панелі дому → буфер обміну; ключ не друкується."""
-    remote = sys.platform == "darwin" and home_marker.foreign(ROOT) == "pi"
-    if remote:
-        from server import devices
-        host = devices.pi_host(base_environment({}))
-        if not host:
-            print("Не налаштовано RADIO345_PI_SSH")
-            return 1
-        url = capture(run, ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", host,
-                            "cat radio345-hub/.local-data/panel-key/access-url.txt"]).strip()
-    else:
-        try:
-            url = (place(ROOT, ".radio345-local-admin") / "access-url.txt").read_text(encoding="utf-8").strip()
-        except OSError:
-            url = ""
+    """Посилання з ключем панелі цього пристрою → буфер обміну; ключ не друкується."""
+    try:
+        url = (place(ROOT, ".radio345-local-admin") / "access-url.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        url = ""
     if not re.fullmatch(r"http://[\w.-]+:\d+/#[\w-]+", url):
-        print("Pi не відповіла або панель там ще не запускали" if remote else "Панель тут ще не запускали")
+        print("Панель тут ще не запускали")
         return 1
     if not shutil.which("pbcopy"):
         print(url)
@@ -407,26 +361,6 @@ def link(run=subprocess.run):
         return 1
     print(f"Скопійовано посилання з ключем: {url.split('#')[0]}")
     print("Вставте в адресний рядок браузера (на iPhone — через спільний буфер Apple). Нікому не пересилайте.")
-    return 0
-
-
-def service(switch):
-    if sys.platform != "darwin":
-        print("На Pi служби веде systemd: sudo sh deploy/hub/install.sh")
-        return 1
-    from shared import mac_service
-    if switch == "status":
-        print("Служба: " + ("увімкнено" if mac_service.enabled() else "вимкнено") + f"; журнал {mac_service.log_path(ROOT).relative_to(ROOT)}")
-        return 0
-    try:
-        if switch == "on":
-            mac_service.on(ROOT, Control().held())
-            print("Служба увімкнена: запускається сама після входу в систему. Стан: ./r345 status, вимкнути: ./r345 service off")
-        else:
-            print("Службу зупинено й вимкнено" if mac_service.off() else "Служба й так вимкнена")
-    except mac_service.Refused as exc:
-        print(f"Не увімкнено: {exc}")
-        return 1
     return 0
 
 
@@ -504,122 +438,6 @@ def update_pi(updater=None):
     return 0
 
 
-def start_pi_backups(output, daily=None, platform=None):
-    """Mac: копія баз Pi раз на добу, доки дім на Pi. Веде сам r345: панель Mac для цього не потрібна."""
-    if (platform or sys.platform) != "darwin":
-        return None
-    try:
-        from server import devices
-        from shared import pull_backup
-        host = devices.pi_host(base_environment({}))
-        return (daily or pull_backup.Daily)(ROOT, host).start() if host else None
-    except Exception as exc:   # копії не мають завадити запуску служб
-        output("копії Pi", f"не запущено: {type(exc).__name__}")
-        return None
-
-
-MOVE_STEPS = {"checking": "перевіряю", "stopping": "зупиняю служби", "copying": "копіюю базу", "installing": "записую базу",
-              "starting": "запускаю служби", "rolling_back": "повертаю, як було"}
-
-
-def follow_move(mover, sleep=time.sleep):
-    """Кроки перенесення до кінця; Ctrl+C його не перериває."""
-    shown = None
-    while True:
-        try:
-            data = mover.read()
-            if data["phase"] != shown and data.get("active"):
-                shown = data["phase"]
-                print(f"  {MOVE_STEPS.get(shown, shown)}", flush=True)
-            if not data.get("active"):
-                return data
-            sleep(0.5)
-        except KeyboardInterrupt:
-            print("  перенесення триває, дочекайтеся кінця", flush=True)
-
-
-def home(target=None, yes=False, state=None, mover=None, ask=input, sleep=time.sleep):
-    """Де працює система: показати, перенести дім або вимкнути все. Та сама логіка, що в панелі."""
-    if sys.platform != "darwin" and state is None:
-        print("Дім переносять з Mac: ./r345 home там")
-        return 1
-    from server import devices, home_move
-    Busy, exclusive = home_move.Busy, home_move.exclusive
-    names = {"pi": "Pi", "mac": "Mac"}
-    if state is None:
-        import config
-        host = devices.pi_host(base_environment({}))
-        state = devices.Devices(config.DB_PATH, ROOT, host=host)
-        mover = home_move.HomeMove(ROOT, home_move.MacSide(ROOT), home_move.PiSide(host, ROOT) if host else None)
-    now = state.read()
-    current = now["marker"] or now["home"]
-    move = mover.read()
-    if target is None:
-        print(f"Дім: {names.get(current, 'невідомо')}" + (" (усе зупинено)" if now["mode"] == "off" else ""))
-        pi = now.get("pi")
-        if pi is not None and not pi.get("reachable"):
-            print(f"Pi: {pi.get('error', 'недоступна')}")
-        if move.get("active"):
-            print("Триває перенесення")
-        elif move.get("interrupted"):
-            print("Є перерване перенесення: ./r345 home rollback")
-        print("Змінити: ./r345 home pi | mac | off")
-        return 0
-
-    def sure(text):
-        if yes:
-            return True
-        try:
-            return ask(f"{text} [y/N] ").strip().lower() in ("y", "yes", "т", "так")
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return False
-    try:
-        if target == "rollback":
-            if not sure("Повернути, як було до перерваного перенесення?"):
-                return 1
-            mover.rollback()
-            return finish_move(follow_move(mover, sleep))
-        if move.get("active") or move.get("interrupted"):
-            print("Триває перенесення" if move.get("active") else "Є перерване перенесення: ./r345 home rollback")
-            return 1
-        if target == "off" or current == target:
-            if target == "off" and not sure("Зупинити ефір, бота й розпізнавання на обох пристроях?"):
-                return 1
-            with exclusive(ROOT):
-                note = state.apply_mode(target)
-            print("Вимкнено" if target == "off" else f"Дім: {names[target]}; потрібне увімкнено, зайве зупинено")
-            if note:
-                print(note)
-        else:
-            check = mover.check(target)
-            if check["problems"]:
-                print("Не перенесено: " + "; ".join(check["problems"]))
-                return 1
-            for warning in check["warnings"]:
-                print(f"  ! {warning}")
-            if not sure(f"Перенести дім на {names[target]}? Бот, Mini App і ефір кілька хвилин не працюватимуть."):
-                return 1
-            mover.start(target, True)
-            code = finish_move(follow_move(mover, sleep))
-            if code:
-                return code
-        if target == "mac":   # на домі потрібна панель
-            Control().request("start", ["panel"])
-        return 0
-    except (Busy, devices.Refused, home_move.MoveError) as exc:
-        print(f"Не виконано: {exc}")
-        return 1
-
-
-def finish_move(data):
-    if data["phase"] == "done":
-        print(f"Готово, дім: {'Pi' if data['target'] == 'pi' else 'Mac'}")
-        return 0
-    print(("Усе повернуто, як було. " if data["phase"] == "rolled_back" else "Перевірте пристрої (./r345 doctor). ") + (data.get("error") or ""))
-    return 1
-
-
 HELP = """Radio 345
 
 Щодня
@@ -627,23 +445,17 @@ HELP = """Radio 345
   ./r345 stop               зупинити все (або Ctrl+C)
   ./r345 status             що працює
   ./r345 restart [служба]   перезапустити: node, asr, api, panel, tunnel
-  ./r345 doctor             перевірити все: служби, база, Pi, підпис iPhone, копії
-  ./r345 link               посилання з ключем панелі дому — у буфер (для браузера й телефона)
-
-Де працює система (з Mac)
-  ./r345 home               показати, де дім
-  ./r345 home pi | mac      перенести дім; на тому самому домі — увімкнути потрібне
-  ./r345 home off           зупинити все на обох
+  ./r345 doctor             перевірити все: служби, база, підпис iPhone
+  ./r345 link               посилання з ключем панелі — у буфер (для браузера й телефона)
 
 Рідко
   ./r345 update [mac | pi]  Mac — з GitHub, Pi — напряму з Mac
   ./r345 check              що запуститься й чого бракує
-  ./r345 service on | off   на Mac: працювати службою без вікна термінала (проєкт — не в ~/Documents)
   ./r345 move-data          перенести робочі дані в .local-data
 
 Явний запуск: ./r345 up --profile mac-dev --only panel
 Подробиці команди: ./r345 <команда> --help. Усі команди: docs/commands.md
-На Pi службами керує systemd і панель Mac: там корисні status і doctor."""
+На Pi службами керує systemd: там корисні status і doctor."""
 
 
 def main(argv=None):
@@ -660,23 +472,15 @@ def main(argv=None):
     sub.add_parser("status", help="стан процесів")
     sub.add_parser("stop", help="зупинити все")
     sub.add_parser("restart", help="перезапустити все або вибране").add_argument("names", nargs="*", metavar="ПРОЦЕС")
-    sub.add_parser("service", help="служба macOS замість вікна термінала").add_argument("switch", choices=("on", "off", "status"))
     sub.add_parser("update", help="Mac — з GitHub; Pi — той самий коміт").add_argument("target", nargs="?", choices=("all", "mac", "pi"), default="all")
-    sub.add_parser("link", help="посилання з ключем панелі дому — у буфер обміну")
-    where = sub.add_parser("home", help="де працює система: показати, перенести, вимкнути")
-    where.add_argument("target", nargs="?", choices=("pi", "mac", "off", "rollback"))
-    where.add_argument("--yes", action="store_true", help="без запитань")
-    sub.add_parser("doctor", help="усе одним поглядом: служби, база, Pi, підпис iPhone, копії")
+    sub.add_parser("link", help="посилання з ключем панелі — у буфер обміну")
+    sub.add_parser("doctor", help="усе одним поглядом: служби, база, підпис iPhone")
     sub.add_parser("move-data", help="перенести робочі дані в .local-data (служби зупинено)")
     args = parser.parse_args(argv)
-    if args.action == "service":
-        return service(args.switch)
     if args.action == "update":
         return update(args.target)
     if args.action == "link":
         return link()
-    if args.action == "home":
-        return home(args.target, args.yes)
     if args.action == "doctor":
         return doctor()
     if args.action == "move-data":
@@ -719,13 +523,6 @@ def main(argv=None):
         raise SystemExit("Бракує в .env: " + ", ".join(missing))
     if any(state in ("active", "activating") for state in systemd_units().values()):
         raise SystemExit("Службами керує systemd: спершу sudo systemctl stop " + " ".join(systemd_units()))
-    in_service = os.environ.get("RADIO345_SERVICE") == "1"
-    if in_service:
-        from shared import mac_service
-        mac_service.trim_log(ROOT)
-        if control.held():
-            print("r345 уже працює; служба не повторює спроб")
-            return 0   # код 0: launchd не піднімає знову
     control.acquire()
     lock = threading.Lock()
 
@@ -743,7 +540,6 @@ def main(argv=None):
         control.take_requests(children)
         control.save(name, children)
 
-    start_pi_backups(output)
     try:
         supervise(children, stop, on_tick=on_tick)
     finally:

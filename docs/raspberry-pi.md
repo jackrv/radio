@@ -153,7 +153,7 @@ API слухає лише `127.0.0.1:8765`; назовні його відкри
 
 - **Панель Pi** («Система» → «Пристрої»): її служби й звук. Зупинка діє до перезавантаження; автозапуску панель не міняє.
 - **Вхід у панель Pi:** на Mac `./r345 link`, вставити в браузер (Mac чи iPhone в Tailscale): `http://radio345:8766/`, не https.
-- **Консоль Mac:** `./r345 home` — дім, `./r345 update pi` — код ([команди](commands.md)).
+- **Консоль Mac:** `./r345 update pi` — код ([команди](commands.md)).
 
 `./r345 update pi` або кнопка «Оновити код Pi» в панелі Mac: по SSH просять Pi оновитися з GitHub — те саме, що кнопка «Оновити»
 в панелі Pi (нижче). Коміт Mac має бути запушений, інакше команда попросить `git push`. До 10.12 Mac слав файли сам — це лишало
@@ -184,8 +184,3 @@ sudo sh deploy/hub/control.sh              # дозволи панелі: зап
 
 Один раз на Pi: `sudo sh deploy/hub/control.sh` (прибрати — `--remove`). Дозволяє без пароля лише `enable --now`, `disable --now` і
 `restart` для служб `radio345-*` (sudo, для Mac) і start/stop/restart для панелі Pi (polkit, без sudo). На Mac у `.env`: `RADIO345_PI_SSH=<користувач>@radio345`.
-
-## Копії баз на Mac
-
-Коли дім на Pi, `./r345 up` на Mac раз на добу знімає `events.db` та індекс архіву з перевіркою цілісності: `.local-data/backups/pi`, 3 останні, без аудіо.
-Зараз: `.venv/bin/python -m tools.pull_backup --host <користувач>@radio345`.

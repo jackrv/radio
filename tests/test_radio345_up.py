@@ -211,7 +211,7 @@ def test_status_restart_and_stop_of_real_supervisor(tmp_path, monkeypatch):
     """Справжній r345 у копії проєкту: стан, вибірковий перезапуск, зупинка, відмова другому запуску."""
     import shutil
     import subprocess
-    for item in ("radio345.py", "shared/process_guard.py", "shared/r345_control.py", "shared/conflict.py", "shared/home_marker.py", "shared/paths.py", "shared/instance_lock.py", "shared/__init__.py"):
+    for item in ("radio345.py", "shared/process_guard.py", "shared/r345_control.py", "shared/conflict.py", "shared/paths.py", "shared/instance_lock.py", "shared/__init__.py"):
         target = tmp_path / item
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(radio345.ROOT / item, target)
@@ -282,65 +282,32 @@ def test_plain_up_uses_env_choice(tmp_path):
         radio345.default_processes(profile, tmp_path, {"RADIO345_ONLY": "невідомий"})
 
 
-def doctor(monkeypatch, capsys, remote, ios="Встановлено: 1 дн. тому\nПідпис діє до: 29.11.2026 11:03\nАгент: увімкнено\n", rows=None, home=None, seen=None):
+def doctor(monkeypatch, capsys, ios="Встановлено: 1 дн. тому\nПідпис діє до: 29.11.2026 11:03\nАгент: увімкнено\n", rows=None):
     import json
     from types import SimpleNamespace
-    from server import devices
-    from shared import pull_backup
     monkeypatch.setattr(radio345, "show_status", lambda control, title="": 0)
-    monkeypatch.setattr(devices, "pi_host", lambda env: "pi@test")
-    monkeypatch.setattr(devices, "remote", lambda host: remote)
-    monkeypatch.setattr(devices, "code_hash", lambda: "same")
-    monkeypatch.setattr(pull_backup, "overview", lambda: {"count": 1, "keep": 3, "age_h": 5.0})
     monkeypatch.setattr(radio345.sys, "platform", "darwin")
-    monkeypatch.setattr(radio345.home_marker, "read", lambda root: {"home": home or "mac", "epoch": 1})
-    out = json.dumps(rows or [["База", "ціла", True]], ensure_ascii=False)
+    out = rows if isinstance(rows, str) else json.dumps(rows or [["База", "ціла", True]], ensure_ascii=False)
 
     def run(command, **k):
-        if seen is not None:
-            seen.append(command)
-        return SimpleNamespace(stdout=out if "--rows" in command[-1] else ios)
+        return SimpleNamespace(stdout=out if "--rows" in command else ios)
     code = radio345.doctor(run=run)
     return code, capsys.readouterr().out
 
 
-@pytest.mark.parametrize("age,healthy", [(5, True), (49, False), (None, False), (-1, False)])
-def test_doctor_backup_freshness(monkeypatch, age, healthy):
-    from shared import pull_backup
-    from types import SimpleNamespace
-    monkeypatch.setattr(radio345, "base_environment", lambda _: {})
-    monkeypatch.setattr(pull_backup, "overview", lambda: {"count": int(age is not None), "keep": 3, "age_h": age})
-    rows = radio345.mac_rows(lambda *a, **k: SimpleNamespace(stdout=""))
-    assert next(row[0] for row in rows if row[1] == "Копії Pi") is healthy
-
-
-def test_worker_doctor_checks_remote_data_without_local_marker(monkeypatch):
-    from shared import pull_backup
-    from types import SimpleNamespace
-    monkeypatch.setattr(radio345.sys, "platform", "darwin")
-    monkeypatch.setattr(radio345.home_marker, "read", lambda _: None)
-    monkeypatch.setattr(radio345.home_marker, "foreign", lambda _: None)
-    monkeypatch.setattr(radio345, "base_environment", lambda _: {"RADIO345_PI_SSH": "pi@test"})
-    monkeypatch.setattr(pull_backup, "remote_home", lambda _: "pi")
-    commands = []
-    def run(command, **kwargs):
-        commands.append(command)
-        return SimpleNamespace(stdout='[["База", "ціла", true]]')
-    assert radio345.data_rows(run) == [(True, "База Pi", "ціла")]
-    assert commands[0][0] == "ssh"
-
-
 def test_doctor_is_aligned_and_complete(monkeypatch, capsys):
-    code, out = doctor(monkeypatch, capsys, {"reachable": True, "processes": {"panel": {"alive": True}, "asr": {"alive": False}}, "code": "old"})
-    assert code == 0 and "підпис до 29.11.2026 11:03" in out and "Оновити код Pi" in out and "1 з 3, остання 5 год тому" in out
+    code, out = doctor(monkeypatch, capsys)
+    assert code == 0 and "підпис до 29.11.2026 11:03" in out
     lines = [line for line in out.splitlines() if line.startswith("  ")]
-    starts = {line.index(v) for line, v in zip(lines, ("ціла", "працює: panel", "інший", "підпис до", "увімкнено", "1 з 3"))}
+    starts = {line.index(v) for line, v in zip(lines, ("ціла", "підпис до", "увімкнено"))}
     assert len(starts) == 1, out
 
 
 def test_doctor_reports_problems(monkeypatch, capsys):
-    code, out = doctor(monkeypatch, capsys, {"reachable": False, "error": "SSH недоступний"}, rows=[["База", "ПОШКОДЖЕНА", False]])
-    assert code == 1 and "✗ База" in out and "✗ Pi" in out and "SSH недоступний" in out
+    code, out = doctor(monkeypatch, capsys, rows=[["База", "ПОШКОДЖЕНА", False]])
+    assert code == 1 and "✗ База" in out
+    code, out = doctor(monkeypatch, capsys, rows="не список рядків")
+    assert code == 1 and "перевірка не виконалася" in out
 
 
 def test_table_aligns_columns_and_marks():
@@ -354,7 +321,7 @@ def test_table_aligns_columns_and_marks():
 def test_help_lists_every_command(words, capsys):
     assert radio345.main(words) == 0
     out = capsys.readouterr().out
-    for command in ("up", "check", "status", "stop", "restart", "doctor", "update", "service", "move-data", "link", "home"):
+    for command in ("up", "check", "status", "stop", "restart", "doctor", "update", "move-data", "link"):
         assert command in out
     assert "usage:" not in out
 
@@ -431,80 +398,20 @@ def test_named_sets_expand_and_unknown_name_lists_them():
         radio345.selected(profile, ["невідомий"])
 
 
-class FakeHome:
-    def __init__(self, marker="mac", problems=(), phase="done"):
-        self.marker, self.problems, self.phase, self.calls, self.moving = marker, list(problems), phase, [], False
-
-    def read(self):   # водночас стан пристроїв і перенесення
-        if self.moving:
-            self.moving = False
-            return {"phase": "copying", "active": True}
-        return {"marker": self.marker, "home": None, "mode": "mac", "pi": None, "phase": self.phase, "active": False,
-                "interrupted": False, "target": "pi", "error": "синтетичний збій"}
-
-    def apply_mode(self, mode):
-        self.calls.append(mode)
-
-    def check(self, target):
-        return {"problems": self.problems, "warnings": ["увага"]}
-
-    def start(self, target, accept):
-        self.calls.append(("move", target))
-        self.moving = True
-
-
-@pytest.mark.parametrize("target,answer,fake,code,calls", [
-    (None, "", FakeHome(), 0, []),
-    ("pi", "y", FakeHome(), 0, [("move", "pi")]),
-    ("pi", "", FakeHome(), 1, []),
-    ("pi", "y", FakeHome(problems=["ні"]), 1, []),
-    ("pi", "y", FakeHome(phase="rolled_back"), 1, [("move", "pi")]),
-    ("pi", "y", FakeHome(marker="pi"), 0, ["pi"]),
-    ("off", "y", FakeHome(), 0, ["off"]),
-    ("off", "", FakeHome(), 1, [])])
-def test_home_command_moves_only_after_yes(monkeypatch, tmp_path, target, answer, fake, code, calls):
-    monkeypatch.setattr(radio345, "ROOT", tmp_path)
-    assert radio345.home(target, state=fake, mover=fake, ask=lambda text: answer, sleep=lambda s: None) == code
-    assert fake.calls == calls
-
-
-def test_pi_backups_run_without_mac_panel(monkeypatch):
-    from types import SimpleNamespace
-    made, lines = [], []
-    daily = lambda root, host: (made.append(host), SimpleNamespace(start=lambda: "started"))[1]
-    monkeypatch.setattr(radio345, "base_environment", lambda *a: {"RADIO345_PI_SSH": "u@pi"})
-    assert radio345.start_pi_backups(lambda *a: lines.append(a), daily, "darwin") == "started" and made == ["u@pi"]
-    assert radio345.start_pi_backups(lambda *a: lines.append(a), daily, "linux") is None and len(made) == 1
-
-    def broken(root, host):
-        raise RuntimeError
-    assert radio345.start_pi_backups(lambda *a: lines.append(a), broken, "darwin") is None and lines
-
-
-def test_doctor_reads_data_from_home(monkeypatch, capsys):
-    up, seen = {"reachable": True, "processes": {}, "code": "same"}, []
-    code, out = doctor(monkeypatch, capsys, up, home="pi", seen=seen)
-    assert code == 0 and "База Pi" in out and seen[0][0] == "ssh"
-    code, out = doctor(monkeypatch, capsys, up, seen=seen[:0])
-    assert "База Pi" not in out
-    code, out = doctor(monkeypatch, capsys, up, home="pi", rows="не список рядків")
-    assert code == 1 and "Дані Pi" in out
-
-
 @pytest.mark.parametrize("answer,code", [("http://radio345:8766/#" + "k" * 43, 0), ("", 1), ("Permission denied", 1)])
-def test_link_copies_pi_key_without_printing_it(monkeypatch, capsys, answer, code):
+def test_link_copies_key_without_printing_it(monkeypatch, capsys, tmp_path, answer, code):
     from types import SimpleNamespace
-    from server import devices
-    monkeypatch.setattr(radio345.sys, "platform", "darwin")
-    monkeypatch.setattr(radio345.home_marker, "foreign", lambda root: "pi")
+    monkeypatch.setattr(radio345, "ROOT", tmp_path)
     monkeypatch.setattr(radio345.shutil, "which", lambda name: name)
-    monkeypatch.setattr(devices, "pi_host", lambda env: "u@pi")
+    folder = place(tmp_path, ".radio345-local-admin")
+    folder.mkdir(parents=True)
+    (folder / "access-url.txt").write_text(answer + "\n", encoding="utf-8")
     copied = []
 
     def run(command, **kwargs):
         if command[0] == "pbcopy":
             copied.append(kwargs["input"])
-        return SimpleNamespace(stdout=answer + "\n", returncode=0)
+        return SimpleNamespace(stdout="", returncode=0)
     assert radio345.link(run) == code
     out = capsys.readouterr().out
     assert "kkk" not in out and copied == ([answer] if code == 0 else [])

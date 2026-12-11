@@ -5,7 +5,6 @@ import time
 
 from server import flow as f
 from server.asr_service import whisper_state
-from shared import home_marker
 
 
 def test_mobile_devices_are_discovered_without_exposing_addresses():
@@ -66,18 +65,13 @@ def test_probe_stops_when_nobody_watches(tmp_path, monkeypatch):
     wait(lambda: process.poll() is not None)
 
 
-def test_home_elsewhere_goes_over_ssh_or_nowhere(tmp_path, monkeypatch):
-    (tmp_path / ".local-data").mkdir()
-    home_marker.write(tmp_path, "pi", 1)
-    monkeypatch.setattr(home_marker, "this_device", lambda: "mac")
+def test_flow_watches_this_device_only(tmp_path):
     calls = []
     def popen(command, **kwargs):
         calls.append(command)
         raise OSError
-    assert f.Flow(tmp_path, popen=popen).read() == {"home": None, "data": None, "seq": 0, "age_s": None}
-    assert calls == []
-    flow = f.Flow(tmp_path, host="user@example", popen=popen)
-    assert flow.read()["home"] == "pi" and calls[0][0] == "ssh"
+    flow = f.Flow(tmp_path, popen=popen)
+    assert flow.read()["home"] in ("mac", "pi") and calls[0][0] != "ssh"
     flow.read()
     assert len(calls) == 1, "повтор — не частіше RETRY_S"
 

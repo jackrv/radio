@@ -12,7 +12,6 @@ Whisper tiny (`.local-data/models/whisper-tiny`), бот, панель, API Mini
 | --- | --- |
 | `./r345 up` | `RADIO345_PROFILE` і `RADIO345_ONLY` з `.env`; `--profile`, `--only node asr` — явно |
 | `./r345 status` / `stop` / `restart [процес …]` | стан / зупинити / перезапустити |
-| `./r345 home [pi \| mac \| off \| rollback]` | де працює система: показати, перенести, вимкнути ([команди](commands.md)) |
 | `./r345 link` | посилання з ключем панелі дому — у буфер обміну |
 | `./r345 check` | що запуститься й чого бракує |
 

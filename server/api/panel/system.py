@@ -62,7 +62,7 @@ def register(app, ctx):
         return device_state.read(fresh) if device_state else {"mac": None, "pi": None, "configured": False, "home": None}
 
     from server.flow import Flow
-    flow = Flow(root, host=device_state.host if on_mac else None)
+    flow = Flow(root)
 
     @app.get("/api/flow")
     def flow_state(after: int | None = None, admin=Depends(actor)):
@@ -81,44 +81,6 @@ def register(app, ctx):
         known = isinstance(age, (int, float)) and age < 6 and isinstance(data.get("listeners_now"), list)
         return {"available": known, "items": enrich_connections(db_path, data["listeners_now"]) if known else [],
                 "devices": enrich_connections(db_path, data.get("phones") or [])}
-
-    mover = None
-    if on_mac:
-        from server import home_move
-        mover = home_move.HomeMove(root, home_move.MacSide(root),
-                                   home_move.PiSide(device_state.host, root) if device_state.host else None)
-
-    updater = None
-    if on_mac:
-        from server import pi_update
-        updater = pi_update.PiUpdate(root, device_state.host)
-
-    from shared import pull_backup
-
-    @app.get("/api/pi-backups")
-    def pi_backups(admin=Depends(actor)):
-        return pull_backup.overview() if on_mac else None
-
-    mac_updater = None
-    if on_mac:
-        from server import mac_update
-        from shared.r345_control import Control
-        from shared.paths import place
-        mac_updater = mac_update.MacUpdate(root, control=Control(place(root, ".radio345-launcher")))
-
-    @app.get("/api/devices/mac/update")
-    def mac_update_state(admin=Depends(actor)):
-        return mac_updater.read() if mac_updater else {"phase": "idle", "active": False, "available": None}
-
-    @app.post("/api/devices/mac/update", status_code=202)
-    def mac_update_start(admin=Depends(actor)):
-        if mac_updater is None:
-            raise HTTPException(409, "Оновлення — лише з панелі на Mac")
-        try:
-            mac_updater.start()
-        except mac_update.UpdateError as exc:
-            raise HTTPException(409, str(exc)) from None
-        return {"started": True}
 
     pi_code = pi_system = None
     if isinstance(device_state, devices.ThisPi):   # картка «Оновлення» на самій Pi
@@ -159,22 +121,6 @@ def register(app, ctx):
         try:
             pi_system.reboot()
         except mac_update_error() as exc:
-            raise HTTPException(409, str(exc)) from None
-        return {"started": True}
-
-    @app.get("/api/devices/pi/update")
-    def pi_update_state(admin=Depends(actor)):
-        return updater.read() if updater else {"phase": "idle", "active": False}
-
-    @app.post("/api/devices/pi/update", status_code=202)
-    def pi_update_start(admin=Depends(actor)):
-        if updater is None:
-            raise HTTPException(409, "Оновлення — лише з панелі на Mac")
-        if mover.read().get("active"):
-            raise HTTPException(409, "Триває перенесення")
-        try:
-            updater.start()
-        except pi_update.UpdateError as exc:
             raise HTTPException(409, str(exc)) from None
         return {"started": True}
 

@@ -9,7 +9,6 @@ import threading
 import time
 
 import config
-from shared import home_marker
 from shared.paths import REMOTE_PLACE
 
 IDLE_S = 15.0      # схему закрили — знімки припиняються
@@ -147,8 +146,8 @@ for tick in range(7200):
 
 
 class Flow:
-    def __init__(self, root, host=None, folder="radio345-hub", popen=subprocess.Popen, clock=time.monotonic):
-        self.root, self.host, self.folder, self.popen, self.clock = root, host, folder, popen, clock
+    def __init__(self, root, popen=subprocess.Popen, clock=time.monotonic):
+        self.root, self.popen, self.clock = root, popen, clock
         self.lock = threading.Condition()
         self._seq = 0      # номер знімка: панель чекає на новий, а не питає за власним годинником
         self._process, self._target = None, None
@@ -156,15 +155,11 @@ class Flow:
         self._asked, self._started = float("-inf"), float("-inf")
 
     def target(self):
-        marker = home_marker.read(self.root)
-        home = marker["home"] if marker else home_marker.this_device()
-        return home if home == home_marker.this_device() or (home == "pi" and self.host) else None
+        """Схема показує цей пристрій; назва — для підпису в панелі."""
+        return "mac" if sys.platform == "darwin" else "pi"
 
     def command(self, target):
-        if target == home_marker.this_device():
-            return [sys.executable, "-I", "-", str(self.root), str(PORT)]
-        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5",
-                "-o", "ServerAliveCountMax=2", "--", self.host, f"python3 -I - '~/{self.folder}' {PORT}"]
+        return [sys.executable, "-I", "-", str(self.root), str(PORT)]
 
     def read(self, after=None):
         """Останній знімок; age_s — скільки йому секунд. after — номер показаного: чекати новішого до WAIT_S."""

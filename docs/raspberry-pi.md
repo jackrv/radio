@@ -50,7 +50,7 @@ Python 3.13, libgpiod 2; на Bookworm (3.11) numpy з `deploy/requirements/pi.t
 - батарейка RTC (ML2032), щоб після ввімкнення без мережі був правильний час;
 - overlay FS (лише читання) — пізніше: береже карту від вимкнення живлення, але заважає оновленням.
 
-Ці налаштування, без Bluetooth, Raspberry Pi Connect та інструментів розробника, уже вбудовані
+Ці налаштування, без Raspberry Pi Connect та інструментів розробника (Bluetooth лишається), уже вбудовані
 в образ: [deploy/image](../deploy/image/build.sh) — `sh deploy/image/build.sh` на Mac (Docker Desktop,
 ≥20 ГБ вільно); результат — у `~/Documents/Radio345-образи`. Ключів і паролів в образі немає:
 користувача, SSH і Wi-Fi задає Imager («Use custom»), їх застосовує cloud-init під час першого запуску.

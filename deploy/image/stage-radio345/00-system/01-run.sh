@@ -1,22 +1,11 @@
 #!/bin/bash -e
 # Підготовка системи Radio 345 поверх Raspberry Pi OS Lite (pi-gen stage2).
 
-# Зайве: віддалений доступ дає Tailscale, Bluetooth не потрібен. cloud-init лишається:
-# він застосовує налаштування Raspberry Pi Imager (користувач, ключ SSH, Wi-Fi), поки немає майстра.
+# Зайве: віддалений доступ дає Tailscale. Bluetooth лишається (ідея «вдома» за маячком Pi).
+# cloud-init лишається: він застосовує налаштування Raspberry Pi Imager (користувач, ключ SSH, Wi-Fi), поки немає майстра.
 on_chroot << EOF
 apt-get purge -y --autoremove rpi-connect-lite \
-	bluez bluez-firmware \
 	build-essential gdb strace mkvtoolnix ntfs-3g cifs-utils p7zip-full rpicam-apps-lite
-EOF
-
-# Bluetooth вимкнено й апаратно.
-cat >> "${ROOTFS_DIR}/boot/firmware/config.txt" << EOF
-
-# Radio 345: без Bluetooth
-[pi5]
-dtoverlay=disable-bt-pi5
-[all]
-dtoverlay=disable-bt
 EOF
 
 # Tailscale і ngrok — зі своїх репозиторіїв apt.

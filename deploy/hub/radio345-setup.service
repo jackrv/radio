@@ -1,0 +1,21 @@
+# Режим налаштування свіжої Pi: сторінка майстра в домашній мережі (порт 8766), лише доки Tailscale
+# не підключено й адміністратора немає. Після підключення завершується сам і звільняє порт панелі.
+[Unit]
+Description=Radio 345 setup mode (before Tailscale)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+WorkingDirectory=@ROOT@
+ExecCondition=@ROOT@/.venv/bin/python -m server.setup_mode --needed
+ExecStart=@ROOT@/.venv/bin/python -m server.setup_mode
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+MemoryMax=300M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

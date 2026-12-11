@@ -5,7 +5,8 @@ from pathlib import Path
 import radio345
 
 HUB = Path(__file__).resolve().parent.parent / "deploy" / "hub"
-SYSTEM_UNITS = {"radio345-wifi", "radio345-upgrade", "radio345-upgrade-check"}   # root і системний Python: не процеси r345
+SYSTEM_UNITS = {"radio345-wifi", "radio345-upgrade", "radio345-upgrade-check",   # root і системний Python: не процеси r345
+                "radio345-setup"}   # режим налаштування свіжої Pi: лише до Tailscale, не процес r345
 
 
 def test_every_unit_runs_profile_process():
@@ -15,6 +16,13 @@ def test_every_unit_runs_profile_process():
     for text in units.values():
         assert re.search(r"^ExecStart=@ROOT@/\.venv/bin/python (-m \S+)$", text, re.M).group(1) in commands
         assert "NoNewPrivileges=yes" in text and "User=@USER@" in text
+
+
+def test_setup_unit_runs_only_when_needed():
+    text = (HUB / "radio345-setup.service").read_text(encoding="utf-8")
+    assert "ExecCondition=@ROOT@/.venv/bin/python -m server.setup_mode --needed" in text
+    assert re.search(r"^ExecStart=@ROOT@/\.venv/bin/python -m server\.setup_mode$", text, re.M)
+    assert "Restart=on-failure" in text and "NoNewPrivileges=yes" in text and "User=@USER@" in text
 
 
 def test_wifi_unit_uses_only_system_python():

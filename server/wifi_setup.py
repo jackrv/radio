@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import logging
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -423,7 +424,8 @@ def waiting_page(ssid: str) -> bytes:
         f"<div class=wait><div class=ring></div><h1>Під'єднуюся до «{html.escape(ssid)}»</h1>"
         "<div class=sub>Точка Radio345-Setup зараз зникне</div></div>"
         "<div class=steps>"
-        "<div class=step><b>Точка не з'явилася знову</b> — Pi уже в мережі, телефон можна повернути на свій Wi-Fi.</div>"
+        "<div class=step><b>Точка не з'явилася знову</b> — Pi уже в мережі: поверніть телефон на свій Wi-Fi "
+        f"і відкрийте <b>http://{html.escape(socket.gethostname())}.local:8766</b> — там наступний крок майстра.</div>"
         "<div class=step><b>З'явилася за хвилину</b> — під'єднатися не вдалося: зайдіть у неї ще раз, причина буде вгорі сторінки.</div>"
         "</div>")
 

@@ -24,6 +24,7 @@
 /deploy/hub/radio345-asr.service
 /deploy/hub/radio345-node.service
 /deploy/hub/radio345-panel.service
+/deploy/hub/radio345-setup.service
 /deploy/hub/radio345-tunnel.service
 /deploy/hub/radio345-upgrade-check.service
 /deploy/hub/radio345-upgrade-check.timer
@@ -80,6 +81,7 @@
 /local_admin/js/pages/recordings.js
 /local_admin/js/pages/sessions.js
 /local_admin/js/pages/settings.js
+/local_admin/js/pages/setup.js
 /local_admin/js/pages/storage.js
 /local_admin/js/pages/system.js
 /local_admin/js/pages/telegram.js
@@ -170,6 +172,7 @@
 /server/segment_timing.py
 /server/selection_query.py
 /server/selection_reader.py
+/server/setup_mode.py
 /server/setup_status.py
 /server/shadow_asr.py
 /server/storage_status.py

@@ -8,7 +8,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 user=${SUDO_USER:?запускайте через sudo від звичайного користувача}
 [ "$user" != root ] && [ -x "$root/.venv/bin/python" ] || { echo "Немає $root/.venv або користувача"; exit 1; }
 case "${1:-}" in
-    "") units="radio345-node radio345-panel radio345-asr radio345-wifi" ;;
+    "") units="radio345-node radio345-panel radio345-asr radio345-wifi radio345-setup" ;;
     --miniapp)
         units="radio345-api radio345-tunnel"
         [ -s "$root/events.db" ] || { echo "Немає бази events.db"; exit 1; }
@@ -20,7 +20,7 @@ case "${1:-}" in
     --wifi) units="radio345-wifi" ;;   # лише точка доступу для налаштування Wi-Fi
     --updates) units="" ;;              # лише служби оновлення системи нижче
     --units)   # лише файли вже встановлених служб, без запуску й увімкнення
-        for unit in node panel asr api tunnel wifi upgrade upgrade-check; do
+        for unit in node panel asr api tunnel wifi setup upgrade upgrade-check; do
             [ -f "/etc/systemd/system/radio345-$unit.service" ] || continue
             sed "s|@USER@|$user|g; s|@ROOT@|$root|g" "$root/deploy/hub/radio345-$unit.service" > "/etc/systemd/system/radio345-$unit.service"
         done
@@ -30,6 +30,9 @@ case "${1:-}" in
         systemctl disable --now radio345-tunnel radio345-api 2>/dev/null || true
         echo "Mini App на Pi закрито"; exit 0 ;;
     *) echo "Невідомий параметр: $1"; exit 2 ;;
+esac
+case " $units " in *" radio345-setup "*)   # майстер до Tailscale: «tailscale up» без root
+    ! command -v tailscale >/dev/null || tailscale set --operator="$user" 2>/dev/null || true ;;
 esac
 case " $units " in *" radio345-wifi "*)   # точка доступу, коли мережі немає
     command -v nmcli >/dev/null || { echo "Не знайдено nmcli (NetworkManager)"; exit 1; } ;;

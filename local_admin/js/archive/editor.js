@@ -85,7 +85,7 @@ function CodesApron({ codes, created }) {
   return html`<button type="button" class=${`codes-apron${has ? "" : " missing"}`} onClick=${() => navigate("codes")}
     title=${has ? `Коди доби запису (${entry.period?.join(" — ") || label}); постійні не показано. Клік — сторінка кодів` : "Коди доби запису ще не внесено. Клік — внести"}>
     <span class="codes-label">Коди доби ${label}</span>
-    ${has ? entry.codes.map(code => html`<b class="codes-code" key=${code}>${code}</b>`) : html`<span class="codes-missing">не внесено</span>`}
+    ${has ? html`<span class="codes-list">${entry.codes.map(code => html`<b class="codes-code" key=${code}>${code}</b>`)}</span>` : html`<span class="codes-missing">не внесено</span>`}
   </button>`;
 }
 
@@ -133,13 +133,13 @@ function EditorImpl({ item: initial, active, codes, api }) {
   };
 
   // Ролі підставляються самі, доки оператор не змінив їх уручну; уже розмічені не перезаписуються.
-  // Підставлене — вихідний стан, а не правка: картка не стає «не збережено» (і в розміченому записі без ролей).
+  // Підставлене в нерозмічений запис — вихідний стан, а не правка: картка не стає «не збережено».
   function applyAutoRoles(roles) {
     if (!flags.current.rolesAuto) return;
     flags.current.rolesAutoApplied = Boolean(roles);
     setD(prev => {
       const next = { ...prev, rec: { absent: false, text: roles?.recipient || "" }, snd: { absent: false, text: roles?.sender || "" } };
-      if (snap(prev) === saved.current) saved.current = snap(next);
+      if (itemRef.current.reference === null && snap(prev) === saved.current) saved.current = snap(next);
       return next;
     });
   }
@@ -401,12 +401,12 @@ function EditorImpl({ item: initial, active, codes, api }) {
     ${!it.corrections && it.reference_source === "miniapp" && html`<p class="recording-edit small muted">✎ Еталон із правки в Mini App (автор невідомий: до журналу дій)</p>`}
     </div>
     <div class="rec-apron">
-      <div class="apron-raw">
-        <p class="recording-raw">Whisper: ${data.raw_text || "Текст відсутній / розпізнавання не виконувалось"}</p>
-        ${heardOf(it) && html`<button type="button" class="ghost small-button" title="Підставити в поле текст, який дала програма (замість написаного)"
-          onClick=${() => update({ label: speechLike(d.label) ? d.label : "speech", text: heardOf(it) })}>↺ Повернути розпізнане</button>`}
-      </div>
       <details class="recording-details"><summary>Технічні деталі</summary>
+        <div class="apron-raw">
+          <p class="recording-raw">Whisper: ${data.raw_text || "Текст відсутній / розпізнавання не виконувалось"}</p>
+          ${heardOf(it) && html`<button type="button" class="ghost small-button" title="Підставити в поле текст, який дала програма (замість написаного)"
+            onClick=${() => update({ label: speechLike(d.label) ? d.label : "speech", text: heardOf(it) })}>↺ Повернути розпізнане</button>`}
+        </div>
         <p class="muted small">Тривалість: ${fix(signal.duration_s)} с · рівень: ${fix(signal.rms_dbfs, 1)} dBFS · кліпінг: ${pct(signal.clipping_ratio)} · Whisper: ${fix(data.whisper_s)} с · черга: ${fix(data.queue_wait_s)} с</p>
         <p>Вихід конвеєра: ${data.final_text || "Не передано далі"}</p>
         <p class="muted small">Розбір програми — кому: ${role("predicted_recipient")} · від кого: ${role("predicted_sender")}</p>

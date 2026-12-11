@@ -28,9 +28,6 @@ const VIEW_SHORT = { radio: "Ефір", person: "Правки людини", spe
   deferred: "Очікують", captured: "Тести" };
 const PERIODS = [["", "увесь час"], ["today", "сьогодні"], ["yesterday", "вчора"], ["daybefore", "позавчора"], ["24", "останні 24 год"]];
 const ORDERS = [["new", "нові першими"], ["old", "давні першими"], ["doubtful", "сумнівні першими"], ["unreviewed", "нерозмічені першими"]];
-const MARKS = [["todo", "●", "нове", "Запис ще не розмічено"], ["done", "✓", "розмічено", "Розмічено й збережено"],
-  ["remarks", "▌", "зауваження", "Є зауваження до оформлення або незбережена чернетка"], ["conflict", "⚠", "суперечність", "Мовлення без тексту або шум із текстом"],
-  ["miniapp", "✎", "Mini App", "Текст правили в Mini App"], ["telegram", "✈", "Telegram", "Повідомлення надіслано в Telegram"]];
 const VIEW_KEY = "radio345:archive-view";
 const DAYS_BACK = { today: 0, yesterday: 1, daybefore: 2 };
 const midnight = back => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return Math.floor(d.getTime() / 1000); };
@@ -133,7 +130,6 @@ export default function Recordings({ params, active }) {
   const [opened, setOpened] = useState(() => new Set());
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [fresh, setFresh] = useState(false);
-  const [mark, setMark] = useState(null);
   const [loading, setLoading] = useState(false);
   const codes = useResource("/api/daily-codes", 300000).data.value;
   const rowStates = useMemo(() => signal({}), []);
@@ -309,15 +305,7 @@ export default function Recordings({ params, active }) {
     setTimeout(() => { const el = document.activeElement; if (el && el !== document.body && el.tagName === "BUTTON") el.blur(); }, 0);
   }
 
-  // Пігулки легенди: клік — такі записи першими (лише на екрані, серед завантажених).
   const states = rowStates.value;
-  const test = {
-    todo: i => !(states[i.id]?.done ?? i.reference !== null), done: i => states[i.id]?.done ?? i.reference !== null,
-    remarks: i => states[i.id]?.remarks || states[i.id]?.dirty, conflict: i => { const r = states[i.id]?.reference ?? i.reference, l = states[i.id]?.label ?? i.label;
-      return r != null && (["speech", "unclear"].includes(l) ? !r.trim() : Boolean(r.trim())); },
-    miniapp: i => Boolean(i.corrections?.length), telegram: i => Boolean(i.data?.fix_id),
-  };
-  const ordered = mark ? [...items.filter(test[mark]), ...items.filter(i => !test[mark](i))] : items;
 
   // Вид: усі пункти завжди на місці, поруч — кількість за обраний період (зокрема 0).
   const people = page.editors.map(p => [`person:${p.user_id}`, `Правки: ${p.name}${p.corrections ? ` (${p.corrections})` : ""}`]);
@@ -338,18 +326,16 @@ export default function Recordings({ params, active }) {
       onInput=${e => { setSearch(e.currentTarget.value); if (!e.currentTarget.value && filters.q) change({ q: "" }); }}
       onKeyDown=${e => { if (e.key === "Enter") { e.preventDefault(); change({ q: search.trim() }); } }} />
   </div>`;
-  const refreshButton = html`<button type="button" class=${`ghost small-button refresh-list${fresh ? " fresh" : ""}`} disabled=${loading} onClick=${() => load(true)}
+  const refreshButton = html`<button type="button" class=${`refresh-list${fresh ? " fresh" : ""}`} disabled=${loading} onClick=${() => load(true)}
     title="Оновити список. Автоматично перелік не перемальовується, щоб не загубити чернетки й аудіо.">${loading ? "Завантаження…" : fresh ? "● Є нові записи — оновити" : "⟳ Оновити"}</button>`;
   const list = html`<nav class="archive-list panel" aria-label="Записи">
     <div class="archive-list-head">
-      <span class="legend">${MARKS.map(([key, sym, text, title]) => html`<button type="button" key=${key} class=${`lg-item lg-${key}${mark === key ? " on" : ""}`}
-        aria-pressed=${mark === key} title=${`${title}. Клік — ці записи першими`} onClick=${() => setMark(m => (m === key ? null : key))}>${sym} ${text}</button>`)}</span>
       ${refreshButton}
     </div>
     <div class=${`rec-rows${loading === "reset" ? " stale" : ""}`} aria-busy=${loading}>
       ${!page.loaded ? html`<${Loading} lines=${4} />`
         : !items.length ? html`<p class="muted small">Порожньо.</p>`
-        : ordered.map(item => html`<${RecordingRow} key=${item.id} item=${item} state=${states[item.id]} active=${item.id === activeId}
+        : items.map(item => html`<${RecordingRow} key=${item.id} item=${item} state=${states[item.id]} active=${item.id === activeId}
             view=${filters.view} doubtful=${doubtful(item)} onOpen=${id => open(id, { scroll: false })} />`)}
       ${page.offset < page.total && html`<button type="button" class="ghost wide more-button" disabled=${loading} onClick=${() => load(false)}>Показати ще · ${page.total - page.offset}</button>`}
     </div>

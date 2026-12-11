@@ -1,5 +1,5 @@
 /* Архів: ліворуч підсумок і картка запису, праворуч перелік на висоту вікна. Щільність — як у старому архіві. */
-.archive-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 330px); gap: 12px; align-items: start;
+.archive-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 390px); gap: 12px; align-items: start;
   --wave-played: #b8ef86; --wave-rest: rgba(160, 175, 190, .38); }
 .archive-main { display: flex; flex-direction: column; min-width: 0; }
 .archive-page.phone { display: block; }
@@ -20,14 +20,17 @@
 /* Перелік: на висоту вікна, прокрутка лише в ньому */
 .archive-list { position: sticky; top: 12px; display: flex; flex-direction: column; height: calc(100dvh - 178px); min-height: 360px; padding: 0; overflow: hidden; }
 .phone .archive-list { position: static; height: auto; min-height: 0; overflow: visible; }
-.archive-list-head { display: grid; gap: 6px; padding: 8px 8px 6px; border-bottom: 1px solid var(--border-soft); }
-.archive-list-head .refresh-list { order: -1; width: 100%; min-height: 28px; }
-.legend { display: flex; flex-wrap: wrap; gap: 3px; }
-.legend .lg-item { min-height: 22px; padding: 0 7px; border-radius: var(--r-pill); border: 1px solid var(--border-soft); background: transparent;
-  color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
-.legend .lg-item:hover { color: var(--text); border-color: var(--border); filter: none; }
-.legend .lg-item.on { color: var(--lime); border-color: #3d5a49; background: rgba(184, 239, 134, .08); }
-.refresh-list.fresh { color: var(--lime); border-color: #3d5a49; background: rgba(184, 239, 134, .1); }
+/* «Оновити» — смуга на всю ширину над переліком, як у старій розмітці; нові записи — жовта з пульсом. */
+.archive-list-head { border-bottom: 1px solid var(--border); }
+.refresh-list { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; padding: 8px 12px;
+  border: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--surface); color: var(--text); font-size: var(--fs-md); font-weight: 600;
+  letter-spacing: .02em; box-shadow: none; transition: background .2s, color .2s; }
+.refresh-list:hover { background: var(--surface2); color: #fff; filter: none; }
+.refresh-list:active { background: rgba(184, 239, 134, .1); }
+.refresh-list.fresh { color: #2b2000; background: var(--warn); animation: drafts-glow 1.8s ease-in-out infinite; }
+.refresh-list.fresh:hover { filter: brightness(1.08); background: var(--warn); color: #2b2000; }
+@keyframes drafts-glow { 50% { box-shadow: 0 0 0 3px rgba(240, 190, 90, .22), 0 0 18px rgba(240, 190, 90, .25); } }
+@media (prefers-reduced-motion: reduce) { .refresh-list.fresh { animation: none; } }
 .rec-rows { flex: 1; display: grid; align-content: start; gap: 3px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
 .rec-rows > p { margin: 10px 6px; }
 .more-button { margin-top: 4px; min-height: 30px; }
@@ -127,7 +130,7 @@ input.role-name { min-height: 30px; padding: 3px 10px; border: 0; border-radius:
 .transcript-boundary { background: #ffca8040; }
 .transcript-problem { text-decoration: underline wavy var(--bad); text-decoration-skip-ink: none; text-underline-offset: 4px; background: #ff777720; }
 .transcript-backdrop .transcript-playing { background: #e1bd5270; box-shadow: 0 0 0 1px #e1bd52; }
-.fix-all { flex: none; align-self: stretch; min-height: 0; padding: 0 12px; font-size: var(--fs-sm); border-radius: 0; border: 0; border-left: 1px solid var(--border);
+.fix-all { flex: none; width: var(--fix-w, auto); align-self: stretch; min-height: 0; padding: 0 12px; font-size: var(--fs-sm); border-radius: 0; border: 0; border-left: 1px solid var(--border);
   background: rgba(184, 239, 134, .12); color: var(--lime); }
 .fix-all.idle { background: transparent; color: var(--off); }
 .highlight-legend { font-size: var(--fs-xs); }
@@ -297,7 +300,7 @@ input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.75); curso
 .archive-filters select:nth-of-type(2), .archive-filters select:nth-of-type(3) { flex: none; }
 .role-line { grid-template-columns: minmax(84px, 1fr) auto; }
 @media (max-width: 1300px) {
-  .archive-page:not(.phone) { grid-template-columns: minmax(0, 1fr) 270px; }
+  .archive-page:not(.phone) { grid-template-columns: minmax(0, 1fr) 300px; }
   .type-seg kbd { display: none; }
   .type-seg > button { padding: 0 8px; }
   .role-switch > button { min-width: 46px; }
@@ -323,7 +326,12 @@ input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.75); curso
 /* «Коди доби» приклеєно до поля тексту вкладкою, як у старій панелі. */
 .rec-text { gap: 0; }
 .text-head { align-items: flex-end; min-height: 0; }
-.text-head > .muted { padding-bottom: 4px; }
-.text-head .codes-apron { position: relative; z-index: 1; margin: 0 10px -1px 0; min-height: 24px; border-style: solid; border-bottom: 0;
-  border-radius: 7px 7px 0 0; background: #0e1722; }
+.text-head > .muted { padding-bottom: 4px; white-space: nowrap; }
+.text-head .codes-apron { flex-wrap: nowrap; white-space: nowrap; }
+.text-head .codes-apron { position: relative; z-index: 1; margin: 0 var(--fix-w) -1px 0; min-height: 26px; padding: 0 12px; gap: 10px; align-items: baseline;
+  align-content: center; border-style: solid; border-bottom: 0; border-radius: 7px 7px 0 0; background: #0e1722; line-height: 1; }
+/* Права межа вкладки — на лінії лівої межі «Оформлення»: ширина кнопки спільна. */
+.rec-text { --fix-w: 124px; }
+.codes-list { display: inline-flex; gap: 8px; }
+.codes-list .codes-code { font-size: var(--fs-md); letter-spacing: .02em; }
 .text-head .codes-apron.missing { background: linear-gradient(rgba(240, 196, 108, .06), rgba(240, 196, 108, .06)), #0e1722; }

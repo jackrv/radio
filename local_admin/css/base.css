@@ -21,9 +21,13 @@
 * { box-sizing: border-box; }
 html { background: var(--bg); scrollbar-gutter: stable; }
 /* Фон: ледь помітне сяйво лайму й блакиті вгорі, щоб сторінка не була пласкою. */
-body { margin: 0; color: var(--text); min-height: 100dvh;
-  background: radial-gradient(1200px 520px at 12% -12%, rgba(184, 239, 134, .07), transparent 60%),
-    radial-gradient(900px 480px at 100% -10%, rgba(140, 196, 255, .06), transparent 60%), var(--bg); background-attachment: fixed; }
+/* --air: 0 — тиша, 1 — рація приймає (onair.js); зареєстровано, щоб сяйво плавно розгоралось і гасло. */
+@property --air { syntax: "<number>"; inherits: true; initial-value: 0; }
+body { margin: 0; color: var(--text); min-height: 100dvh; --air: 0; transition: --air .5s ease-out;
+  background: radial-gradient(1200px 520px at 12% -12%, rgba(184, 239, 134, calc(.07 + .2 * var(--air))), transparent 60%),
+    radial-gradient(900px 480px at 100% -10%, rgba(140, 196, 255, .06), transparent 60%),
+    radial-gradient(140% 90% at 50% 115%, rgba(184, 239, 134, calc(.2 * var(--air))), transparent 65%), var(--bg); background-attachment: fixed; }
+body.on-air { --air: 1; transition-duration: .2s; }
 [hidden] { display: none !important; }
 h1 { font-size: var(--fs-2xl); letter-spacing: -.02em; margin: 0; }
 h2 { font-size: var(--fs-lg); margin: 0 0 12px; letter-spacing: -.01em; }

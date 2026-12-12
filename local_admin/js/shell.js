@@ -1,5 +1,6 @@
 // Каркас панелі: бічне меню (комп'ютер) або нижнє (телефон), шапка з пошуком і станом, вкладки, сторінки.
 import { html, useEffect, useRef, useState } from "./lib.js";
+import { watchAir } from "./onair.js";
 import { MOBILE_BAR, SECTION, SECTIONS, TABS } from "./routes.js";
 import { navigate, openSection, route } from "./router.js";
 import { useResource } from "./store.js";
@@ -80,6 +81,7 @@ function BottomBar({ current, view }) {
 }
 
 export function Shell() {
+  useEffect(() => watchAir(), []);
   const { view, anchor, params } = route.value;
   const current = sectionOf(view);
   const phone = narrow.value;

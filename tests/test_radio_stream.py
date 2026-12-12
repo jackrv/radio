@@ -1,6 +1,7 @@
 import hashlib
 import json
 import shutil
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -470,7 +471,10 @@ def test_start_burst_covers_phrase_from_its_start(monkeypatch):
 
 def test_android_update_served_to_listeners(tmp_path):
     apk = tmp_path / "radio345.apk"
-    stream = rs.RadioStream(sample_rate=SR, host="127.0.0.1", port=0, android_apk=apk).start()
+    stream = rs.RadioStream(sample_rate=SR, host="127.0.0.1", port=0, android_apk=apk)
+    # Лише HTTP, без кодувальника: у CI немає ffmpeg.
+    stream._server = rs._QuietServer(("127.0.0.1", 0), rs._handler_for(stream))
+    threading.Thread(target=stream._server.serve_forever, daemon=True).start()
     try:
         base = "http://127.0.0.1:%d" % stream._server.server_address[1]
         with pytest.raises(urllib.error.HTTPError) as missing:
@@ -491,4 +495,5 @@ def test_android_update_served_to_listeners(tmp_path):
             urllib.request.urlopen(base + "/app/android.apk", timeout=5)
         assert denied.value.code == 403
     finally:
-        stream.stop()
+        stream._server.shutdown()
+        stream._server.server_close()

@@ -6,7 +6,8 @@ import radio345
 
 HUB = Path(__file__).resolve().parent.parent / "deploy" / "hub"
 SYSTEM_UNITS = {"radio345-wifi", "radio345-upgrade", "radio345-upgrade-check",   # root і системний Python: не процеси r345
-                "radio345-setup"}   # режим налаштування свіжої Pi: лише до Tailscale, не процес r345
+                "radio345-setup",   # режим налаштування свіжої Pi: лише до Tailscale, не процес r345
+                "radio345-beacon.user"}   # маячок Bluetooth: служба користувача на системному Python
 
 
 def test_every_unit_runs_profile_process():

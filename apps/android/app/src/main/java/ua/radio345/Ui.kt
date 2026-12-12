@@ -379,6 +379,7 @@ private fun statusColor(model: RadioModel): Color = when (model.state) {
         else -> RadioColors.ok
     }
     PlayerState.Connecting -> RadioColors.warn
+    PlayerState.Waiting -> RadioColors.ok
     is PlayerState.Retrying, is PlayerState.Failed -> RadioColors.bad
     PlayerState.Idle -> if (model.airState == SourceState.OFFLINE) RadioColors.bad else RadioColors.muted
 }
@@ -644,6 +645,9 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                 }
             }
             if (isSheet) {
+                Section(footer = "«Наживо»: у тиші звук не завантажується. З початком фрази застосунок підключається сам і грає її від початку, із затримкою на підключення. Менше трафіку й заряду.") {
+                    ToggleRow("Чекати ефір", settings.waitForAir, model::setWaitForAir)
+                }
                 Section(footer = "Працює у відкритому застосунку або під час прослуховування у фоні. У режимі «Вдома» — без звуку.") {
                     ToggleRow("Сповіщати про повідомлення на рації", model.notifyRadioMessages) { on ->
                         if (on && !model.canNotify() && Build.VERSION.SDK_INT >= 33) {

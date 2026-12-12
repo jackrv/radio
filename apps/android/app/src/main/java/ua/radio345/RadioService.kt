@@ -19,7 +19,7 @@ import androidx.media.app.NotificationCompat.MediaStyle
 /**
  * Служба переднього плану, поки слухаємо ефір: тримає процес, CPU й Wi-Fi у фоні та при
  * заблокованому екрані, показує медіасповіщення з кнопкою «Стоп». Сама нічого не грає —
- * усе робить [RadioModel].
+ * усе робить [RadioModel]. Поки застосунок лише чекає ефіру, Wi-Fi може економити енергію.
  */
 class RadioService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
@@ -38,7 +38,15 @@ class RadioService : Service() {
         @Suppress("DEPRECATION")
         val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
         wifiLock = applicationContext.getSystemService(WifiManager::class.java)
-            .createWifiLock(mode, "radio345:listen").apply { acquire() }
+            .createWifiLock(mode, "radio345:listen").apply { setReferenceCounted(false) }
+        current = this
+        applyStreaming()
+    }
+
+    private fun applyStreaming() {
+        val lock = wifiLock ?: return
+        if (streamActive && !lock.isHeld) lock.acquire()
+        if (!streamActive && lock.isHeld) lock.release()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -53,6 +61,7 @@ class RadioService : Service() {
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
         wakeLock?.takeIf { it.isHeld }?.release()
         wifiLock?.takeIf { it.isHeld }?.release()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -83,6 +92,16 @@ class RadioService : Service() {
         }
 
         /** Оновити текст сповіщення (нова фраза, канал, «Вдома»). */
+        @SuppressLint("StaticFieldLeak")  // лише поки служба жива: скидається в onDestroy
+        private var current: RadioService? = null
+        private var streamActive = true
+
+        /** Потік звуку йде (true) чи застосунок лише чекає ефіру (false). Виклик із головного потоку. */
+        fun streaming(active: Boolean) {
+            streamActive = active
+            current?.applyStreaming()
+        }
+
         fun refresh(context: Context, model: RadioModel) {
             context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, build(context, model))
         }

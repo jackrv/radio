@@ -34,6 +34,12 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
         get() = _channel
         set(v) { _channel = v; put("radio345.channel", v.raw) }
 
+    /** «Чекати ефір»: у тиші потоку немає, на початок фрази застосунок підключається сам. */
+    private var _waitForAir by mutableStateOf(prefs.getBoolean("radio345.waitForAir", false))
+    var waitForAir: Boolean
+        get() = _waitForAir
+        set(v) { _waitForAir = v; put("radio345.waitForAir", v) }
+
     /** «Вдома» за Bluetooth-маячком Pi. */
     private var _homeByBeacon by mutableStateOf(prefs.getBoolean("radio345.homeByBeacon", true))
     var homeByBeacon: Boolean

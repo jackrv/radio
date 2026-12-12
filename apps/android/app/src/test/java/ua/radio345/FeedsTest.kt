@@ -199,4 +199,11 @@ class FeedsTest {
         assertEquals(3, out.size)
         assertTrue(out.all { it.size == 417 && it[0] == 0xFF.toByte() })
     }
+
+    @Test
+    fun parsesAirState() {
+        assertEquals(AirState(3, true, 7), AirState.parse("""{"seq":3,"on_air":true,"events":7}"""))
+        assertNull(AirState.parse("""{"seq":3}"""))
+        assertNull(AirState.parse("not json"))
+    }
 }

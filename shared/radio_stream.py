@@ -37,6 +37,10 @@ LIVE_MAX_PENDING_S = 1.5    # наживо: відставання понад ц
 # отримує рівно реальний час і зупиняється на «буферизацію» від кожного ривка мережі.
 BURST_S = 3.0
 LIVE_BURST_S = 1.5
+# Застосунок, що чекає ефіру без звуку, підключається вже після початку фрази: віддаємо
+# довший запас, щоб початок не загубився (час пробудження телефона ще не виміряно).
+LIVE_WAIT_BURST_S = 4.0
+AIR_WAIT_MAX_S = 25.0       # довге опитування /air: відповідь не пізніше за це
 BYTES_PER_S = 4000          # 32 кбіт/с
 # PTT з iPhone: PCM16 моно 16 кГц у бінарних повідомленнях WebSocket.
 TX_MAX_S = 120.0            # довша передача обривається (захист від завислої кнопки)
@@ -411,9 +415,10 @@ class _QuietServer(ThreadingHTTPServer):
 class _Channel:
     """Один безперервний MP3-потік: мікшер → ffmpeg → черги слухачів."""
 
-    def __init__(self, name, sample_rate, max_pending_s, log, burst_s=0.0):
+    def __init__(self, name, sample_rate, max_pending_s, log, burst_s=0.0, keep_s=0.0):
         self.name = name
         self.burst_bytes = int(burst_s * BYTES_PER_S)
+        self.keep_bytes = max(self.burst_bytes, int(keep_s * BYTES_PER_S))
         self.recent = collections.deque()
         self.recent_bytes = 0
         self.mixer = ClipMixer(sample_rate, max_pending_s)
@@ -457,10 +462,10 @@ class _Channel:
                 return
             with self.lock:
                 clients = list(self.clients)
-                if self.burst_bytes:
+                if self.keep_bytes:
                     self.recent.append(data)
                     self.recent_bytes += len(data)
-                    while self.recent and self.recent_bytes - len(self.recent[0]) >= self.burst_bytes:
+                    while self.recent and self.recent_bytes - len(self.recent[0]) >= self.keep_bytes:
                         self.recent_bytes -= len(self.recent.popleft())
             for q in clients:
                 try:
@@ -468,11 +473,16 @@ class _Channel:
                 except queue.Full:
                     self.drop_client(q)
 
-    def add_client(self):
+    def add_client(self, burst_s=None):
+        """Нова черга слухача із запасом останніх секунд (типово ``burst_s`` каналу)."""
         q = queue.Queue(CLIENT_QUEUE)
+        wanted = self.burst_bytes if burst_s is None else min(self.keep_bytes, int(burst_s * BYTES_PER_S))
         with self.lock:
+            skip = self.recent_bytes
             for data in self.recent:
-                q.put_nowait(data)
+                skip -= len(data)
+                if skip < wanted:
+                    q.put_nowait(data)
             self.clients.add(q)
         return q
 
@@ -537,7 +547,7 @@ class RadioStream:
         self.log = log
         self.channels = {
             "selected": _Channel("selected", sample_rate, MAX_PENDING_S, log, BURST_S),
-            "live": _Channel("live", sample_rate, LIVE_MAX_PENDING_S, log, LIVE_BURST_S),
+            "live": _Channel("live", sample_rate, LIVE_MAX_PENDING_S, log, LIVE_BURST_S, LIVE_WAIT_BURST_S),
         }
         self.peers = peers or TailnetPeers()
         self.android_bind = android_bind
@@ -554,6 +564,11 @@ class RadioStream:
         self._tx_until = 0.0
         self.level = None              # вимірювач рівня входу (server/level_meter.py)
         self._air_at = float("-inf")   # останній кадр мовлення з ефіру
+        # Довге опитування /air: номер початку фрази й номер нових подій (фрази, повідомлення).
+        self._air_seq = 0
+        self._air_started = float("-inf")
+        self._events_seq = 0
+        self._air_changed = threading.Condition()
         self.mixer = self.channels["selected"].mixer
         self._history = collections.deque(maxlen=HISTORY)
         self._history_lock = threading.Lock()
@@ -573,6 +588,7 @@ class RadioStream:
     def publish_radio_message(self):
         with self._history_lock:
             self._radio_messages.append((time.monotonic(), os.urandom(8).hex()))
+        self._bump_events()
 
     def recent_radio_messages(self):
         with self._history_lock:
@@ -595,6 +611,7 @@ class RadioStream:
             })
         if play:
             self.mixer.add(pcm)
+        self._bump_events()
         return clip_id
 
     def reset_history(self, session):
@@ -613,9 +630,45 @@ class RadioStream:
             return
         self._air_at = float("-inf") if phase == "end" else time.monotonic()
         self.channels["live"].mixer.add(pcm)
+        if phase != "frame":
+            with self._air_changed:
+                if phase == "start":
+                    self._air_seq += 1
+                    self._air_started = time.monotonic()
+                self._air_changed.notify_all()
+
+    def _bump_events(self):
+        with self._air_changed:
+            self._events_seq += 1
+            self._air_changed.notify_all()
+
+    def start_burst_s(self):
+        """Запас для підключення на подію: від початку фрази (з preroll) і трохи на кодувальник."""
+        since = time.monotonic() - self._air_started
+        if since > LIVE_WAIT_BURST_S:
+            return LIVE_BURST_S
+        return min(LIVE_WAIT_BURST_S, max(LIVE_BURST_S, since + 0.7))
+
+    def air_state(self):
+        return {"seq": self._air_seq, "on_air": self.on_air(), "events": self._events_seq}
+
+    def wait_air(self, seen, timeout=AIR_WAIT_MAX_S):
+        """Чекає, доки стан /air зміниться відносно ``seen``, але не довше ``timeout``.
+
+        «Мовлення згасло» без кадру кінця не має події, тому перевіряємо раз на 0,5 с.
+        """
+        deadline = time.monotonic() + max(0.0, min(timeout, AIR_WAIT_MAX_S))
+        with self._air_changed:
+            while True:
+                state = self.air_state()
+                left = deadline - time.monotonic()
+                if any(seen.get(key) != value for key, value in state.items() if key in seen) or left <= 0 \
+                        or self._stop.is_set():
+                    return state
+                self._air_changed.wait(min(0.5, left))
     def features(self):
         """Що вміє саме цей вузол: застосунок ховає недоступне, а не вгадує за адресою."""
-        return ["live", "selected", "events", "clips", *(("transmit",) if self.transmit_enabled else ())]
+        return ["live", "selected", "events", "clips", "air_wait", *(("transmit",) if self.transmit_enabled else ())]
 
     def on_air(self):
         """Зараз іде мовлення; без кінця сегмента згасає само."""
@@ -771,7 +824,7 @@ def _handler_for(stream):
             if not owner and not listener_allowed and not tx_allowed:
                 return self._send(403, b"not your tailscale device")
             url = urlsplit(self.path)
-            if not owner and url.path not in ("/events", "/live.mp3") and not (url.path == "/transmit" and tx_allowed):
+            if not owner and url.path not in ("/events", "/live.mp3", "/air") and not (url.path == "/transmit" and tx_allowed):
                 return self._send(403, b"live stream only")
             query = parse_qs(url.query)
             if url.path == "/version":
@@ -790,7 +843,28 @@ def _handler_for(stream):
             if url.path == "/live.mp3":
                 if not owner and not listener_allowed:
                     return self._send(403, b"listen denied")
-                return self._stream(stream.channels["live"], listener=not owner)
+                burst = None
+                if (query.get("from") or [""])[0] == "start":
+                    burst = stream.start_burst_s()   # підключення на подію початку фрази
+                return self._stream(stream.channels["live"], listener=not owner, burst_s=burst)
+            if url.path == "/air":
+                if not owner and not listener_allowed:
+                    return self._send(403, b"listen denied")
+                seen = {}
+                for key in ("seq", "events"):
+                    try:
+                        seen[key] = int((query.get(key) or [""])[0])
+                    except ValueError:
+                        pass
+                on = (query.get("on_air") or [""])[0]
+                if on in ("0", "1"):
+                    seen["on_air"] = on == "1"
+                try:
+                    wait = float((query.get("wait") or ["0"])[0])
+                except ValueError:
+                    wait = 0.0
+                state = stream.wait_air(seen, wait) if seen else stream.air_state()
+                return self._send(200, json.dumps(state).encode(), "application/json")
             if url.path == "/transmit":
                 return self._transmit()
             if url.path == "/events":
@@ -904,7 +978,7 @@ def _handler_for(stream):
                                 self.client_address[0], seconds, total / 2 / stream.sample_rate,
                                 state["reason"] or reason)
 
-        def _stream(self, channel, *, listener=False):
+        def _stream(self, channel, *, listener=False, burst_s=None):
             self.send_response(200)
             self.send_header("Content-Type", "audio/mpeg")
             self.send_header("Cache-Control", "no-store")
@@ -913,7 +987,7 @@ def _handler_for(stream):
             self.close_connection = True
             if self.command == "HEAD":
                 return
-            q = channel.add_client()
+            q = channel.add_client(burst_s)
             session = stream.listener_sessions.add(self.client_address[0], channel.name)
             started, sent, reason = time.monotonic(), 0, "stop"
             check_access_at = started + TailnetPeers.LISTENER_TTL_S

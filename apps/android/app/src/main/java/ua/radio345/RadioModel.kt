@@ -43,12 +43,15 @@ sealed interface PlayerState {
     data object Playing : PlayerState
     data class Retrying(val seconds: Int) : PlayerState
     data class Failed(val message: String) : PlayerState
+    /** «Чекати ефір»: слухаємо, але потоку немає, поки в ефірі тиша. */
+    data object Waiting : PlayerState
 
     val text: String
         get() = when (this) {
             Idle -> "Не слухаю"
             Connecting -> "Підключаюсь…"
             Playing -> "Слухаю ефір"
+            Waiting -> "Чекаю ефір"
             is Retrying -> "Зв'язок втрачено, повтор через $seconds с"
             is Failed -> message
         }
@@ -233,6 +236,16 @@ class RadioModel(private val context: Context) {
     private var textJob: Job? = null
     private var retryJob: Job? = null
     private var replayJob: Job? = null
+    private var airWaitJob: Job? = null
+    private var airLingerJob: Job? = null
+    private var lastAir: AirState? = null
+    /** Вузол без /air (старий): чекати ефір неможливо, лишається звичайний потік. */
+    private var airWaitUnsupported = false
+    private val airHttp by lazy { http.newBuilder().readTimeout(40, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    /** Режим «Чекати ефір» діє лише на каналі «Наживо». */
+    private val waitsForAir: Boolean
+        get() = settings.waitForAir && settings.activeChannel == StreamChannel.LIVE && !airWaitUnsupported
 
     val session = MediaSessionCompat(context, "Radio345").apply {
         setCallback(object : MediaSessionCompat.Callback() {
@@ -269,7 +282,7 @@ class RadioModel(private val context: Context) {
         retries = 0
         session.isActive = true
         ContextCompat.startForegroundService(context, Intent(context, RadioService::class.java))
-        connect()
+        restartPlayback()
         startPolling()
         updateNowPlaying()
     }
@@ -279,6 +292,7 @@ class RadioModel(private val context: Context) {
         refreshHomeBeacon()
         retryJob?.cancel()
         retryJob = null
+        stopAirWait()
         streamPlayer?.stop()
         streamPlayer = null
         // Залишаємо останній кадр, поки смуги згасають. Нове прослуховування почне з тиші.
@@ -291,31 +305,146 @@ class RadioModel(private val context: Context) {
     fun switchChannel(channel: StreamChannel) {
         if (settings.isGuest || channel == settings.channel) return
         settings.channel = channel
-        if (isListening) { retries = 0; connect() }
+        if (isListening) restartPlayback()
         updateNowPlaying()
     }
 
-    private fun connect() {
+    /** Звичайний потік або очікування ефіру — за налаштуваннями. */
+    private fun restartPlayback() {
+        retries = 0
+        stopAirWait()
+        if (waitsForAir) {
+            retryJob?.cancel()
+            retryJob = null
+            dropStream()
+            startAirWait()
+        } else {
+            connect()
+        }
+    }
+
+    private fun connect(fromStart: Boolean = false) {
         retryJob?.cancel()
         retryJob = null
         streamPlayer?.stop()
         streamPlayer = null
         // Новий запит щоразу: сервер віддає свіжий запас і живий край ефіру.
-        val url = receiverUrl(settings.activeChannel.path(), settings.streamReceiver,
-            listOf("s" to (System.currentTimeMillis() / 1000).toString()))
+        val query = listOf("s" to (System.currentTimeMillis() / 1000).toString()) +
+            if (fromStart) listOf("from" to "start") else emptyList()
+        val url = receiverUrl(settings.activeChannel.path(), settings.streamReceiver, query)
         if (url == null) {
             state = if (settings.useEmbeddedTailscale && settings.isConfigured) PlayerState.Connecting
                 else PlayerState.Failed("Некоректна адреса ${settings.streamReceiver.title}")
             return
         }
-        val maxQueued = if (settings.activeChannel == StreamChannel.LIVE) 2.5 else 6.0
+        // Підключення на подію приносить запас від початку фрази: його не можна відкидати.
+        val maxQueued = if (settings.activeChannel == StreamChannel.LIVE && !fromStart) 2.5 else 6.0
         lateinit var player: StreamPlayer
         player = StreamPlayer(url, maxQueued) { event -> if (streamPlayer === player) handle(event) }
         player.muted = atHome || transmitter.isTransmitting
         player.onLevel = { level -> if (streamPlayer === player) levels = levels.drop(1) + level }
         streamPlayer = player
         state = PlayerState.Connecting
+        RadioService.streaming(true)
         player.start()
+        if (waitsForAir) lastAir?.let(::airChanged)
+    }
+
+    /** Зупиняє потік і лишається в очікуванні ефіру. */
+    private fun dropStream() {
+        streamPlayer?.stop()
+        streamPlayer = null
+        state = PlayerState.Waiting
+        levels = List(levels.size) { 0.0 }
+        RadioService.streaming(false)
+        updateNowPlaying()
+    }
+
+    // Очікування ефіру
+
+    private fun stopAirWait() {
+        airWaitJob?.cancel()
+        airWaitJob = null
+        airLingerJob?.cancel()
+        airLingerJob = null
+        lastAir = null
+    }
+
+    /** Довге опитування /air: потік відкривається лише на мовлення й закривається після тиші. */
+    private fun startAirWait() {
+        airWaitJob = scope.launch {
+            var seen: AirState? = null
+            var failures = 0
+            while (isActive && isListening && waitsForAir) {
+                val query = mutableListOf("api" to "1")
+                seen?.let {
+                    query += listOf("seq" to it.seq.toString(), "on_air" to if (it.onAir) "1" else "0",
+                        "events" to it.events.toString(), "wait" to "25")
+                }
+                val result = receiverUrl("/air", settings.streamReceiver, query)?.let { fetchAir(it) }
+                if (result is AirResult.Unsupported) {
+                    airWaitUnsupported = true
+                    connect()
+                    return@launch
+                }
+                val next = (result as? AirResult.Ok)?.state
+                if (next == null) {
+                    failures = minOf(failures + 1, 5)
+                    if (streamPlayer == null) state = PlayerState.Waiting
+                    delay((1L shl (failures - 1)) * 1000)
+                    continue
+                }
+                failures = 0
+                val previous = seen
+                seen = next
+                lastAir = next
+                if (previous != null && next.events != previous.events) launch { refreshNow() }
+                val started = previous != null && next.seq != previous.seq
+                if (next.onAir || started) {
+                    airLingerJob?.cancel()
+                    airLingerJob = null
+                    if (streamPlayer == null) connect(fromStart = true)
+                }
+                airChanged(next)
+            }
+        }
+    }
+
+    /** Після тиші потік ще трохи тримаємо: відповідь у розмові приходить за секунди. */
+    private fun airChanged(air: AirState) {
+        if (air.onAir) {
+            airLingerJob?.cancel()
+            airLingerJob = null
+            return
+        }
+        if (streamPlayer == null || airLingerJob != null) return
+        airLingerJob = scope.launch {
+            delay(AIR_LINGER_MS)
+            airLingerJob = null
+            if (isListening && waitsForAir && lastAir?.onAir != true) dropStream()
+        }
+    }
+
+    private sealed interface AirResult {
+        data class Ok(val state: AirState) : AirResult
+        data object Unsupported : AirResult
+        data object Failed : AirResult
+    }
+
+    private suspend fun fetchAir(url: String): AirResult = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
+            airHttp.newCall(request).execute().use { response ->
+                when {
+                    response.code == 404 -> AirResult.Unsupported
+                    !response.isSuccessful -> AirResult.Failed
+                    else -> AirState.parse(response.body?.string() ?: "")?.let { AirResult.Ok(it) } ?: AirResult.Failed
+                }
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            AirResult.Failed
+        }
     }
 
     private fun handle(event: StreamPlayer.Event) {
@@ -325,7 +454,11 @@ class RadioModel(private val context: Context) {
             is StreamPlayer.Event.Failed -> {
                 streamPlayer?.stop()
                 streamPlayer = null
-                scheduleRetry(event.message)
+                if (waitsForAir && lastAir?.onAir != true) {
+                    dropStream()  // ефір уже скінчився: просто чекаємо наступного
+                } else {
+                    scheduleRetry(event.message)
+                }
             }
         }
     }
@@ -380,7 +513,8 @@ class RadioModel(private val context: Context) {
             step()
             // У фоні без звуку опитування не потрібне: служби немає, Android однаково заморозить процес.
             if (!isForeground && !isListening) return@launch
-            delay(if (isForeground) 3000 else 5000)
+            // У фоні в очікуванні ефіру нові фрази підказує /air: опитування лише як запасне.
+            delay(if (isForeground) 3000 else if (waitsForAir) 60_000 else 5000)
         }
     }
 
@@ -512,7 +646,7 @@ class RadioModel(private val context: Context) {
     private fun reconnectNow() {
         if (!isListening || state !is PlayerState.Retrying) return
         retries = 0
-        connect()
+        if (waitsForAir) restartPlayback() else connect()
     }
 
     /** Наскільки зараз «світиться» інтерфейс: рівень звуку, що реально грає. */
@@ -649,7 +783,13 @@ class RadioModel(private val context: Context) {
 
     /** Перезапуск потоку після зміни налаштувань (фільтр сигналів). */
     fun settingsChanged() {
-        if (isListening) { retries = 0; connect() }
+        if (isListening) restartPlayback()
+    }
+
+    fun setWaitForAir(enabled: Boolean) {
+        settings.waitForAir = enabled
+        airWaitUnsupported = false
+        if (isListening) restartPlayback()
     }
 
     // Екран блокування й сповіщення
@@ -731,6 +871,8 @@ class RadioModel(private val context: Context) {
     }
 
     companion object {
+        /** Скільки тримати потік після кінця мовлення (відповідь у розмові). Припущення. */
+        private const val AIR_LINGER_MS = 8_000L
         const val CHANNEL_LISTEN = "listen"
         const val CHANNEL_CLIPS = "clips"
         private const val CHANNEL_RADIO_MESSAGES = "radio_messages"

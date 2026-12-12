@@ -112,7 +112,7 @@ def test_listener_revocation_closes_an_open_stream(base, monkeypatch):
     frames = queue.Queue()
     base.stream.channels["live"] = SimpleNamespace(
         name="live",
-        add_client=lambda: frames, has_client=lambda q: True, drop_client=lambda q: None,
+        add_client=lambda burst_s=None: frames, has_client=lambda q: True, drop_client=lambda q: None,
     )
     with urllib.request.urlopen(base.url + "/live.mp3", timeout=2) as response:
         frames.put(b"a")

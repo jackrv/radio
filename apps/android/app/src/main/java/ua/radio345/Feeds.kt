@@ -60,6 +60,18 @@ data class Clip(
     val atMillis: Long get() = (at * 1000).toLong()
 }
 
+/** Стан ефіру з `/air`: номер початку фрази, мовлення зараз, номер нових подій. */
+data class AirState(val seq: Long, val onAir: Boolean, val events: Long) {
+    companion object {
+        fun parse(body: String): AirState? = try {
+            val json = JSONObject(body)
+            AirState(json.getLong("seq"), json.getBoolean("on_air"), json.getLong("events"))
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
 data class EventsResponse(
     val clips: List<Item>,
     val mode: String?,

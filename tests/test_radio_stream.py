@@ -393,3 +393,75 @@ def test_null_output_transmits_into_nothing_and_never_presses_key(monkeypatch):
     monkeypatch.setenv("RADIO_OUTPUT_DEVICE", "Synthetic")
     rs.start_radio_stream(config, logging.getLogger("t"), force=True)
     assert isinstance(made["player_factory"], rs.SharedSpeaker) and specs[-1] == "gpio:17"
+
+
+def test_channel_keeps_longer_burst_only_on_request():
+    channel = rs._Channel("live", SR, 1.0, None, burst_s=1.0, keep_s=3.0)
+    chunk = b"x" * 1000
+    for _ in range(20):  # 5 с звуку: лишається лише запас на 3 с
+        channel.recent.append(chunk)
+        channel.recent_bytes += len(chunk)
+        while channel.recent and channel.recent_bytes - len(channel.recent[0]) >= channel.keep_bytes:
+            channel.recent_bytes -= len(channel.recent.popleft())
+
+    def queued(q):
+        return sum(len(q.get_nowait()) for _ in range(q.qsize()))
+
+    assert queued(channel.add_client()) == rs.BYTES_PER_S
+    assert queued(channel.add_client(3.0)) == 3 * rs.BYTES_PER_S
+    assert queued(channel.add_client(60.0)) == 3 * rs.BYTES_PER_S
+
+
+def test_air_wait_returns_on_phrase_start_end_and_new_events():
+    stream = rs.RadioStream(sample_rate=SR, host="127.0.0.1", port=0)
+    state = stream.air_state()
+    assert state == {"seq": 0, "on_air": False, "events": 0}
+    started = time.monotonic()
+    assert stream.wait_air(state, 0.3) == state  # без змін — до тайм-ауту
+    assert time.monotonic() - started >= 0.25
+
+    import threading
+    threading.Timer(0.1, lambda: stream.live_audio(tone(0.1), "start")).start()
+    state = stream.wait_air(state, 5)
+    assert state["seq"] == 1 and state["on_air"]
+    threading.Timer(0.1, lambda: stream.live_audio(tone(0.1), "end")).start()
+    state = stream.wait_air(state, 5)
+    assert state["seq"] == 1 and not state["on_air"]
+    stream.publish_radio_message()
+    assert stream.wait_air(state, 5)["events"] == 1
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg недоступний")
+def test_air_endpoint_long_polls_for_listener():
+    stream = rs.RadioStream(sample_rate=SR, host="127.0.0.1", port=0).start()
+    try:
+        base = "http://127.0.0.1:%d" % stream._server.server_address[1]
+        assert "air_wait" in json.load(urllib.request.urlopen(base + "/version", timeout=5))["features"]
+        state = json.load(urllib.request.urlopen(base + "/air", timeout=5))
+        assert state == {"seq": 0, "on_air": False, "events": 0}
+        import threading
+        threading.Timer(0.2, lambda: stream.live_audio(tone(0.1), "start")).start()
+        started = time.monotonic()
+        state = json.load(urllib.request.urlopen(base + "/air?seq=0&on_air=0&events=0&wait=10", timeout=15))
+        assert state["seq"] == 1 and time.monotonic() - started < 3
+        live = urllib.request.urlopen(base + "/live.mp3?from=start", timeout=10)
+        assert live.read1(4096)
+        live.close()
+        stream.peers.is_owner = lambda address: False
+        with pytest.raises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(base + "/air", timeout=5)
+        assert denied.value.code == 403
+    finally:
+        stream.stop()
+
+
+def test_start_burst_covers_phrase_from_its_start(monkeypatch):
+    stream = rs.RadioStream(sample_rate=SR, host="127.0.0.1", port=0)
+    assert stream.start_burst_s() == rs.LIVE_BURST_S
+    now = [100.0]
+    monkeypatch.setattr(rs.time, "monotonic", lambda: now[0])
+    stream.live_audio(tone(0.1), "start")
+    now[0] += 2.0
+    assert stream.start_burst_s() == pytest.approx(2.7)
+    now[0] += 10.0  # фраза давно почалася: звичайний запас
+    assert stream.start_burst_s() == rs.LIVE_BURST_S

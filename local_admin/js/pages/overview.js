@@ -202,8 +202,13 @@ function onAir(items) {
   }
   return [...count.values()].sort((a, b) => b.n - a.n).slice(0, 8);
 }
+// Чи правили текст: еталон відрізняється від підсумку програми (без регістру, пробілів і розділових знаків).
+const bare = t => (t || "").toLowerCase().replace(/[.,!?;:«»"'’()\-–—]/g, " ").replace(/\s+/g, " ").trim();
+const edited = i => i.reference != null && bare(i.reference) !== bare(i.final_text);
+// Рівень фрази: шкала −60…−10 dBFS; тихіше −45 — слабкий сигнал.
+const level = db => (db == null ? null : Math.max(0, Math.min(1, (db + 60) / 50)));
 const gapText = s => (s >= 3600 ? `${Math.round(s / 3600)} год` : `${Math.round(s / 60)} хв`);
-function Live({ active }) {
+function Live({ active, day }) {
   const [all, setAll] = useState(() => localStorage.getItem("radio345:live-all") === "1");
   const r = useResource("/api/live?limit=40", 5000).data.value;
   const [playing, setPlaying] = useState(null);
@@ -223,23 +228,24 @@ function Live({ active }) {
   // Нові рядки спалахують; перше завантаження — без спалаху.
   const fresh = new Set(items && seen.current ? items.filter(i => !seen.current.has(i.id)).map(i => i.id) : []);
   useEffect(() => { if (items) seen.current = new Set(items.map(i => i.id)); });
-  const who = items ? onAir(items) : [];
+  const who = day?.length ? day.map(c => ({ name: c.name, n: c.count })) : items ? onAir(items) : [];
   return html`<section class="panel ov-live">
     <div class="panel-head"><h2><span class="live-beacon" aria-hidden="true"></span>Ефір зараз</h2>
       <button type="button" class=${`chip-toggle${all ? "" : " on"}`} aria-pressed=${!all} title="Ховати записи без тексту (шум, порожні)" onClick=${toggle}>лише фрази</button></div>
-    ${who.length > 0 && html`<div class="ov-who" title="Позивні серед показаних фраз, найчастіші першими">
+    ${who.length > 0 && html`<div class="ov-who" title=${day?.length ? "Позивні подій за 24 години: скільки подій з кожним" : "Позивні серед показаних фраз, найчастіші першими"}>
       ${who.map(c => html`<span key=${c.name} class="ov-who-chip" style=${{ "--hue": hueOf(c.name.toLowerCase()) }}><i></i>${c.name}<b>${c.n}</b></span>`)}</div>`}
     <div class="ov-live-list">
       ${!items ? html`<${Pending} path="/api/live?limit=40" lines=${6} />`
         : !items.length ? html`<p class="muted small">${all ? "Записів ще немає." : "Серед останніх записів фраз немає — зніміть «лише фрази», щоб побачити все."}</p>`
-        : items.map((i, n) => { const at = new Date(i.created * 1000), done = i.reference !== null, on = playing === i.id;
+        : items.map((i, n) => { const at = new Date(i.created * 1000), done = i.reference !== null, on = playing === i.id, lv = level(i.rms_dbfs);
           const gap = n > 0 ? items[n - 1].created - i.created : 0;
           return html`${gap >= 120 && html`<div key=${`gap-${i.id}`} class="ov-live-gap"><span>тиша ${gapText(gap)}</span></div>`}
           <div key=${i.id} class=${`ov-live-row${done ? " done" : ""}${on ? " playing" : ""}${fresh.has(i.id) ? " fresh" : ""}`}>
             <button type="button" class="ov-play" aria-label=${on ? "Пауза" : "Прослухати"} title=${on ? "Пауза" : "Прослухати"} onClick=${() => play(i.id)}>${on ? "❚❚" : "▶"}</button>
-            <time>${pad2(at.getHours())}:${pad2(at.getMinutes())}<small>:${pad2(at.getSeconds())}</small></time>
+            <time>${pad2(at.getHours())}:${pad2(at.getMinutes())}<small>:${pad2(at.getSeconds())}</small>${lv != null && html`<span class=${`ov-lv${i.rms_dbfs < -45 ? " weak" : ""}`} title=${`Рівень фрази: ${Math.round(i.rms_dbfs)} dBFS${i.rms_dbfs < -45 ? " — слабкий сигнал" : ""}`}><i style=${{ width: `${Math.max(8, lv * 100)}%` }}></i></span>`}</time>
             <span class="ov-live-text">${i.text ? marked(i.text, i.spans) : html`<i class="muted">без тексту</i>`}</span>
-            ${done ? html`<span class="ov-live-done" title="Розмічено">✓</span>`
+            ${done ? (edited(i) ? html`<span class="ov-live-done edited" title="Розмічено: текст правили">✎</span>`
+                : html`<span class="ov-live-done" title="Розмічено: прийнято без правок">✓</span>`)
               : html`<button type="button" class="link-button ov-live-open" title="Відкрити запис у «Розмітці»" onClick=${() => openRecordings({ search: i.id.slice(0, 8) })}>Розмітити →</button>`}
           </div>`; })}
     </div>
@@ -261,9 +267,14 @@ function Week() {
   const byDay = Object.fromEntries((w.quality || []).map(d => [d.day, d]));
   const week = Array.from({ length: 7 }, (_, i) => byDay[localDay(i - 6)] || { day: localDay(i - 6) });
   const any = week.some(d => d.records);
-  return html`<${Panel} title="Без правок за тиждень" actions=${html`<button type="button" class="link-button small" onClick=${() => navigate("quality")}>Якість →</button>`}>
-    ${any ? html`<div class="ov-week">${week.map(d => html`<div key=${d.day} class=${`ov-week-day${d.day === localDay() ? " today" : ""}`}
-        title=${d.records ? `${num(d.no_edits)} з ${num(d.records)} без правок` : "немає розмітки"}>
+  // Лінія WER поверх стовпчиків: шкала до найбільшого значення тижня (не менше 20 %).
+  const wers = week.map(d => (d.records && d.wer_final != null ? d.wer_final : null)), top = Math.max(0.2, ...wers.filter(v => v != null));
+  const points = wers.map((v, i) => (v == null ? null : `${i + 0.5},${(1 - v / top) * 100}`)).filter(Boolean).join(" ");
+  return html`<${Panel} title="Без правок за тиждень" actions=${html`<span class="ov-legend">${points && html`<span class="ov-legend-wer">WER</span>`}<button type="button" class="link-button small" onClick=${() => navigate("quality")}>Якість →</button></span>`}>
+    ${any ? html`<div class="ov-week">
+      ${points && html`<svg class="ov-week-wer" viewBox="0 0 7 100" preserveAspectRatio="none" aria-hidden="true"><polyline points=${points} /></svg>`}
+      ${week.map(d => html`<div key=${d.day} class=${`ov-week-day${d.day === localDay() ? " today" : ""}`}
+        title=${d.records ? `${num(d.no_edits)} з ${num(d.records)} без правок${d.wer_final != null ? ` · WER ${pctWer(d.wer_final)}` : ""}` : "немає розмітки"}>
         <span class="ov-week-val">${d.records ? share(d.no_edits_share) : ""}</span>
         <span class="ov-week-bar"><i style=${{ height: d.records ? `${Math.max(4, d.no_edits_share * 100)}%` : "2px" }} class=${d.records ? "" : "zero"}></i></span>
         <span class="ov-week-label">${dayLabel(d.day)}</span></div>`)}</div>`
@@ -271,13 +282,30 @@ function Week() {
   <//>`;
 }
 
-// ---------- Події за добу ----------
-function Events({ series }) {
+// ---------- Події: за 24 години стовпчиками або тиждень тепловою картою ----------
+const WEEKDAY = ["нд", "пн", "вт", "ср", "чт", "пт", "сб"];
+function Events({ series, week }) {
+  const [mode, setMode] = useState(() => localStorage.getItem("radio345:events-mode") || "day");
   if (!series?.counts) return null;
+  const pick = next => { setMode(next); try { localStorage.setItem("radio345:events-mode", next); } catch (_) { /* приватне вікно */ } };
   const counts = series.counts, max = Math.max(1, ...counts);
   const total = counts.reduce((a, b) => a + b, 0);
-  return html`<${Panel} title=${html`<${Icon} name="wave" size=${18} />Події за 24 години`} actions=${html`<span class="head-note" title=${`Усього ${num(total)} подій; найбільше за годину — ${num(max)}`}>${num(total)} · пік ${num(max)}/год</span>`}>
-    <div class="ov-events" role="img" aria-label="Події за годинами">
+  const showWeek = mode === "week" && week?.counts;
+  const wmax = showWeek ? Math.max(1, ...week.counts.flat()) : 1;
+  const wtotal = showWeek ? week.counts.flat().reduce((a, b) => a + b, 0) : 0;
+  const toggle = html`<span class="ov-seg" role="group" aria-label="Період">
+    <button type="button" class=${mode === "day" ? "on" : ""} aria-pressed=${mode === "day"} onClick=${() => pick("day")}>24 год</button>
+    <button type="button" class=${mode === "week" ? "on" : ""} aria-pressed=${mode === "week"} onClick=${() => pick("week")}>тиждень</button></span>`;
+  return html`<${Panel} title=${html`<${Icon} name="wave" size=${18} />Події`} actions=${html`<span class="head-note" title=${showWeek ? `Усього за тиждень ${num(wtotal)}` : `Усього ${num(total)} подій; найбільше за годину — ${num(max)}`}>
+      ${showWeek ? `${num(wtotal)} за тиждень` : `${num(total)} · пік ${num(max)}/год`}</span>${toggle}`}>
+    ${showWeek ? html`<div class="ov-heat" role="img" aria-label="Події за тиждень по годинах">
+        ${week.counts.map((row, d) => { const day = new Date(`${week.days[d]}T12:00`);
+          return html`<div class="ov-heat-row" key=${week.days[d]}><span class=${`ov-heat-day${d === 6 ? " today" : ""}`}>${d === 6 ? "сьог." : WEEKDAY[day.getDay()]}</span>
+            ${row.map((v, h) => html`<i key=${h} title=${`${week.days[d].slice(8, 10)}.${week.days[d].slice(5, 7)} ${pad2(h)}:00 — ${v}`}
+              style=${{ opacity: v ? 0.25 + 0.75 * (v / wmax) : 1 }} class=${v ? "" : "zero"}></i>`)}</div>`; })}
+        <div class="ov-heat-row axis"><span></span>${Array.from({ length: 24 }, (_, h) => html`<b key=${h}>${h % 6 === 0 ? pad2(h) : ""}</b>`)}</div>
+      </div>`
+    : html`<div class="ov-events" role="img" aria-label="Події за годинами">
       <div class="ov-ev-bars">
         ${counts.map((value, i) => {
           const hh = String(new Date((series.start + i * 3600) * 1000).getHours()).padStart(2, "0");
@@ -285,7 +313,7 @@ function Events({ series }) {
         })}
       </div>
       <div class="ov-ev-axis">${counts.map((_, i) => html`<span key=${i}>${i % 3 === 0 ? String(new Date((series.start + i * 3600) * 1000).getHours()).padStart(2, "0") : ""}</span>`)}</div>
-    </div>
+    </div>`}
   <//>`;
 }
 
@@ -372,10 +400,10 @@ export default function Overview({ active }) {
     <div class="ov-grid">
       <div class="ov-col">
         <${Week} />
-        ${data && html`<${Events} series=${data.events_by_hour} />`}
+        ${data && html`<${Events} series=${data.events_by_hour} week=${data.events_week} />`}
         ${data && html`<${Tech} data=${data} />`}
       </div>
-      <${Live} active=${active} />
+      <${Live} active=${active} day=${data?.callsigns_day} />
     </div>
   </div>`;
 }

@@ -14,7 +14,7 @@ from shared.sqlite_connection import get_db
 from shared.user_store import PERMISSIONS
 from shared.telegram_sync import sync_status
 from server.api.panel.models import SuggestionDismiss, SuggestionMute, SuggestionRestore
-from server.api.panel.common import ROOT, events_by_hour, users_overview, backups_overview, read_diagnostics
+from server.api.panel.common import ROOT, callsigns_day, events_by_hour, events_week, users_overview, backups_overview, read_diagnostics
 from shared.paths import place
 
 def models(cfg):
@@ -43,7 +43,7 @@ def register(app, ctx):
     def overview_page(admin=Depends(actor)):
         """Усе для головної сторінки одним запитом (автооновлення кожні кілька секунд)."""
         return {"receiver": read_receiver_status(db_path), "overview": overview(db_path),
-                "events_by_hour": events_by_hour(db_path), "users": users_overview(db_path),
+                "events_by_hour": events_by_hour(db_path), "events_week": events_week(db_path), "callsigns_day": callsigns_day(db_path), "users": users_overview(db_path),
                 "backups": backups_overview(backup_dir), "telegram_sync": sync_status(db_path),
                 "models": models(config),
                 "diagnostics": read_diagnostics(diagnostics_path)}

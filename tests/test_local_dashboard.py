@@ -357,6 +357,22 @@ def test_events_by_hour_buckets(tmp_path):
     assert series["counts"][-1]==2 and series["counts"][-6]==1 and sum(series["counts"])==3
 
 
+def test_events_week_and_callsigns_of_the_day(tmp_path):
+    import datetime, sqlite3
+    from server.api.panel.common import callsigns_day, events_week
+    from shared.event_store import init_db
+    db=tmp_path/"e.db"; init_db(db)
+    now=datetime.datetime(2026,11,17,15,30).timestamp()
+    rows=[(now-60,"Клен 12, Дуб 34"),(now-120,"Клен 12"),(now-3600*30,"Дуб 34"),(now-86400*9,"Клен 12")]
+    with sqlite3.connect(db) as conn:
+        for at,calls in rows:
+            conn.execute("INSERT INTO radio_events (ts,callsigns,text) VALUES (datetime(?, 'unixepoch'),?,'x')",(at,calls))
+    week=events_week(db,now=now)
+    assert week["days"][-1]=="2026-11-17" and len(week["counts"])==7 and all(len(d)==24 for d in week["counts"])
+    assert week["counts"][-1][15]==2 and sum(map(sum,week["counts"]))==3, "старші за тиждень не рахуються"
+    assert callsigns_day(db,now=now)==[{"name":"Клен 12","count":2},{"name":"Дуб 34","count":1}], "лише за 24 години"
+
+
 
 
 

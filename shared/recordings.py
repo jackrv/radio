@@ -458,7 +458,7 @@ class RecordingStore:
                           "reference": row["reference"], "raw_text": d.get("raw_text") or "",
                           "final_text": d.get("final_text") or "", "rejected_text": d.get("rejected_text") or "",
                           "fix_id": d.get("fix_id"), "duration_s": (d.get("signal") or {}).get("duration_s")
-                          or d.get("audio_duration_s")})
+                          or d.get("audio_duration_s"), "rms_dbfs": (d.get("signal") or {}).get("rms_dbfs")})
         return {"items": items, "skipped_quiet": skipped}
 
     def by_status(self, status, limit=15, *, unreviewed=False):

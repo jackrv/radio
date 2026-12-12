@@ -213,3 +213,29 @@ button.ov-codes:hover { border-color: rgba(140, 196, 255, .6); }
   .ov-week { height: 150px; }
   .ov-ev-bars { height: 120px; }
 }
+/* WER поверх стовпчиків тижня: лінія в зоні стовпчиків (між числами й підписами днів). */
+.ov-week { position: relative; }
+.ov-week-wer { position: absolute; left: 0; right: 0; top: 19px; bottom: 19px; width: 100%; height: calc(100% - 38px); pointer-events: none; overflow: visible; z-index: 1; }
+.ov-week-wer polyline { fill: none; stroke: var(--cyan); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; opacity: .85; }
+.ov-legend { display: inline-flex; align-items: center; gap: 10px; }
+.ov-legend-wer { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--muted); }
+.ov-legend-wer::before { content: ""; width: 14px; height: 2px; border-radius: 1px; background: var(--cyan); }
+/* Розмічено: ✓ прийнято як є, ✎ текст правили. */
+.ov-live-done.edited { color: var(--warn); }
+/* Рівень фрази — тонка смужка під часом. */
+.ov-lv { display: block; max-width: 62px; height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.ov-lv i { display: block; height: 100%; border-radius: 2px; background: var(--ok); opacity: .7; }
+.ov-lv.weak i { background: var(--warn); }
+/* Перемикач 24 год / тиждень. */
+.ov-seg { display: inline-flex; margin-left: 10px; border: 1px solid var(--border); border-radius: var(--r-pill); overflow: hidden; }
+.ov-seg button { min-height: 22px; padding: 0 9px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.ov-seg button.on { background: rgba(184, 239, 134, .14); color: var(--lime); }
+/* Теплова карта тижня: 7 рядків × 24 години, займає ту саму висоту, що й стовпчики. */
+.ov-heat { display: grid; gap: 2px; }
+.ov-heat-row { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.ov-heat-row i { height: 7px; border-radius: 2px; background: var(--lime); }
+.ov-heat-row i.zero { background: rgba(255, 255, 255, .05); }
+.ov-heat-day { font-size: var(--fs-label); color: var(--muted); line-height: 1; }
+.ov-heat-day.today { color: var(--lime); font-weight: 700; }
+.ov-heat-row.axis b { font-size: var(--fs-label); color: var(--muted); font-weight: 400; white-space: nowrap; overflow: visible; line-height: 1; }
+@media (min-height: 900px) { .ov-heat-row i { height: 14px; } }

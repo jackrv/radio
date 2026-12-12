@@ -39,6 +39,39 @@ def events_by_hour(db_path, hours=24, now=None):
     return {"start": start, "counts": counts}
 
 
+def events_week(db_path, now=None):
+    """Події за 7 місцевих діб × 24 години (найстаріша доба — перша) для теплової карти «Огляду»."""
+    import datetime
+    now = time.time() if now is None else now
+    today = datetime.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    first = today - datetime.timedelta(days=6)
+    grid = [[0] * 24 for _ in range(7)]
+    with get_db(db_path) as db:
+        rows = db.execute("SELECT CAST(strftime('%s', ts) AS INTEGER) FROM radio_events WHERE ts >= datetime(?, 'unixepoch')",
+                          (int(first.timestamp()),)).fetchall()
+    for (stamp,) in rows:
+        if stamp is None:
+            continue
+        at = datetime.datetime.fromtimestamp(stamp)
+        day = (at.date() - first.date()).days
+        if 0 <= day < 7:
+            grid[day][at.hour] += 1
+    return {"days": [(first + datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)], "counts": grid}
+
+
+def callsigns_day(db_path, now=None, limit=10):
+    """Найчастіші позивні подій за останні 24 години: [{name, count}]; одна подія рахує позивний раз."""
+    now = time.time() if now is None else now
+    counts = {}
+    with get_db(db_path) as db:
+        rows = db.execute("SELECT callsigns FROM radio_events WHERE ts >= datetime(?, 'unixepoch')", (int(now - 86400),)).fetchall()
+    for (text,) in rows:
+        for name in {part.strip() for part in (text or "").split(",") if part.strip()}:
+            counts[name] = counts.get(name, 0) + 1
+    top = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]
+    return [{"name": name, "count": count} for name, count in top]
+
+
 def users_overview(db_path):
     with get_db(db_path) as db:
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}

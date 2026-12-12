@@ -1,10 +1,7 @@
 package ua.radio345
 
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -12,6 +9,7 @@ import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +45,7 @@ data class AppRelease(val versionCode: Int, val versionName: String, val size: L
 
 /**
  * Оновлення з Pi: версію перевіряємо разом з опитуванням ефіру (не частіше за CHECK_EVERY_MS),
- * APK качаємо лише на прохання, звіряємо SHA-256 і віддаємо системному встановлювачу.
+ * APK качаємо лише на прохання, звіряємо SHA-256 і відкриваємо системним встановлювачем.
  */
 class AppUpdate(private val context: Context, http: OkHttpClient, private val scope: CoroutineScope) {
     private val http = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).build()
@@ -61,28 +59,29 @@ class AppUpdate(private val context: Context, http: OkHttpClient, private val sc
     private var checkedAt = 0L
     private var job: Job? = null
 
-    init {
-        instance = this
-    }
-
     fun check(url: String?, force: Boolean = false) {
         url ?: return
         val now = SystemClock.elapsedRealtime()
         if (busy || job?.isActive == true || (!force && checkedAt != 0L && now - checkedAt < CHECK_EVERY_MS)) return
         checkedAt = now
         job = scope.launch {
-            val release = withContext(Dispatchers.IO) {
+            // Збій мережі не стирає вже знайдене оновлення: відповідь Pi без APK (404) — стирає.
+            val answer: Result<AppRelease?>? = withContext(Dispatchers.IO) {
                 try {
                     val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
                     http.newCall(request).execute().use { response ->
-                        if (response.isSuccessful) AppRelease.parse(response.body?.string() ?: "") else null
+                        when {
+                            response.isSuccessful -> Result.success(AppRelease.parse(response.body?.string() ?: ""))
+                            response.code == 404 -> Result.success(null)
+                            else -> null
+                        }
                     }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     null
                 }
             }
-            available = release?.takeIf { it.isNewerThan(BuildConfig.VERSION_CODE) }
+            if (answer != null) available = answer.getOrNull()?.takeIf { it.isNewerThan(BuildConfig.VERSION_CODE) }
         }
     }
 
@@ -104,8 +103,9 @@ class AppUpdate(private val context: Context, http: OkHttpClient, private val sc
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) { download(url, release) }
-                status = "Встановлення…"
-                withContext(Dispatchers.IO) { commit(file) }
+                open(file)
+                status = null
+                busy = false
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 status = e.message ?: "Не вдалося оновити"
@@ -115,7 +115,7 @@ class AppUpdate(private val context: Context, http: OkHttpClient, private val sc
     }
 
     private fun download(url: String, release: AppRelease): File {
-        val file = File(context.cacheDir, "update.apk")
+        val file = File(context.cacheDir, "updates/radio345.apk").apply { parentFile?.mkdirs() }
         val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
         http.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Pi не віддав APK (${response.code})" }
@@ -146,57 +146,17 @@ class AppUpdate(private val context: Context, http: OkHttpClient, private val sc
         return file
     }
 
-    private fun commit(file: File) {
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(context.packageName)
-            // Android 12+: після першого оновлення звідси наступні ставляться без підтвердження.
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        }
-        val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            file.inputStream().use { input ->
-                session.openWrite("radio345.apk", 0, file.length()).use { output ->
-                    input.copyTo(output)
-                    session.fsync(output)
-                }
-            }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val intent = Intent(context, UpdateReceiver::class.java)
-            session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
-        }
-    }
-
-    internal fun finished(code: Int, message: String?) {
-        busy = false
-        File(context.cacheDir, "update.apk").delete()
-        status = when (code) {
-            PackageInstaller.STATUS_SUCCESS -> null
-            PackageInstaller.STATUS_FAILURE_ABORTED -> null
-            PackageInstaller.STATUS_FAILURE_CONFLICT -> "Підпис APK не збігається з установленим"
-            PackageInstaller.STATUS_FAILURE_STORAGE -> "Замало місця на телефоні"
-            else -> message?.takeIf { it.isNotBlank() } ?: "Не вдалося встановити"
-        }
+    /**
+     * Системний встановлювач через content://: сесії PackageInstaller MIUI ламає
+     * («помилка синтаксичного аналізу пакета»), а цей шлях працює скрізь, як у Telegram.
+     */
+    private fun open(file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
+        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     companion object {
         const val CHECK_EVERY_MS = 30 * 60_000L
-        internal var instance: AppUpdate? = null
-    }
-}
-
-/** Відповідь системного встановлювача: підтвердження користувача або результат. */
-class UpdateReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val code = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (code == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            @Suppress("DEPRECATION")
-            val confirm = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                else intent.getParcelableExtra(Intent.EXTRA_INTENT)) ?: return
-            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        }
-        AppUpdate.instance?.finished(code, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 }

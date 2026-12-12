@@ -22,8 +22,11 @@ print(json.dumps({"versionCode": e["versionCode"], "versionName": e["versionName
 
 SIGNER="$(ls -d /opt/homebrew/share/android-commandlinetools/build-tools/*/apksigner 2>/dev/null | tail -1 || true)"
 SIGNER="${APKSIGNER:-$SIGNER}"
+if [ -z "${JAVA_HOME:-}" ] && [ -d /opt/homebrew/opt/openjdk@17 ]; then
+  export JAVA_HOME=/opt/homebrew/opt/openjdk@17   # apksigner — Java-програма
+fi
 if [ -n "$SIGNER" ]; then
-  "$SIGNER" verify "$APK" || { echo "APK не підписано" >&2; exit 1; }
+  "$SIGNER" verify "$APK" || { echo "Підпис APK не перевірено (див. вище)" >&2; exit 1; }
 else
   echo "apksigner не знайдено — підпис не перевірено (APKSIGNER=шлях)" >&2
 fi

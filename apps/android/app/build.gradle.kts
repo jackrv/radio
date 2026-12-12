@@ -20,7 +20,7 @@ require(radioHost.length <= 253 && radioHost.matches(Regex("[A-Za-z0-9.-]+")) &&
 require(enrollmentHost.isEmpty() || enrollmentHost.length <= 253 &&
     enrollmentHost.matches(Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+")))
 val tailnetNdk = "28.2.13676358"
-val tailnetAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val tailnetAbis = listOf("arm64-v8a")   // лише 64-бітні ARM-телефони: кожна ABI — ще ~22 МБ Tailscale
 val tailnetSource = rootProject.file("../tailnet")
 val tailnetScript = rootProject.file("tools/build-tailnet.sh")
 val tailnetLibraries = layout.buildDirectory.dir("generated/tailnet/jniLibs")
@@ -34,8 +34,8 @@ android {
         applicationId = "ua.radio345"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 8
+        versionName = "0.6.1"
         ndk { abiFilters += tailnetAbis }
         buildConfigField("String", "RADIO345_HOST", "\"$radioHost\"")
         buildConfigField("int", "RADIO345_PORT", radioPort.toString())

@@ -347,7 +347,8 @@ class RadioModel(private val context: Context) {
         lateinit var player: StreamPlayer
         player = StreamPlayer(url, maxQueued) { event -> if (streamPlayer === player) handle(event) }
         player.muted = atHome || transmitter.isTransmitting
-        player.onLevel = { level -> if (streamPlayer === player) levels = levels.drop(1) + level }
+        val smoother = LevelSmoother()
+        player.onLevel = { level -> if (streamPlayer === player) smoother.add(level)?.let { levels = levels.drop(1) + it } }
         streamPlayer = player
         state = PlayerState.Connecting
         RadioService.streaming(true)

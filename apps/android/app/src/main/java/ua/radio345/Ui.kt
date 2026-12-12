@@ -2,6 +2,8 @@
 
 package ua.radio345
 
+import androidx.compose.ui.graphics.Path
+import kotlin.math.exp
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,6 +15,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -36,6 +40,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -130,10 +136,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 object RadioColors {
@@ -146,6 +154,8 @@ object RadioColors {
     val ok = Color(0xFF7FD8A4)
     val warn = Color(0xFFF0C46C)
     val bad = Color(0xFFFF8F8F)
+    /** Передача в ефір: чистий червоний (bad — світлий, для помилок, на хвилях виглядав рожевим). */
+    val onAir = Color(0xFFFF453A)
     val text = Color(0xFFF4F7FB)
 }
 
@@ -182,7 +192,7 @@ fun RadioRoot(model: RadioModel) {
         val txGlow = smoothed(if (transmitting && model.transmitter.micOpen) (0.15 + 0.85 * model.transmitter.level).toFloat() else 0f,
             rise = 90, fall = 300)
         val rxGlow = smoothed(if (transmitting) 0f else model.glow.toFloat(), rise = 250, fall = 700)
-        val glowBackground = remember { GlowBackground(RadioColors.bg, RadioColors.lime, RadioColors.bad) }
+        val glowBackground = remember { GlowBackground(RadioColors.bg, RadioColors.lime, RadioColors.onAir) }
         var rootOffset by remember { mutableStateOf(Offset.Zero) }
         Box(
             Modifier
@@ -329,10 +339,21 @@ private fun ListenVisualizer(model: RadioModel) {
     // Поки тримаєте PTT, замість приймання — ваша передача. Приймання лише ховається й тримає місце,
     // щоб кнопка PTT не стрибала.
     val tx = model.transmitter.isTransmitting
-    val txShown by animateFloatAsState(if (tx) 1f else 0f, tween(180), label = "txPanel")
+    // Після відпускання панель передачі лишається, поки хвилі втягуються (WAVE_RETRACT_MS), і лише тоді гасне.
+    val txShown by animateFloatAsState(if (tx) 1f else 0f,
+        if (tx) tween(180) else tween(250, delayMillis = WAVE_RETRACT_MS), label = "txPanel")
+    // Хвиля плеєра спершу затихає до рівної лінії й розчиняється, поки ростуть хвилі від кнопки;
+    // повертається, коли хвилі передачі вже втягнулись.
+    val listenHidden by animateFloatAsState(if (tx) 1f else 0f,
+        if (tx) tween(450) else tween(250, delayMillis = WAVE_RETRACT_MS), label = "listenFade")
     Box(contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.graphicsLayer { alpha = 1f - txShown }) { ListenPanel(model, progress, context, askNotifications) }
-        if (txShown > 0f) Box(Modifier.graphicsLayer { alpha = txShown }) { TransmitPanel(model) }
+        // ModulateAlpha: без окремого буфера напівпрозорий шар не обрізає смуги, що виходять за відступи сторінки.
+        Box(Modifier.graphicsLayer { alpha = 1f - listenHidden; compositingStrategy = CompositingStrategy.ModulateAlpha }) {
+            ListenPanel(model, progress, context, askNotifications)
+        }
+        if (txShown > 0f) Box(Modifier.graphicsLayer { alpha = txShown; compositingStrategy = CompositingStrategy.ModulateAlpha }) {
+            TransmitPanel(model)
+        }
     }
 }
 
@@ -346,18 +367,36 @@ private fun TransmitPanel(model: RadioModel) {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     if (tx.level > 0.05) voiceAt = now
     val heard = now - voiceAt < 650
-    val micOpen = tx.micOpen
-    val color = if (micOpen) RadioColors.bad else RadioColors.warn
+    // Після відпускання панель ще видно, поки хвилі втягуються: показуємо стан, яким він був у мить відпускання.
+    val active = tx.isTransmitting
+    var shownOpen by remember { mutableStateOf(false) }
+    if (active && shownOpen != tx.micOpen) shownOpen = tx.micOpen
+    val micOpen = shownOpen
+    val color = if (micOpen) RadioColors.onAir else RadioColors.warn
     val started = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
-            seconds = ((now - started) / 1000).toInt()
+            if (tx.isTransmitting) seconds = ((now - started) / 1000).toInt()
             delay(100)
         }
     }
+    // Хід береться щокадру в стан Compose: значення з Transmitter не відстежується, і хвиля інакше не перемальовувалась.
+    var topSpread by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) withFrameNanos { frame ->
+            val dt = if (last == 0L) 0f else (frame - last) / 1e9f
+            last = frame
+            // Після відпускання верхня хвиля відступає до країв екрана.
+            topSpread = if (tx.isTransmitting) topWaveSpread(tx.waveProgress)
+            else max(0f, topSpread - dt * 1000 / WAVE_RETRACT_MS)
+        }
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        TransmitLevelBars(tx.level, model.levels.size, color)
+        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+            VoiceWave(tx.levels.last(), color, incoming = { topSpread })
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(color))
@@ -394,11 +433,12 @@ private fun ListenPanel(
             contentAlignment = Alignment.Center,
         ) {
             if (progress >= 0.5f) {
-                LevelBars(
-                    model.levels, if (model.atHome) RadioColors.warn else RadioColors.lime,
+                VoiceWave(
+                    if (model.transmitter.isTransmitting) 0.0 else model.levels.last(), if (model.atHome) RadioColors.warn else RadioColors.lime,
                     Modifier.graphicsLayer {
                         alpha = (progress - 0.5f) * 2f
                         scaleY = 0.7f + 0.3f * alpha
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                     },
                 )
             } else {
@@ -458,47 +498,86 @@ private fun statusColor(model: RadioModel): Color = when (model.state) {
     PlayerState.Idle -> if (model.airState == SourceState.OFFLINE) RadioColors.bad else RadioColors.muted
 }
 
+/**
+ * Голос як хвиля: три плавні синусоїди на всю ширину екрана (поверх бічних відступів сторінки),
+ * розмах — гучність. Нічого не зсувається й не мерехтить; рівень плавно наздоганяється щокадру.
+ * [incoming] — під час передачі: хвиля входить з обох країв екрана (продовження хвиль, що виходять
+ * від кнопки PTT) і зливається в центрі; значення — наскільки вона вже зайшла (0…1).
+ */
 @Composable
-private fun LevelBars(levels: List<Double>, color: Color, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        levels.forEach { level ->
-            val height by animateFloatAsState(max(4.0, 110 * level).toFloat(), tween(70), label = "bar")
-            val opacity = (0.35 + 0.65 * level).toFloat()
-            Box(Modifier.width(5.dp).height(height.dp).clip(CircleShape)
-                .background(color.copy(alpha = opacity)))
+private fun VoiceWave(level: Double, color: Color, modifier: Modifier = Modifier, incoming: (() -> Float)? = null) {
+    val target by rememberUpdatedState(level.toFloat())
+    var seconds by remember { mutableStateOf(0f) }
+    var amplitude by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var start = 0L
+        var last = 0L
+        while (true) withFrameNanos { now ->
+            if (start == 0L) { start = now; last = now }
+            val dt = ((now - last) / 1e9f).coerceAtMost(0.1f)
+            last = now
+            val goal = target
+            amplitude += (goal - amplitude) * (1 - exp(-dt / if (goal > amplitude) 0.06f else 0.18f))
+            seconds = (now - start) / 1e9f
+        }
+    }
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    Canvas(modifier.requiredWidth(screen).height(120.dp)) {
+        val mid = size.height / 2
+        val reach = 55.dp.toPx() * max(0.03f, amplitude)
+        val step = 2.dp.toPx()
+        val w = size.width
+        val k = WAVE_NUMBER / w
+        val spread = incoming?.invoke()
+        val taper = w * 0.12f   // широкий м'який фронт
+        for ((alpha, scale, phase) in WAVE_LINES) {
+            val path = Path()
+            var penDown = false
+            var x = 0f
+            while (x <= w) {
+                val y = if (spread == null) {
+                    val envelope = sin(x / w * PI.toFloat()).let { it * it }
+                    mid + sin(x / w * 14f - seconds * WAVE_SPEED + phase) * reach * scale * envelope
+                } else {
+                    // Дві хвилі йдуть від країв до центру й плавно змішуються по всій ширині;
+                    // фаза на краю та сама, що в хвилі під кнопкою. Фронт широкий і м'який.
+                    val grow = smoothStep((spread * (w / 2 + taper) - min(x, w - x)) / taper)
+                    if (grow <= 0f) { penDown = false; x += step; continue }
+                    val left = (1 + cos(PI.toFloat() * x / w)) / 2
+                    val fromLeft = sin(k * x + k * w / 2 - seconds * WAVE_SPEED + phase)
+                    val fromRight = sin(k * (w - x) + k * w / 2 - seconds * WAVE_SPEED + phase)
+                    mid + (left * fromLeft + (1 - left) * fromRight) * reach * scale * grow
+                }
+                if (penDown) path.lineTo(x, y) else path.moveTo(x, y)
+                penDown = true
+                x += step
+            }
+            drawPath(path, color.copy(alpha = alpha),
+                style = Stroke(width = (if (alpha == 1f) 2.5f else 1.5f).dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }
 
-@Composable
-private fun TransmitLevelBars(level: Double, columns: Int, color: Color) {
-    val target by rememberUpdatedState(level)
-    var displayed by remember(columns) { mutableStateOf(emptyList<ScrollingWaveform.Bar>()) }
-    LaunchedEffect(columns) {
-        val waveform = ScrollingWaveform(columns)
-        while (true) withFrameNanos { now ->
-            waveform.advance(now, target)
-            displayed = waveform.bars(now)
-        }
-    }
-    Canvas(Modifier.fillMaxWidth().height(120.dp)) {
-        if (columns <= 0) return@Canvas
-        val spacing = min(9.dp.toPx(), size.width / columns)
-        val width = spacing * (5f / 9)
-        val left = (size.width - spacing * columns) / 2
-        for ((column, level) in displayed) {
-            val fade = min(column, columns - column).coerceIn(0f, 1f)
-            if (fade == 0f) continue
-            val height = max(4.dp.toPx(), 110.dp.toPx() * level.toFloat())
-            drawRoundRect(
-                color.copy(alpha = (0.35 + 0.65 * level).toFloat() * fade),
-                topLeft = Offset(left + spacing * column - width / 2, center.y - height / 2),
-                size = Size(width, height),
-                cornerRadius = CornerRadius(min(width, height) / 2),
-            )
-        }
-    }
-}
+private fun smoothStep(v: Float): Float = v.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+
+/** Хвилі на ширину екрана й швидкість (рад/с): однакові для плеєра й хвиль довкола PTT. */
+private const val WAVE_NUMBER = 22f
+private const val WAVE_SPEED = 6f
+/**
+ * Хвилі виростають за паузу перед відкриттям мікрофона (рівно за нею, див. Transmitter.waveProgress):
+ * спершу нижня від кнопки до країв (30 %), потім верхня з країв до центру (70 %).
+ */
+private const val BOTTOM_WAVE_SHARE = 0.3f
+
+/** За скільки мс хвилі передачі втягуються після відпускання PTT. */
+private const val WAVE_RETRACT_MS = 400
+
+private fun bottomWaveSpread(warmup: Float): Float = 1 - (1 - (warmup / BOTTOM_WAVE_SHARE).coerceIn(0f, 1f)).let { it * it }
+
+private fun topWaveSpread(warmup: Float): Float = smoothStep((warmup - BOTTOM_WAVE_SHARE) / (1 - BOTTOM_WAVE_SHARE))
+
+/** Лінії хвилі: прозорість, частка розмаху, зсув фази. */
+private val WAVE_LINES = listOf(Triple(1f, 1f, 0f), Triple(0.6f, 0.7f, 2.1f), Triple(0.35f, 0.5f, 4.2f))
 
 // PTT
 
@@ -536,16 +615,31 @@ private fun PttButton(model: RadioModel) {
         permissionNote = if (granted) null else "Немає доступу до мікрофона: Налаштування → Застосунки → Рація 345"
     }
     val transmitting = pressed && tx.isTransmitting
+    // Палець на кнопці нерухомий — система не бачить дотиків і гасить екран посеред передачі.
+    DisposableEffect(transmitting) {
+        view.keepScreenOn = transmitting
+        onDispose { view.keepScreenOn = false }
+    }
     val warming = transmitting && !tx.micOpen
     val live = transmitting && tx.micOpen
     var time by remember { mutableFloatStateOf(0f) }
+    val voice = remember { PttVoiceMotion() }
     var frameWarmup by remember(tx) { mutableFloatStateOf(0f) }
+    var bottomSpread by remember(tx) { mutableFloatStateOf(0f) }
+    var wasLive by remember { mutableStateOf(false) }
     LaunchedEffect(available, tx) {
         if (!available) return@LaunchedEffect
         val firstFrame = withFrameNanos { it }
+        var previous = firstFrame
         while (true) withFrameNanos {
+            val dt = (it - previous) / 1e9f
+            previous = it
             time = (it - firstFrame) / 1_000_000_000f
+            voice.advance(time, if (tx.isTransmitting && tx.micOpen) tx.level.toFloat() else 0f)
             frameWarmup = if (tx.isTransmitting && !tx.micOpen) tx.micWarmupProgress else 0f
+            // Після відпускання нижня хвиля втягується під кнопку.
+            bottomSpread = if (tx.isTransmitting) bottomWaveSpread(tx.waveProgress)
+            else max(0f, bottomSpread - dt * 1000 / WAVE_RETRACT_MS)
         }
     }
     val pressScale by animateFloatAsState(if (pressed && !live) 0.94f else 1f, tween(120), label = "press")
@@ -557,24 +651,23 @@ private fun PttButton(model: RadioModel) {
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(290.dp), contentAlignment = Alignment.Center) {
+            if (transmitting) wasLive = live
+            if (transmitting || bottomSpread > 0f) {
+                val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+                // За першу частину паузи хвиля виростає від кнопки до країв екрана (далі заходить верхня).
+                val spread = bottomSpread
+                val waveColor = if (live || (!transmitting && wasLive)) RadioColors.onAir else RadioColors.warn
+                Canvas(Modifier.requiredWidth(screen).fillMaxHeight()) {
+                    voiceAroundPtt(voice, time, waveColor, spread)
+                }
+            }
             Canvas(Modifier.fillMaxSize()) {
                 val level = txLevel
                 val core = 88.dp.toPx()
                 if (live) {
-                    repeat(4) { i ->
-                        val phase = ((time * 0.9f + i / 4f) % 1f)
-                        drawCircle(RadioColors.bad.copy(alpha = ((1 - phase) * (0.35f + 0.6f * level)).coerceAtMost(1f)),
-                            radius = core * (1 + phase * (0.55f + 0.5f * level)),
-                            style = Stroke((2 + 8 * (1 - phase)).dp.toPx()))
-                    }
-                    radialBars(tx.levels, time * 0.35f)
+                    // Хвиля й круги — у ширшому полотні позаду (на всю ширину екрана).
                 } else if (warming) {
-                    val radius = 98.dp.toPx()
-                    val style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
-                    drawCircle(RadioColors.warn.copy(alpha = 0.2f), radius, style = style)
-                    drawArc(RadioColors.warn, startAngle = -90f + max(0f, warmup - 1f) * 150f,
-                        sweepAngle = 324f * warmup.coerceAtMost(1f), useCenter = false,
-                        topLeft = center - Offset(radius, radius), size = Size(2 * radius, 2 * radius), style = style)
+                    // Паузу показує хвиля, що виростає від кнопки (полотно позаду).
                 } else if (available) {
                     val breath = (sin(time * 1.7f) + 1) / 2
                     drawCircle(RadioColors.lime.copy(alpha = 0.08f + 0.14f * breath + 0.35f * rx),
@@ -584,7 +677,7 @@ private fun PttButton(model: RadioModel) {
                 }
             }
             val coreScale = if (live) 0.95f + 0.1f * txLevel else pressScale
-            val accent = when { live -> RadioColors.bad; warming -> RadioColors.warn; else -> RadioColors.lime }
+            val accent = when { live -> RadioColors.onAir; warming -> RadioColors.warn; else -> RadioColors.lime }
             DisposableEffect(Unit) { onDispose { pttCenter.value = null } }
             Box(
                 Modifier.size(176.dp)
@@ -618,7 +711,8 @@ private fun PttButton(model: RadioModel) {
                             }
                             permissionNote = null
                             pressed = true
-                            model.beginTransmit { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+                            // Один короткий імпульс: LONG_PRESS на частині телефонів подвійний і довше гасне.
+                            model.beginTransmit { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
                             try {
                                 do {
                                     val event = awaitPointerEvent()
@@ -650,18 +744,45 @@ private fun PttButton(model: RadioModel) {
 }
 
 /** Смуги по колу, довжина — рівень голосу; повільно обертаються. Дзеркально: найсвіжіші рівні — вгорі й унизу. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.radialBars(levels: List<Double>, rotation: Float) {
-    val inner = 100.dp.toPx()
-    val count = 64
-    for (i in 0 until count) {
-        val mirrored = if (i < count / 2) i else count - 1 - i
-        val index = (levels.size - 1 - mirrored * levels.size / (count / 2) % levels.size).coerceIn(0, levels.size - 1)
-        val level = levels[index].toFloat()
-        val angle = i.toFloat() / count * 2 * PI.toFloat() + rotation
-        val length = (3 + 30 * level).dp.toPx()
-        val dir = Offset(cos(angle), sin(angle))
-        drawLine(Color.White.copy(alpha = 0.35f + 0.65f * level), center + dir * inner, center + dir * (inner + length),
-            strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.voiceAroundPtt(voice: PttVoiceMotion, time: Float, color: Color, spread: Float) {
+    // Кнопка 176 dp і під час передачі росте до ×1,05.
+    val core = 92.dp.toPx()
+    val cx = size.width / 2
+    val cy = size.height / 2
+    // Хвиля виходить з-під кнопки в обидва боки й іде за краї екрана (далі — у хвилю панелі передачі).
+    // За паузу фронт доходить від кнопки до країв.
+    val reach = 55.dp.toPx() * max(0.03f, voice.amplitude)
+    val k = WAVE_NUMBER / size.width
+    val taper = 24.dp.toPx()
+    val front = core + spread * (cx - core + taper)
+    val step = 2.dp.toPx()
+    for ((alpha, scale, phase) in WAVE_LINES) {
+        val path = Path()
+        var penDown = false
+        var x = 0f
+        while (x <= size.width) {
+            val fromCenter = abs(x - cx)
+            val grow = smoothStep((front - fromCenter) / taper)
+            if (grow <= 0f) {   // за фронтом нічого не малюємо
+                penDown = false
+                x += step
+                continue
+            }
+            val y = cy + sin(k * fromCenter - time * WAVE_SPEED + phase) * reach * scale * grow
+            if (penDown) path.lineTo(x, y) else path.moveTo(x, y)
+            penDown = true
+            x += step
+        }
+        drawPath(path, color.copy(alpha = alpha),
+            style = Stroke(width = (if (alpha == 1f) 2.5f else 1.5f).dp.toPx(), cap = StrokeCap.Round))
+    }
+    // Круги на воді: швидкий старт, плавне гальмування.
+    for (ripple in voice.ripples) {
+        val age = ((time - ripple.born) / PttVoiceMotion.RIPPLE_LIFE_S).coerceIn(0f, 1f)
+        val ease = 1 - (1 - age) * (1 - age)
+        val alpha = (1 - age).toDouble().pow(1.4).toFloat() * (0.3f + 0.7f * ripple.strength)
+        drawCircle(color.copy(alpha = alpha.coerceIn(0f, 1f)), radius = core + 4.dp.toPx() + ease * 78.dp.toPx(),
+            center = Offset(cx, cy), style = Stroke((1 + 6 * ripple.strength * (1 - age)).dp.toPx()))
     }
 }
 

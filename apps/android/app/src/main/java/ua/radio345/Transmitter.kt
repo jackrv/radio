@@ -40,11 +40,16 @@ class Transmitter(private val client: OkHttpClient, private val prefs: SharedPre
         private set
     val micWarmupProgress: Float
         get() = if (beganAt == 0L) 0f else (SystemClock.elapsedRealtime() - beganAt).toFloat() / plannedDelay
+    /** Хід анімації хвиль від натискання (0…1): рівно за паузою мікрофона. */
+    val waveProgress: Float
+        get() = if (beganAt == 0L) 0f
+        else ((SystemClock.elapsedRealtime() - beganAt).toFloat() / plannedDelay).coerceIn(0f, 1f)
     var level by mutableStateOf(0.0)
         private set
     /** Останні рівні голосу для кругових смуг (старі → нові). */
     var levels by mutableStateOf(List(48) { 0.0 })
         private set
+    private val history = LevelSmoother()
     var lastError by mutableStateOf<String?>(null)
     var onEnd: (() -> Unit)? = null
 
@@ -133,6 +138,7 @@ class Transmitter(private val client: OkHttpClient, private val prefs: SharedPre
         var framesRead = 0L
         var feedbackRequested = !press.calibration.needsSample
         var opened = false
+        var faded = FADE_IN_SAMPLES   // скільки відліків плавного наростання вже минуло
         var filled = 0
         val worker = Thread.currentThread()
         while (!worker.isInterrupted) {
@@ -146,6 +152,7 @@ class Transmitter(private val client: OkHttpClient, private val prefs: SharedPre
             val n = filled
             filled = 0
             var estimate: Int? = null
+            var fadeFrom = 0
             if (!opened) {
                 val impact = press.impactAt
                 val started = if (impact == 0L) -n / 16.0
@@ -168,6 +175,16 @@ class Transmitter(private val client: OkHttpClient, private val prefs: SharedPre
                 else ceil(maxOf(0.0, delay - started) * 16).toInt().coerceAtMost(n)
                 samples.fill(0, 0, muted)
                 opened = muted < n
+                if (opened) { faded = 0; fadeFrom = muted }
+            }
+            // Мікрофон вмикається плавно: залишок згасання вібрації приглушено, клацання на межі немає.
+            if (opened && faded < FADE_IN_SAMPLES) {
+                for (i in fadeFrom until n) {
+                    if (faded >= FADE_IN_SAMPLES) break
+                    val gain = faded.toDouble() / FADE_IN_SAMPLES
+                    samples[i] = (samples[i] * gain * gain).toInt().toShort()  // квадратично: перші десятки мс майже тиша
+                    faded++
+                }
             }
             framesRead += n
             var sum = 0.0
@@ -229,6 +246,7 @@ class Transmitter(private val client: OkHttpClient, private val prefs: SharedPre
         micOpen = false
         level = 0.0
         levels = List(levels.size) { 0.0 }
+        history.reset()
         if (wasTransmitting) onEnd?.invoke()
     }
 
@@ -242,7 +260,7 @@ class Transmitter(private val client: OkHttpClient, private val prefs: SharedPre
         // Тихий фон кімнати не має запалювати екран.
         val value = if (open) ((raw - NOISE_FLOOR) / (1 - NOISE_FLOOR)).coerceIn(0.0, 1.0) else 0.0
         level = value
-        levels = levels.drop(1) + value
+        history.add(value)?.let { levels = levels.drop(1) + it }
     }
 
     private fun failed(message: String) {
@@ -252,8 +270,11 @@ class Transmitter(private val client: OkHttpClient, private val prefs: SharedPre
     }
 
     companion object {
-        private const val CALIBRATION_KEY = "radio345.pttMicCalibration"
+        /** v2: нові пороги Android, старі виміри недійсні й калібрування починається заново. */
+        private const val CALIBRATION_KEY = "radio345.pttMicCalibration.v4"
         private const val RATE = 16000
+        /** 150 мс квадратичного наростання звуку після паузи: глушить рештки згасання вібрації. */
+        private const val FADE_IN_SAMPLES = 2400
         /** Рівень тихого фону (≈ −44 дБFS у шкалі −50…−10 дБ): нижче — нуль. */
         private const val NOISE_FLOOR = 0.15
 

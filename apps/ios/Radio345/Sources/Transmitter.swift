@@ -25,6 +25,7 @@ final class Transmitter {
     private(set) var level: Double = 0
     /// Останні рівні голосу для кругових смуг (старі → нові).
     private(set) var levels: [Double] = Array(repeating: 0, count: 48)
+    private var history = LevelSmoother()
     var lastError: String?
     @ObservationIgnored var onEnd: (() -> Void)?
 
@@ -33,6 +34,13 @@ final class Transmitter {
     var micWarmupProgress: Double {
         guard isTransmitting, micWarmupStartedAt > 0 else { return 0 }
         return AVAudioTime.seconds(forHostTime: mach_absolute_time() - micWarmupStartedAt) / currentMicDelay
+    }
+
+    /// Хід анімації хвиль від натискання (0…1): рівно за паузою мікрофона.
+    var waveProgress: Double {
+        guard isTransmitting, micWarmupStartedAt > 0 else { return 0 }
+        let elapsed = AVAudioTime.seconds(forHostTime: mach_absolute_time() - micWarmupStartedAt)
+        return min(1, elapsed / currentMicDelay)
     }
 
     private static let calibrationKey = "radio345.pttMicCalibration"
@@ -143,6 +151,7 @@ final class Transmitter {
         micOpen = false
         level = 0
         levels = Array(repeating: 0, count: levels.count)
+        history.reset()
         if wasTransmitting {
             if playRelease, transmission?.impactAt != nil {
                 releaseFeedback.impactOccurred()
@@ -176,8 +185,10 @@ final class Transmitter {
         let level = max(0, (raw - 0.15) / 0.85)
         if level > 0.05 { lastVoiceAt = Date() }
         self.level = level
-        levels.removeFirst()
-        levels.append(level)
+        if let column = history.add(level) {
+            levels.removeFirst()
+            levels.append(column)
+        }
     }
 
     private func failed(_ message: String, socket: URLSessionWebSocketTask) {

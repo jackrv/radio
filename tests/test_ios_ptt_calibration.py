@@ -17,7 +17,7 @@ def test_ptt_calibration(tmp_path):
         [
             "swiftc", "-parse-as-library", "-o", str(binary),
             str(ROOT / "apps/ios/Radio345/Sources/PTTCalibration.swift"),
-            str(ROOT / "apps/ios/Radio345/Sources/ScrollingWaveform.swift"),
+            str(ROOT / "apps/ios/Radio345/Sources/LevelSmoother.swift"),
             str(ROOT / "tests/ios_ptt_calibration_check.swift"),
         ],
         check=True,

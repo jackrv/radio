@@ -311,10 +311,12 @@ final class RadioModel {
             MainActor.assumeIsolated { self?.handle(event) }
         }
         player.muted = atHome || transmitter.isTransmitting
+        var smoother = LevelSmoother()
         player.onLevel = { [weak self] level in
             guard let self else { return }
+            guard let column = smoother.add(level) else { return }
             self.levels.removeFirst()
-            self.levels.append(level)
+            self.levels.append(column)
         }
         streamPlayer = player
         state = .connecting

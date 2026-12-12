@@ -28,17 +28,11 @@ import Foundation
         for ms in stride(from: 5, through: 355, by: 5) { sustained.observe(level: 0.03, ending: Double(ms)) }
         precondition(sustained.finished && sustained.estimate == nil)
 
-        var waveform = ScrollingWaveform(columns: 36)
-        let interval = ScrollingWaveform.sampleInterval
-        waveform.advance(to: 0, level: 0)
-        waveform.advance(to: interval, level: 1)
-        let atEntry = waveform.bars(at: interval).max { $0.level < $1.level }!
-        let halfway = waveform.bars(at: interval + interval / 2).max { $0.level < $1.level }!
-        let edge = waveform.bars(at: interval * 2 - 1).max { $0.level < $1.level }!
-        waveform.advance(to: interval * 2, level: 0)
-        let next = waveform.bars(at: interval * 2).max { $0.level < $1.level }!
-        precondition(atEntry.level > 0)
-        precondition(abs(atEntry.column - 0.5 - halfway.column) < 0.0001)
-        precondition(abs(edge.column - next.column) < 0.0001 && atEntry.level == next.level)
+        var smoother = LevelSmoother()
+        precondition(smoother.add(0, now: 0) == 0)
+        precondition(smoother.add(1, now: 0.032) == nil && smoother.add(0, now: 0.064) == nil)
+        precondition(smoother.add(0, now: 0.096)! > 0.8)
+        let down = smoother.add(0, now: 0.192)!
+        precondition(down > 0.4 && down < 0.6)
     }
 }

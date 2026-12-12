@@ -145,7 +145,7 @@ class StreamPlayer(
                         }
                         if (stopped) return
                         written += sent / (2 * outChannels)
-                        postLevel(bytes, delayMs)
+                        postLevel(bytes, delayMs, outRate, outChannels)
                         if (!announced) {
                             announced = true
                             main.post { if (!stopped) onEvent(Event.Playing) }
@@ -235,29 +235,36 @@ class StreamPlayer(
 
     private var levelSum = 0.0
     private var levelCount = 0
-    private var levelAt = 0L
 
-    /** Рівень −50…−10 дБ → 0…1, ~15 разів на секунду, з затримкою черги — у мить звучання. */
-    private fun postLevel(pcm: ByteArray, delayMs: Long) {
+    /**
+     * Рівень −50…−10 дБ → 0…1 на кожні 66 мс самого звуку (а не часу декодування: декодер працює ривками),
+     * з затримкою до миті звучання. Так смуги зсуваються рівно й кожна відповідає однаковому шматку звуку.
+     */
+    private fun postLevel(pcm: ByteArray, delayMs: Long, rate: Int, channels: Int) {
+        if (rate <= 0) return
+        val window = rate * channels * LEVEL_WINDOW_MS / 1000
         var i = 0
         while (i + 1 < pcm.size) {
             val v = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort() / 32768.0
             levelSum += v * v
             levelCount++
             i += 2
+            if (levelCount >= window) {
+                val rms = sqrt(levelSum / levelCount)
+                levelSum = 0.0
+                levelCount = 0
+                val db = 20 * log10(maxOf(rms, 1e-6))
+                val level = ((db + 50) / 40).coerceIn(0.0, 1.0)
+                val at = delayMs + (i / 2).toLong() * 1000 / (rate * channels)
+                main.postDelayed({ if (!stopped) onLevel?.invoke(level) }, at)
+            }
         }
-        val now = SystemClock.elapsedRealtime()
-        if (now - levelAt < 66 || levelCount == 0) return
-        levelAt = now
-        val rms = sqrt(levelSum / levelCount)
-        levelSum = 0.0
-        levelCount = 0
-        val db = 20 * log10(maxOf(rms, 1e-6))
-        val level = ((db + 50) / 40).coerceIn(0.0, 1.0)
-        main.postDelayed({ if (!stopped) onLevel?.invoke(level) }, delayMs)
     }
 }
 
 /** Перед першим відтвореним кадром AudioTrack має наповнити власний буфер. */
 internal fun shouldDropStreamFrame(playedFrames: Long, queuedSeconds: Double, limitSeconds: Double): Boolean =
     playedFrames > 0 && queuedSeconds > limitSeconds
+
+/** Шматок звуку на одну смугу рівня: менше — смуги біжать швидше й мерехтять. */
+private const val LEVEL_WINDOW_MS = 100

@@ -10,6 +10,8 @@ extension Color {
     static let radioOk = Color(red: 0.498, green: 0.847, blue: 0.643)
     static let radioWarn = Color(red: 0.941, green: 0.769, blue: 0.424)
     static let radioBad = Color(red: 1.0, green: 0.561, blue: 0.561)
+    /// Передача в ефір: чистий червоний (radioBad — світлий, для помилок, на хвилях виглядав рожевим).
+    static let radioOnAir = Color(red: 1.0, green: 0.271, blue: 0.227)
     static let radioText = Color(red: 0.957, green: 0.969, blue: 0.984)
 }
 
@@ -51,7 +53,7 @@ struct ContentView: View {
             ZStack {
                 AirGlow(color: .radioLime, target: 0.24 * receive, rise: 0.25, fall: 0.7,
                         center: glowCenter(.player, in: proxy))
-                AirGlow(color: .radioBad, target: 0.30 * transmit, rise: 0.09, fall: 0.3,
+                AirGlow(color: .radioOnAir, target: 0.30 * transmit, rise: 0.09, fall: 0.3,
                         center: glowCenter(.ptt, in: proxy))
                 // Легкий шум прибирає смуги в темних градієнтах.
                 Rectangle().fill(ImagePaint(image: Image("GlowDither"), scale: 1 / displayScale))
@@ -197,20 +199,46 @@ struct RoundIcon: View {
 /// Центр сторінки: смуги рівня того, що реально грає. Торкання — слухати / стоп.
 struct ListenVisualizer: View {
     @Environment(RadioModel.self) private var model
+    /// Панель передачі лишається після відпускання, поки хвилі втягуються (Wave.retract), і лише тоді гасне.
+    @State private var shownStartedAt: Date?
+    @State private var closingAt: Date?
+    @State private var wasOpen = false
 
     var body: some View {
         let transmitting = model.transmitter.isTransmitting
+        let hidden = shownStartedAt != nil
         listenPanel
-            .opacity(transmitting ? 0 : 1)
+            .opacity(hidden ? 0 : 1)
+            // Хвиля плеєра спершу затихає до рівної лінії й розчиняється, поки ростуть хвилі від кнопки.
+            .animation(.easeOut(duration: hidden ? 0.45 : 0.25), value: hidden)
             .allowsHitTesting(!transmitting)
             .accessibilityHidden(transmitting)
             .overlay(alignment: .top) {
-                if let startedAt = model.transmitter.startedAt {
-                    TransmitPanel(startedAt: startedAt)
+                if let startedAt = shownStartedAt {
+                    TransmitPanel(startedAt: startedAt, closingAt: closingAt, open: closingAt == nil ? model.transmitter.micOpen : wasOpen)
                         .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.18), value: transmitting)
+            .onAppear { shownStartedAt = model.transmitter.startedAt }
+            .onChange(of: model.transmitter.micOpen) { _, open in if open { wasOpen = true } }
+            .onChange(of: model.transmitter.startedAt) { _, started in
+                if let started {
+                    closingAt = nil
+                    wasOpen = false
+                    withAnimation(.easeInOut(duration: 0.18)) { shownStartedAt = started }
+                } else if shownStartedAt != nil {
+                    let token = Date()
+                    closingAt = token
+                    Task {
+                        try? await Task.sleep(for: .seconds(Wave.retract))
+                        guard closingAt == token else { return }
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            shownStartedAt = nil
+                            closingAt = nil
+                        }
+                    }
+                }
+            }
     }
 
     private var listenPanel: some View {
@@ -218,7 +246,8 @@ struct ListenVisualizer: View {
             Button(action: model.toggle) {
                 ZStack {
                     if model.isListening {
-                        LevelBars(levels: model.levels, color: model.atHome ? .radioWarn : .radioLime)
+                        VoiceWave(level: model.transmitter.isTransmitting ? 0 : (model.levels.last ?? 0),
+                                  color: model.atHome ? .radioWarn : .radioLime)
                             .transition(.opacity)
                     } else {
                         VStack(spacing: 10) {
@@ -287,26 +316,34 @@ struct ListenVisualizer: View {
 private struct TransmitPanel: View {
     @Environment(RadioModel.self) private var model
     let startedAt: Date
+    /// Після відпускання: панель ще видно, поки хвилі втягуються; стан — як у мить відпускання.
+    let closingAt: Date?
+    let open: Bool
+    @State private var top = WaveRetract()
 
     var body: some View {
         let tx = model.transmitter
-        let color: Color = tx.micOpen ? .radioBad : .radioWarn
+        let color: Color = open ? .radioOnAir : .radioWarn
+        let closing = closingAt != nil
         VStack(spacing: 18) {
-            TransmitLevelBars(color: color)
+            // Після відпускання верхня хвиля відступає до країв екрана.
+            VoiceWave(level: closing ? 0 : (tx.levels.last ?? 0), color: color, incoming: { [top] in
+                top.step(active: !closing, target: Wave.topSpread(tx.waveProgress), now: ProcessInfo.processInfo.systemUptime)
+            })
                 .frame(height: 120)
             TimelineView(.periodic(from: startedAt, by: 0.1)) { context in
-                let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
+                let elapsed = max(0, Int(min(context.date, closingAt ?? context.date).timeIntervalSince(startedAt)))
                 let heard = tx.lastVoiceAt.map { context.date.timeIntervalSince($0) < 0.65 } ?? false
                 VStack(spacing: 6) {
                     HStack(spacing: 6) {
                         Circle().fill(color).frame(width: 8, height: 8)
-                        Text(tx.micOpen
+                        Text(open
                              ? "Передача · \(elapsed / 60):\(elapsed % 60, format: .number.precision(.integerLength(2)))"
                              : "Підготовка…")
                             .font(.subheadline.weight(.medium).monospacedDigit())
                             .foregroundStyle(Color.radioText)
                     }
-                    Text(!tx.micOpen ? "Мікрофон ще закритий" : (heard ? "Мікрофон чує голос" : "Говоріть"))
+                    Text(!open ? "Мікрофон ще закритий" : (heard ? "Мікрофон чує голос" : "Говоріть"))
                         .font(.footnote)
                         .foregroundStyle(Color.radioMuted)
                 }
@@ -315,60 +352,101 @@ private struct TransmitPanel: View {
     }
 }
 
-struct LevelBars: View {
-    let levels: [Double]
+/// Голос як хвиля: три плавні синусоїди на всю ширину екрана (поверх бічних відступів сторінки),
+/// розмах — гучність. Нічого не зсувається й не мерехтить; рівень плавно наздоганяється щокадру.
+struct VoiceWave: View {
+    let level: Double
     let color: Color
+    /// Під час передачі: хвиля входить з обох країв екрана (продовження хвиль, що виходять від кнопки PTT)
+    /// і зливається в центрі; значення — наскільки вона вже зайшла (0…1).
+    var incoming: (() -> Double)? = nil
+    @State private var motion = WaveMotion()
+
+    private static let lines: [(alpha: Double, scale: Double, phase: Double)] = [(1, 1, 0), (0.6, 0.7, 2.1), (0.35, 0.5, 4.2)]
 
     var body: some View {
-        HStack(alignment: .center, spacing: 4) {
-            ForEach(levels.indices, id: \.self) { i in
-                let level = levels[i]
-                Capsule()
-                    .fill(color.opacity(0.35 + 0.65 * level))
-                    .frame(width: 5, height: max(4, 110 * level))
-            }
-        }
-        .animation(.linear(duration: 0.07), value: levels)
-    }
-}
-
-private struct TransmitLevelBars: View {
-    @Environment(RadioModel.self) private var model
-    let color: Color
-    @State private var waveform: ScrollingWaveform?
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60)) { _ in
-            let bars = waveform?.bars(at: DispatchTime.now().uptimeNanoseconds) ?? []
-            let columns = CGFloat(model.levels.count)
-            Canvas { context, size in
-                guard columns > 0 else { return }
-                let spacing = min(9, size.width / columns)
-                let width = spacing * (5.0 / 9)
-                let left = (size.width - spacing * columns) / 2
-                for bar in bars {
-                    let column = CGFloat(bar.column)
-                    let fade = min(1, column, columns - column)
-                    guard fade > 0 else { continue }
-                    let height = max(4, 110 * bar.level)
-                    let rect = CGRect(x: left + column * spacing - width / 2, y: (size.height - height) / 2,
-                                      width: width, height: height)
-                    context.fill(Path(roundedRect: rect, cornerRadius: min(width, height) / 2),
-                                 with: .color(color.opacity((0.35 + 0.65 * bar.level) * fade)))
+        TimelineView(.animation) { context in
+            let (seconds, amplitude) = motion.advance(to: context.date.timeIntervalSinceReferenceDate, target: level)
+            Canvas { ctx, size in
+                let mid = size.height / 2
+                let reach = 55 * max(0.03, amplitude)
+                let w = size.width, k = Wave.number / w, taper = w * 0.12   // широкий м'який фронт
+                let spread = incoming?()
+                for line in Self.lines {
+                    var path = Path()
+                    var penDown = false
+                    for x in stride(from: 0.0, through: w, by: 2) {
+                        let y: Double
+                        if let spread {
+                            // Дві хвилі йдуть від країв до центру й плавно змішуються по всій ширині;
+                            // фаза на краю та сама, що в хвилі під кнопкою. Фронт широкий і м'який.
+                            let grow = Wave.smoothStep((spread * (w / 2 + taper) - min(x, w - x)) / taper)
+                            guard grow > 0 else { penDown = false; continue }
+                            let left: Double = (1 + cos(.pi * x / w)) / 2
+                            let shift: Double = k * w / 2 - seconds * Wave.speed + line.phase
+                            let fromLeft: Double = sin(k * x + shift)
+                            let fromRight: Double = sin(k * (w - x) + shift)
+                            let mixed: Double = left * fromLeft + (1 - left) * fromRight
+                            y = mid + mixed * reach * line.scale * grow
+                        } else {
+                            let envelope = pow(sin(x / w * .pi), 2)
+                            y = mid + sin(x / w * 14 - seconds * Wave.speed + line.phase) * reach * line.scale * envelope
+                        }
+                        penDown ? path.addLine(to: CGPoint(x: x, y: y)) : path.move(to: CGPoint(x: x, y: y))
+                        penDown = true
+                    }
+                    ctx.stroke(path, with: .color(color.opacity(line.alpha)),
+                               style: StrokeStyle(lineWidth: line.alpha == 1 ? 2.5 : 1.5, lineCap: .round))
                 }
             }
         }
-        .task {
-            var history = ScrollingWaveform(columns: model.levels.count)
-            let interval = ScrollingWaveform.sampleInterval
-            while !Task.isCancelled {
-                let now = DispatchTime.now().uptimeNanoseconds
-                history.advance(to: now, level: model.transmitter.level)
-                waveform = history
-                let untilNext = interval - now % interval
-                try? await Task.sleep(for: .nanoseconds(Int64(untilNext)))
-            }
-        }
+        .padding(.horizontal, -20)  // поверх бічних відступів сторінки: від краю до краю
+    }
+}
+
+/// Хвилі на ширину екрана й швидкість (рад/с): однакові для плеєра й хвиль довкола PTT.
+enum Wave {
+    static let number = 22.0
+    static let speed = 6.0
+    static func smoothStep(_ v: Double) -> Double { let c = min(1, max(0, v)); return c * c * (3 - 2 * c) }
+
+    /// Хвилі виростають за паузу перед відкриттям мікрофона (рівно за нею, див. Transmitter.waveProgress):
+    /// спершу нижня від кнопки до країв (30 %), потім верхня з країв до центру (70 %).
+    static let bottomShare = 0.3
+    /// За скільки секунд хвилі передачі втягуються після відпускання PTT.
+    static let retract = 0.4
+    static func bottomSpread(_ warmup: Double) -> Double { 1 - pow(1 - min(1, max(0, warmup / bottomShare)), 2) }
+    static func topSpread(_ warmup: Double) -> Double { smoothStep((warmup - bottomShare) / (1 - bottomShare)) }
+}
+
+/// Наскільки хвиля передачі вже виросла: поки передача йде — за ходом анімації, після відпускання — втягується
+/// за Wave.retract від того місця, де була (клас: змінюється під час малювання без нового рендеру).
+final class WaveRetract {
+    private var value = 0.0
+    private var last: TimeInterval?
+    var wasLive = false
+
+    func step(active: Bool, target: Double, now: TimeInterval) -> Double {
+        let dt = min(0.1, max(0, now - (last ?? now)))
+        last = now
+        value = active ? target : max(0, value - dt / Wave.retract)
+        return value
+    }
+}
+
+/// Час і плавний розмах хвилі між кадрами (клас: змінюється під час малювання без нового рендеру).
+final class WaveMotion {
+    private var start: TimeInterval?
+    private var last: TimeInterval?
+    private var amplitude = 0.0
+
+    func advance(to now: TimeInterval, target: Double) -> (Double, Double) {
+        let start = self.start ?? now
+        self.start = start
+        let dt = min(0.1, now - (last ?? now))
+        last = now
+        amplitude += (target - amplitude) * (1 - exp(-dt / (target > amplitude ? 0.06 : 0.18)))
+        return (now - start, amplitude)
     }
 }
 
@@ -381,6 +459,8 @@ struct PTTButton: View {
     @State private var pressed = false
     @State private var beginTask: Task<Void, Never>?
     @State private var receive = 0.0
+    @State private var voice = PttVoiceMotion()
+    @State private var bottom = WaveRetract()
 
     private var available: Bool { model.transmitter.isAvailable }
     private var transmitting: Bool { pressed && model.transmitter.isTransmitting }
@@ -393,28 +473,14 @@ struct PTTButton: View {
                 let t = context.date.timeIntervalSinceReferenceDate
                 let level = model.transmitter.level
                 let warmup = warming ? model.transmitter.micWarmupProgress : 0
-                let accent: Color = live ? .radioBad : (warming ? .radioWarn : .radioLime)
+                let accent: Color = live ? .radioOnAir : (warming ? .radioWarn : .radioLime)
                 ZStack {
                     if live {
-                        ForEach(0..<4, id: \.self) { i in
-                            let phase = (t * 0.9 + Double(i) / 4).truncatingRemainder(dividingBy: 1)
-                            Circle()
-                                .stroke(Color.radioBad.opacity((1 - phase) * (0.35 + 0.6 * level)),
-                                        lineWidth: 2 + 8 * (1 - phase))
-                                .frame(width: 176, height: 176)
-                                .scaleEffect(1 + phase * (0.55 + 0.5 * level))
-                        }
-                        RadialBars(levels: model.transmitter.levels, rotation: t * 0.35)
-                            .frame(width: 250, height: 250)
+                        // Хвиля й круги — у ширшому полотні позаду (на всю ширину екрана), див. background.
+                        Color.clear.frame(width: 1, height: 1)
                     } else if warming {
-                        Circle()
-                            .stroke(Color.radioWarn.opacity(0.2), lineWidth: 3)
-                            .frame(width: 196, height: 196)
-                        Circle()
-                            .trim(from: 0, to: warmup < 1 ? 0.9 * warmup : 0.9)
-                            .stroke(Color.radioWarn, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                            .rotationEffect(.degrees(-90 + max(0, warmup - 1) * 150))
-                            .frame(width: 196, height: 196)
+                        // Паузу показує хвиля, що виростає від кнопки (полотно позаду).
+                        Color.clear.frame(width: 1, height: 1)
                     } else if available {
                         let breath = (sin(t * 1.7) + 1) / 2
                         Circle()
@@ -455,6 +521,19 @@ struct PTTButton: View {
                     .foregroundStyle(live ? Color.white : (available ? accent : Color.radioMuted.opacity(0.5)))
                 }
                 .frame(width: 290, height: 290)
+                // Палець на кнопці нерухомий — система не бачить дотиків і гасить екран посеред передачі.
+                .onChange(of: transmitting) { _, active in UIApplication.shared.isIdleTimerDisabled = active }
+                .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+                .background {
+                    // За першу частину паузи хвиля виростає від кнопки до країв екрана (далі заходить верхня);
+                    // після відпускання втягується під кнопку.
+                    let spread = bottom.step(active: transmitting, target: Wave.bottomSpread(model.transmitter.waveProgress), now: t)
+                    let _ = transmitting ? (bottom.wasLive = live) : ()
+                    if spread > 0 {
+                        VoiceAroundPTT(motion: voice, time: t, level: live ? level : 0, spread: spread,
+                                       color: live || (!transmitting && bottom.wasLive) ? .radioOnAir : .radioWarn)
+                    }
+                }
             }
             .overlay {
                 // Дотик через UIKit: миттєво (без затримки сторінок) і без свайпу, поки кнопку тримають.
@@ -551,30 +630,56 @@ final class PressView: UIView {
 }
 
 /// Смуги по колу, довжина — рівень голосу; повільно обертаються.
-struct RadialBars: View {
-    let levels: [Double]
-    let rotation: Double
+/// Під час передачі: хвиля плеєра по боках від кнопки (на всю ширину екрана) і круги «на воді» від складів.
+struct VoiceAroundPTT: View {
+    let motion: PttVoiceMotion
+    let time: Double
+    let level: Double
+    let spread: Double
+    let color: Color
+
+    private static let lines: [(alpha: Double, scale: Double, phase: Double)] = [(1, 1, 0), (0.6, 0.7, 2.1), (0.35, 0.5, 4.2)]
 
     var body: some View {
-        Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let inner = 100.0
-            let count = 64
-            for i in 0..<count {
-                // Дзеркально: найсвіжіші рівні — вгорі й унизу одночасно.
-                let mirrored = i < count / 2 ? i : count - 1 - i
-                let index = levels.count - 1 - mirrored * levels.count / (count / 2) % levels.count
-                let level = levels[max(0, min(levels.count - 1, index))]
-                let angle = Double(i) / Double(count) * 2 * .pi + rotation
-                let length = 3 + 30 * level
-                var path = Path()
-                path.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
-                path.addLine(to: CGPoint(x: center.x + cos(angle) * (inner + length),
-                                         y: center.y + sin(angle) * (inner + length)))
-                context.stroke(path, with: .color(Color.white.opacity(0.35 + 0.65 * level)),
-                               style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        let _ = motion.advance(to: time, level: level)
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            let width = frame.minX * 2 + frame.width   // кнопка по центру екрана
+            Canvas { ctx, size in
+                let core = 92.0, cx = size.width / 2, cy = size.height / 2
+                // Хвиля виходить з-під кнопки в обидва боки й іде за краї екрана (далі — у хвилю панелі передачі).
+                // За паузу фронт доходить від кнопки до країв.
+                let reach = 55 * max(0.03, motion.amplitude)
+                let k = Wave.number / size.width, taper = 24.0
+                let front = core + spread * (cx - core + taper)
+                for line in Self.lines {
+                    var path = Path()
+                    var penDown = false
+                    for x in stride(from: 0.0, through: size.width, by: 2) {
+                        let fromCenter = abs(x - cx)
+                        let grow = Wave.smoothStep((front - fromCenter) / taper)
+                        guard grow > 0 else { penDown = false; continue }   // за фронтом нічого не малюємо
+                        let y = cy + sin(k * fromCenter - time * Wave.speed + line.phase) * reach * line.scale * grow
+                        penDown ? path.addLine(to: CGPoint(x: x, y: y)) : path.move(to: CGPoint(x: x, y: y))
+                        penDown = true
+                    }
+                    ctx.stroke(path, with: .color(color.opacity(line.alpha)),
+                               style: StrokeStyle(lineWidth: line.alpha == 1 ? 2.5 : 1.5, lineCap: .round))
+                }
+                for ripple in motion.ripples {
+                    let age = min(1, max(0, (time - ripple.born) / PttVoiceMotion.rippleLife))
+                    let ease = 1 - (1 - age) * (1 - age)
+                    let radius = core + 4 + ease * 78
+                    let rect = CGRect(x: cx - radius, y: cy - radius, width: 2 * radius, height: 2 * radius)
+                    ctx.stroke(Path(ellipseIn: rect),
+                               with: .color(color.opacity(pow(1 - age, 1.4) * (0.3 + 0.7 * ripple.strength))),
+                               lineWidth: 1 + 6 * ripple.strength * (1 - age))
+                }
             }
+            .frame(width: width, height: geo.size.height + 120)
+            .offset(x: -frame.minX, y: -60)
         }
+        .allowsHitTesting(false)
     }
 }
 

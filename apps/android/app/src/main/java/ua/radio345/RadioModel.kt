@@ -350,6 +350,7 @@ class RadioModel(private val context: Context) {
         streamPlayer = player
         state = PlayerState.Connecting
         RadioService.streaming(true)
+        updateNowPlaying()  // сповіщення знову стає плеєром
         player.start()
         if (waitsForAir) lastAir?.let(::airChanged)
     }

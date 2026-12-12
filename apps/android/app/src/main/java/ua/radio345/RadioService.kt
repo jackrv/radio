@@ -77,13 +77,22 @@ class RadioService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             val stop = PendingIntent.getService(context, 2, Intent(context, RadioService::class.java)
                 .setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
-            return NotificationCompat.Builder(context, RadioModel.CHANNEL_LISTEN)
+            val builder = NotificationCompat.Builder(context, RadioModel.CHANNEL_LISTEN)
                 .setSmallIcon(R.drawable.ic_radio)
-                .setContentTitle(model.nowPlayingTitle)
-                .setContentText(model.nowPlayingSubtitle)
                 .setContentIntent(open)
                 .addAction(android.R.drawable.ic_media_pause, "Стоп", stop)
-                .setStyle(MediaStyle().setMediaSession(model.session.sessionToken).setShowActionsInCompactView(0))
+            // У тиші — простий рядок без плеєра; плеєр лише під час мовлення.
+            if (model.state == PlayerState.Waiting) {
+                builder.setContentTitle("Чекаю ефір")
+                    .setContentText("Рація 345${if (model.atHome) " · вдома, без звуку" else ""}")
+                    .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                    .setPriority(NotificationCompat.PRIORITY_MIN)
+            } else {
+                builder.setContentTitle(model.nowPlayingTitle)
+                    .setContentText(model.nowPlayingSubtitle)
+                    .setStyle(MediaStyle().setMediaSession(model.session.sessionToken).setShowActionsInCompactView(0))
+            }
+            return builder
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

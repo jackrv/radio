@@ -879,13 +879,6 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
     }
     when (page) {
         "home" -> return HomeSettingsScreen(model) { page = null }
-        "phrases" -> return SubPage("Фрази для вибірки", onClose = { focus.clearFocus(); page = null }) {
-            Section(footer = "Кожна фраза — з нового рядка або через кому. На сторінці вибірки (свайп праворуч від рації) видно лише фрази з ними.") {
-                androidx.compose.material3.OutlinedTextField(value = settings.selectionTerms,
-                    onValueChange = { settings.selectionTerms = it }, label = { Text("Фрази") },
-                    minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth())
-            }
-        }
         "connection" -> return SubPage("Підключення", onClose = { focus.clearFocus(); page = null }) { ConnectionContent(model) }
     }
 
@@ -910,7 +903,6 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
             }
         }
         Section(header = "Інше") {
-            if (!settings.isGuest) NavRow("Фрази для вибірки", phrasesSummary(settings.selectionTerms)) { page = "phrases" }
             NavRow("Підключення", connectionSummary(model)) { page = "connection" }
             UpdateRow(model)
         }
@@ -985,11 +977,6 @@ private fun SubPage(title: String, onClose: () -> Unit, closeText: String = "Н�
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) { content() }
     }
-}
-
-private fun phrasesSummary(terms: String): String {
-    val count = terms.split(',', '\n').count { it.isNotBlank() }
-    return if (count == 0) "не задано" else "$count"
 }
 
 private fun connectionSummary(model: RadioModel): String = when {
@@ -1146,32 +1133,36 @@ private fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, on
 @Composable
 private fun SelectionPage(model: RadioModel) {
     val scope = rememberCoroutineScope()
-    var since by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis) }
-    var until by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
+    var day by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }   // 0 — сьогодні, 1 — вчора
     var rows by remember { mutableStateOf(emptyList<SelectionItem>()) }
     var total by remember { mutableStateOf(0) }
     var searched by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var applied by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
+    var applied by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var generation by remember { mutableStateOf(0) }
-    val terms = model.settings.selectionTerms
-    val phrases = terms.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    val changed = applied != null && applied != Triple(terms, since, until)
+
+    // Фрази задає панель Pi; телефон лише обирає день.
+    fun period(day: Int): Pair<Long, Long> {
+        val today = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }
+        if (day == 0) return today.timeInMillis to System.currentTimeMillis()
+        val end = today.timeInMillis
+        return today.apply { add(java.util.Calendar.DAY_OF_MONTH, -1) }.timeInMillis to end
+    }
 
     fun search(more: Boolean = false) {
         job?.cancel(); generation += 1
         val token = generation
-        val query = if (more) applied ?: return else Triple(terms, since, until)
+        val query = if (more) applied ?: return else period(day)
         val offset = if (more) rows.size else 0
         if (!more) { rows = emptyList(); total = 0; searched = false }
         busy = true; error = null
         job = scope.launch {
             try {
-                val result = model.fetchSelection(query.first, query.second, query.third, offset)
+                val result = model.fetchSelection(query.first, query.second, offset)
                 if (token == generation) {
                     rows = (rows + result.items).distinctBy { it.id }
                     total = result.total; searched = true; applied = query
@@ -1183,66 +1174,38 @@ private fun SelectionPage(model: RadioModel) {
     }
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Вибірка", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = RadioColors.text)
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(phrases) { phrase ->
-                Text(phrase, color = RadioColors.lime, fontSize = 12.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(RadioColors.surface2).padding(horizontal = 10.dp, vertical = 5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Вибірка", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = RadioColors.text, modifier = Modifier.weight(1f))
+            listOf(0 to "Сьогодні", 1 to "Вчора").forEach { (value, title) ->
+                val active = searched && day == value
+                Text(title, color = if (active) RadioColors.bg else RadioColors.lime, fontSize = 13.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (active) RadioColors.lime else RadioColors.surface2)
+                        .clickable(enabled = !busy) { day = value; search() }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
-        if (phrases.isEmpty()) Text("Додайте фрази в налаштуваннях рації", color = RadioColors.muted, fontSize = 13.sp)
-        SelectionDate("Від", since) { since = it }
-        SelectionDate("До", until) { until = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.TextButton(onClick = {
-                until = System.currentTimeMillis()
-                since = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
-            }) { Text("Сьогодні", fontSize = 11.sp) }
-            androidx.compose.material3.TextButton(onClick = { until = System.currentTimeMillis(); since = until - 86400000L }) { Text("24 год", fontSize = 11.sp) }
-            androidx.compose.material3.TextButton(onClick = { until = System.currentTimeMillis(); since = until - 7 * 86400000L }) { Text("7 днів", fontSize = 11.sp) }
-        }
-        androidx.compose.material3.Button(onClick = { search() }, enabled = !busy && phrases.isNotEmpty() && since < until) {
-            Text(if (busy) "Пошук…" else "Знайти")
-        }
-        if (since >= until) Text("Початок має бути раніше завершення", color = RadioColors.bad, fontSize = 12.sp)
+        if (busy) Text("Пошук…", color = RadioColors.muted, fontSize = 12.sp)
         error?.let { Text(it, color = RadioColors.bad, fontSize = 12.sp) }
-        if (changed) Text("Фільтри змінено — натисніть «Знайти»", color = RadioColors.muted, fontSize = 12.sp)
         if (searched) Text("Знайдено: $total", color = RadioColors.muted, fontSize = 12.sp)
         LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp)) {
-            if (searched && rows.isEmpty() && !busy && error == null) item { Text("За цей період збігів немає", color = RadioColors.muted) }
-            items(rows, key = { it.id }) { row ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val date = Date((row.created * 1000).toLong())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(date), color = RadioColors.lime,
-                            fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        Text(java.text.SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(date), color = RadioColors.muted, fontSize = 12.sp)
+            if (searched && rows.isEmpty() && !busy && error == null) item { Text("За цей день збігів немає", color = RadioColors.muted) }
+            val shown = compactSelection(rows)
+            shown.forEachIndexed { index, row ->
+                val date = Date((row.created * 1000).toLong())
+                val day = java.text.SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
+                if (index == 0 || day.format(date) != day.format(Date((shown[index - 1].created * 1000).toLong())))
+                    item(key = "day-" + row.id) { Text(day.format(date), color = RadioColors.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)) }
+                item(key = row.id) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(date), color = RadioColors.lime,
+                            fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        Text(row.line, color = RadioColors.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     }
-                    Text(row.text, color = RadioColors.text, fontSize = 15.sp)
-                    Text((if (row.reviewed) "Розмічено · " else "Без розмітки · ") + row.mentions.joinToString(" · "), color = RadioColors.muted, fontSize = 11.sp)
+                    HorizontalDivider(color = RadioColors.border)
                 }
-                HorizontalDivider(color = RadioColors.border)
             }
             if (rows.size < total) item {
-                androidx.compose.material3.TextButton(onClick = { search(true) }, enabled = !busy && !changed) { Text("Ще записи (${rows.size}/$total)") }
+                androidx.compose.material3.TextButton(onClick = { search(true) }, enabled = !busy) { Text("Ще записи (${rows.size}/$total)") }
             }
         }
     }
-}
-
-@Composable
-private fun SelectionDate(label: String, value: Long, onChange: (Long) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val formatted = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(value))
-    androidx.compose.material3.OutlinedButton(onClick = {
-        val at = java.util.Calendar.getInstance().apply { timeInMillis = value }
-        android.app.DatePickerDialog(context, { _, year, month, day ->
-            at.set(year, month, day)
-            android.app.TimePickerDialog(context, { _, hour, minute ->
-                at.set(java.util.Calendar.HOUR_OF_DAY, hour); at.set(java.util.Calendar.MINUTE, minute)
-                at.set(java.util.Calendar.SECOND, 0); at.set(java.util.Calendar.MILLISECOND, 0)
-                onChange(at.timeInMillis)
-            }, at.get(java.util.Calendar.HOUR_OF_DAY), at.get(java.util.Calendar.MINUTE), true).show()
-        }, at.get(java.util.Calendar.YEAR), at.get(java.util.Calendar.MONTH), at.get(java.util.Calendar.DAY_OF_MONTH)).show()
-    }, modifier = Modifier.fillMaxWidth()) { Text("$label: $formatted") }
 }

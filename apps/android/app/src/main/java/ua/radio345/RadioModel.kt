@@ -532,9 +532,9 @@ class RadioModel(private val context: Context) {
         air.await(); texts.await()
     }
 
-    suspend fun fetchSelection(terms: String, since: Long, until: Long, offset: Int): SelectionResponse {
+    suspend fun fetchSelection(since: Long, until: Long, offset: Int): SelectionResponse {
         check(!settings.isGuest) { "Гостям доступний лише прямий ефір" }
-        val url = receiverUrl("/selection", Receiver.PI, listOf("terms" to terms,
+        val url = receiverUrl("/selection", Receiver.PI, listOf(
             "since" to (since / 1000.0).toString(), "until" to (until / 1000.0).toString(),
             "offset" to offset.toString(), "api" to "1"))
             ?: error(if (settings.useEmbeddedTailscale) tailnet.status else "Адреса радіовузла недоступна")
@@ -548,7 +548,8 @@ class RadioModel(private val context: Context) {
                 when (response.code) {
                     404 -> "Оновіть Radio 345 на Pi: вибірка ще недоступна"
                     403 -> "Перевірте доступ Tailscale"
-                    else -> "Не вдалося завантажити вибірку (${response.code}). Перевірте період і фрази"
+                    422 -> runCatching { org.json.JSONObject(response.body?.string() ?: "").getString("error") }.getOrNull() ?: "Pi відхилив запит"
+                    else -> "Не вдалося завантажити вибірку (${response.code})"
                 }
             }
             SelectionResponse.parse(response.body?.string() ?: error("Порожня відповідь Pi"))

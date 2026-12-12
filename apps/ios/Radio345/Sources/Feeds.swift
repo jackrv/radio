@@ -154,6 +154,23 @@ struct SelectionItem: Decodable, Identifiable {
     let text: String
     let reviewed: Bool
     let mentions: [String]
+    let line: String?   // стисла строка з Pi: сигнал рації або знайдені фрази; старий Pi — без неї
+
+    var summary: String { line ?? text }
+}
+
+/// Сусідні однакові строки за 2 хв — одна подія (писк тангенти й відповідь); час — найраніший.
+func compactSelection(_ items: [SelectionItem]) -> [SelectionItem] {
+    var rows: [SelectionItem] = []
+    for item in items {   // новіші зверху
+        if let last = rows.last, last.summary == item.summary, last.created - item.created <= 120 {
+            rows[rows.count - 1] = SelectionItem(id: last.id, created: item.created, text: last.text,
+                                                 reviewed: last.reviewed, mentions: last.mentions, line: last.line)
+        } else {
+            rows.append(item)
+        }
+    }
+    return rows
 }
 
 struct SelectionResponse: Decodable {

@@ -26,6 +26,7 @@ export const RUNTIME_LABELS = {
   TEXT_FIX_I_BEFORE_CALLSIGN: "«і» перед позивним → «я»: «Клен 700 і Клен 708»",
   SIGNAL_PTT_TEXT: "Тангента (власна передача) — текст запису",
   SIGNAL_ALERT_TEXT: "Нове повідомлення на рації — текст запису",
+  SELECTION_TERMS: "Фрази вибірки на телефонах",
   RADIO_SIGNALS: "Розпізнавати сигнали рації (тангента, повідомлення)",
   RECORDINGS_RETENTION_DAYS: "Зберігати аудіоархів, днів",
   RECORDINGS_MAX_GB: "Найбільший обсяг аудіоархіву, ГБ",
@@ -63,6 +64,7 @@ export const HELP = {
   WHISPER_NO_SPEECH_PROB: "Імовірність «тут тиша» від Whisper (no_speech_prob). WHISPER_NO_SPEECH_PROB.",
   WHISPER_NO_SPEECH_LOGPROB: "Разом із попереднім: шматок відкидається, лише якщо й упевненість низька. WHISPER_NO_SPEECH_LOGPROB.",
   RADIO_SIGNALS: "Писк тангенти й сигнал повідомлення стають окремими записами з текстом нижче; вимкнено — лише звук в архіві. RADIO_SIGNALS.",
+  SELECTION_TERMS: "Позивні для сторінки «Вибірка» на телефонах, через кому (до 30). У строці — позивний із числами після нього; сигнали рації показуються завжди своїм текстом. SELECTION_TERMS.",
   RECORDINGS_RETENTION_DAYS: "Старіші записи видаляються під час очищення; розмічене й відкладене — за правилами «Сховища». RECORDINGS_RETENTION_DAYS.",
   RECORDINGS_MAX_GB: "Понад цей обсяг найстаріші записи видаляються першими. Перевірте вільне місце на карті. RECORDINGS_MAX_GB.",
   DAILY_CODES_CHANGE_HOUR: "Межа доби для кодів, за місцевим часом: коди «доби Д» діють з Д−1 о цій годині. DAILY_CODES_CHANGE_HOUR.",
@@ -80,7 +82,7 @@ export const SECTIONS = [
     ["restart", "VAD_LEVEL"], ["restart", "SILENCE_END_MS"], ["restart", "MIN_SPEECH_MS"], ["restart", "MAX_SEGMENT_S"],
     ["runtime", "MIN_RMS"], ["runtime", "LIVE_MIN_RMS"], ["runtime", "RADIO_CAPTURE_PROFILE"]] },
   { id: "signals", icon: "node", title: "Сигнали рації", about: "Писк тангенти й сигнал повідомлення: окремий запис без Whisper із цим текстом. Порожньо — лише в архів.", fields: [
-    ["runtime", "RADIO_SIGNALS"], ["runtime", "SIGNAL_PTT_TEXT"], ["runtime", "SIGNAL_ALERT_TEXT"]] },
+    ["runtime", "RADIO_SIGNALS"], ["runtime", "SIGNAL_PTT_TEXT"], ["runtime", "SIGNAL_ALERT_TEXT"], ["runtime", "SELECTION_TERMS"]] },
   { id: "whisper", icon: "asr", title: "Розпізнавання (Whisper)", about: "Шматки відповіді, що відкидаються мовчки. Підказку tiny складає сама — з кодів доби.", fields: [
     ["runtime", "WHISPER_COMPRESSION_LIMIT"], ["runtime", "WHISPER_NO_SPEECH_PROB"], ["runtime", "WHISPER_NO_SPEECH_LOGPROB"]] },
   { id: "filters", icon: "check", title: "Відсів тексту", about: "Що відкидається після Whisper.", link: ["texts", "Списки фраз →"],

@@ -45,7 +45,7 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
 
 
     from server.mobile_selection import reader
-    stream.selection = reader(config.RECORDINGS_DIR) if hasattr(config, "RECORDINGS_DIR") else None
+    stream.selection = reader(config.RECORDINGS_DIR, getattr(config, "DB_PATH", None)) if hasattr(config, "RECORDINGS_DIR") else None
 
     stream.level = meter = LevelMeter()
     frames = DropOldestQueue(100)

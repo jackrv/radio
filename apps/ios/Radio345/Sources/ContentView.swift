@@ -821,11 +821,6 @@ struct SettingsView: View {
                         }
                     }
                     Section("Інше") {
-                        if !settings.isGuest {
-                            NavigationLink { PhrasesSettingsView() } label: {
-                                LabeledContent("Фрази для вибірки", value: phrasesSummary)
-                            }
-                        }
                         NavigationLink { ConnectionSettingsView() } label: {
                             LabeledContent("Підключення", value: connectionSummary)
                         }
@@ -844,12 +839,6 @@ struct SettingsView: View {
                 if isSheet { dismiss() }
             }
         }
-    }
-
-    private var phrasesSummary: String {
-        let count = model.settings.selectionTerms.split(whereSeparator: { $0 == "," || $0 == "\n" })
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
-        return count == 0 ? "не задано" : "\(count)"
     }
 
     private var connectionSummary: String {
@@ -880,27 +869,6 @@ private struct SettingLabel: View {
             Text(title)
             Text(hint).font(.caption).foregroundStyle(Color.radioMuted)
         }
-    }
-}
-
-private struct PhrasesSettingsView: View {
-    @Environment(RadioModel.self) private var model
-
-    var body: some View {
-        @Bindable var settings = model.settings
-        Form {
-            Section {
-                TextEditor(text: $settings.selectionTerms)
-                    .frame(minHeight: 120)
-                    .autocorrectionDisabled()
-            } footer: {
-                Text("Кожна фраза — з нового рядка або через кому. На сторінці вибірки (свайп праворуч від рації) видно лише фрази з ними.")
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color.radioBg.ignoresSafeArea())
-        .navigationTitle("Фрази для вибірки")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -1041,24 +1009,20 @@ private struct HomeSettingsView: View {
 
 struct SelectionPage: View {
     @Environment(RadioModel.self) private var model
-    @State private var since = Calendar.current.startOfDay(for: Date())
-    @State private var until = Date()
+    @State private var day = 0   // 0 — сьогодні, 1 — вчора
     @State private var items: [SelectionItem] = []
     @State private var total = 0
     @State private var busy = false
     @State private var searched = false
     @State private var error: String?
-    @State private var applied: (String, Date, Date)?
+    @State private var applied: (Date, Date)?
     @State private var generation = UUID()
     @State private var task: Task<Void, Never>?
 
-    private var terms: [String] {
-        model.settings.selectionTerms.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-    }
-    private var changed: Bool {
-        guard let applied else { return false }
-        return applied.0 != model.settings.selectionTerms || applied.1 != since || applied.2 != until
+    /// Фрази задає панель Pi; телефон лише обирає день.
+    private func period(_ day: Int) -> (Date, Date) {
+        let today = Calendar.current.startOfDay(for: Date())
+        return day == 0 ? (today, Date()) : (Calendar.current.date(byAdding: .day, value: -1, to: today)!, today)
     }
 
     var body: some View {
@@ -1067,38 +1031,22 @@ struct SelectionPage: View {
                 Text("Вибірка").font(.title3.bold())
                 if searched { Text("\(total)").font(.caption).foregroundStyle(Color.radioMuted) }
                 Spacer(minLength: 0)
-                Menu("Період") {
-                    Button("Сьогодні") { until = Date(); since = Calendar.current.startOfDay(for: until) }
-                    Button("24 години") { until = Date(); since = until.addingTimeInterval(-86400) }
-                    Button("7 днів") { until = Date(); since = until.addingTimeInterval(-7 * 86400) }
-                }.font(.caption)
-                Button(busy ? "Пошук…" : "Знайти") { search() }
-                    .font(.caption).buttonStyle(.borderedProminent).controlSize(.small)
-                    .disabled(busy || terms.isEmpty || since >= until)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(Array(terms.enumerated()), id: \.offset) { _, term in
-                        Text(term).font(.caption2).lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Color.radioLime.opacity(0.12), in: Capsule())
-                    }
+                ForEach([(0, "Сьогодні"), (1, "Вчора")], id: \.0) { value, title in
+                    Button(title) { day = value; search() }
+                        .font(.caption).controlSize(.small)
+                        .buttonStyle(SelectionDayStyle(active: searched && day == value))
+                        .disabled(busy)
                 }
             }
-            if terms.isEmpty { Text("Додайте фрази в налаштуваннях рації").font(.caption).foregroundStyle(Color.radioMuted) }
-            HStack(spacing: 8) {
-                SelectionDateButton(label: "Від", value: $since)
-                SelectionDateButton(label: "До", value: $until)
-            }
-            if since >= until { Text("Початок має бути раніше завершення").font(.caption).foregroundStyle(Color.radioBad) }
+            if busy { Text("Пошук…").font(.caption).foregroundStyle(Color.radioMuted) }
             if let error { Text(error).font(.caption).foregroundStyle(Color.radioBad) }
-            if changed { Text("Фільтри змінено — натисніть «Знайти»").font(.caption).foregroundStyle(Color.radioMuted) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if searched && items.isEmpty && !busy && error == nil { Text("За цей період збігів немає").padding(.vertical) }
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if searched && items.isEmpty && !busy && error == nil { Text("За цей день збігів немає").padding(.vertical) }
+                    let rows = compactSelection(items)
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
                         let date = Date(timeIntervalSince1970: item.created)
-                        if index == 0 || !Calendar.current.isDate(date, inSameDayAs: Date(timeIntervalSince1970: items[index - 1].created)) {
+                        if index == 0 || !Calendar.current.isDate(date, inSameDayAs: Date(timeIntervalSince1970: rows[index - 1].created)) {
                             Text(date, format: .dateTime.day().month().year())
                                 .font(.caption2).foregroundStyle(Color.radioMuted).padding(.top, 10).padding(.bottom, 2)
                         }
@@ -1106,13 +1054,13 @@ struct SelectionPage: View {
                             Text(date, format: .dateTime.hour().minute())
                                 .font(.title2.monospacedDigit().bold()).foregroundStyle(Color.radioLime)
                                 .fixedSize(horizontal: true, vertical: false)
-                            Text(item.text).font(.body).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(item.summary).font(.body).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         }.padding(.vertical, 7)
                         Divider()
                     }
                     if items.count < total {
                         Button("Ще записи (\(items.count)/\(total))") { search(more: true) }
-                            .disabled(busy || changed).padding(.vertical)
+                            .disabled(busy).padding(.vertical)
                     }
                 }
             }
@@ -1124,13 +1072,13 @@ struct SelectionPage: View {
     private func search(more: Bool = false) {
         task?.cancel()
         let token = UUID(); generation = token
-        let query = more ? applied! : (model.settings.selectionTerms, since, until)
+        let query = more ? applied! : period(day)
         let offset = more ? items.count : 0
         if !more { items = []; total = 0; searched = false }
         busy = true; error = nil
         task = Task {
             do {
-                let result = try await model.fetchSelection(terms: query.0, since: query.1, until: query.2, offset: offset)
+                let result = try await model.fetchSelection(since: query.0, until: query.1, offset: offset)
                 guard !Task.isCancelled, generation == token else { return }
                 items += result.items.filter { row in !items.contains { $0.id == row.id } }
                 total = result.total; applied = query; searched = true
@@ -1146,29 +1094,12 @@ struct SelectionPage: View {
 }
 
 
-private struct SelectionDateButton: View {
-    let label: String
-    @Binding var value: Date
-    @State private var open = false
-
-    var body: some View {
-        Button { open = true } label: {
-            HStack(spacing: 4) {
-                Text(label).foregroundStyle(Color.radioMuted)
-                Text(value, format: .dateTime.day().month(.twoDigits).hour().minute())
-                    .monospacedDigit().lineLimit(1)
-            }.font(.caption).frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered).controlSize(.small)
-        .accessibilityLabel("\(label): \(value.formatted(date: .complete, time: .shortened))")
-        .popover(isPresented: $open) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(label).font(.headline)
-                DatePicker(label, selection: $value, displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden().datePickerStyle(.compact)
-                Button("Готово") { open = false }.frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding().presentationCompactAdaptation(.popover)
-        }
+private struct SelectionDayStyle: ButtonStyle {
+    let active: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .foregroundStyle(active ? Color.radioBg : Color.radioLime)
+            .background(active ? Color.radioLime : Color.radioLime.opacity(configuration.isPressed ? 0.25 : 0.12), in: Capsule())
     }
 }

@@ -18,7 +18,6 @@ final class ConnectionSettings {
     var receiver: Receiver { didSet { UserDefaults.standard.set(receiver.rawValue, forKey: Self.receiverKey) } }
     /// Тексти й «Відібрані» — з цього вузла; ефір і передача — завжди з `receiver`.
     var textSource: TextSource { didSet { UserDefaults.standard.set(textSource.rawValue, forKey: "radio345.textSource") } }
-    var selectionTerms: String { didSet { UserDefaults.standard.set(selectionTerms, forKey: "radio345.selectionTerms") } }
     private(set) var useEmbeddedTailscale: Bool {
         didSet { UserDefaults.standard.set(useEmbeddedTailscale, forKey: "radio345.useEmbeddedTailscale") }
     }
@@ -56,7 +55,6 @@ final class ConnectionSettings {
         let defaults = UserDefaults.standard
         useEmbeddedTailscale = defaults.bool(forKey: "radio345.useEmbeddedTailscale")
         guestHost = Self.normalizeGuestHost(defaults.string(forKey: "radio345.guestHost") ?? "") ?? ""
-        selectionTerms = defaults.string(forKey: "radio345.selectionTerms") ?? ""
         receiver = .pi
         textSource = .same
         channel = StreamChannel(rawValue: defaults.string(forKey: Self.channelKey) ?? "") ?? .selected

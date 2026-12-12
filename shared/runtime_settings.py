@@ -40,6 +40,7 @@ FIELDS = {
     # Вільний текст (str без варіантів): (str, None, макс. довжина).
     "SIGNAL_PTT_TEXT": (str, None, 60),
     "SIGNAL_ALERT_TEXT": (str, None, 60),
+    "SELECTION_TERMS": (str, None, 3030),
     # Служби: архів, коди доби, сигнали, iPhone і Mini App (не розпізнавання).
     "RECORDINGS_RETENTION_DAYS": (int, 1, 365),
     "RECORDINGS_MAX_GB": (float, 0.25, 2048.0),
@@ -132,7 +133,23 @@ def _special(key, value):
         value = value.upper()
         if not FINGERPRINT.fullmatch(value):
             raise ValueError("Відбиток підпису — SHA-256: 32 пари шістнадцяткових цифр через двокрапку")
+    if key == "SELECTION_TERMS":
+        terms = [t.strip() for t in re.split(r"[,;]", value) if t.strip()]
+        if len(terms) > 30 or any(len(t) > 100 for t in terms):
+            raise ValueError("SELECTION_TERMS: до 30 фраз через кому, кожна до 100 символів")
+        value = ", ".join(dict.fromkeys(terms))
     return value
+
+
+def stored_value(db_path, key):
+    """Одне значення лише читанням (окремі процеси, як вибірка телефона); без бази — з config.py."""
+    from contextlib import closing
+    from shared.sqlite_connection import read_only
+    try:
+        with closing(read_only(db_path)) as db:
+            return _read(db)[0][key]
+    except sqlite3.Error:
+        return defaults()[key]
 
 
 def _https_domain(url, key="RADIO345_NGROK_URL"):

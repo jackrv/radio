@@ -496,10 +496,9 @@ final class RadioModel {
         _ = await (air, texts)
     }
 
-    func fetchSelection(terms: String, since: Date, until: Date, offset: Int) async throws -> SelectionResponse {
+    func fetchSelection(since: Date, until: Date, offset: Int) async throws -> SelectionResponse {
         guard !settings.isGuest else { throw URLError(.noPermissionsToReadFile) }
-        let query = [URLQueryItem(name: "terms", value: terms),
-                     URLQueryItem(name: "since", value: String(since.timeIntervalSince1970)),
+        let query = [URLQueryItem(name: "since", value: String(since.timeIntervalSince1970)),
                      URLQueryItem(name: "until", value: String(until.timeIntervalSince1970)),
                      URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "api", value: "1")]
         guard let url = receiverURL("/selection", from: .pi, query: query) else {
@@ -511,8 +510,9 @@ final class RadioModel {
         let (data, response) = try await URLSession.shared.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else {
-            let message = code == 404 ? "Оновіть Radio 345 на Pi: вибірка ще недоступна" :
-                (code == 403 ? "Перевірте доступ Tailscale" : "Не вдалося завантажити вибірку (\(code)). Перевірте період і фрази")
+            let reason = code == 422 ? (try? JSONDecoder().decode([String: String].self, from: data))?["error"] : nil
+            let message = reason ?? (code == 404 ? "Оновіть Radio 345 на Pi: вибірка ще недоступна" :
+                (code == 403 ? "Перевірте доступ Tailscale" : "Не вдалося завантажити вибірку (\(code))"))
             throw NSError(domain: "selection", code: code, userInfo: [NSLocalizedDescriptionKey: message])
         }
         return try JSONDecoder().decode(SelectionResponse.self, from: data)

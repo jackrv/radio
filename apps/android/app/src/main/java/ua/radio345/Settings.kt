@@ -24,10 +24,6 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
         get() = _textSource
         set(v) { _textSource = v; put("radio345.textSource", v.raw) }
 
-    private var _selectionTerms by mutableStateOf(prefs.getString("radio345.selectionTerms", "") ?: "")
-    var selectionTerms: String
-        get() = _selectionTerms
-        set(v) { _selectionTerms = v; put("radio345.selectionTerms", v) }
 
     private var _channel by mutableStateOf(StreamChannel.from(prefs.getString("radio345.channel", null)))
     var channel: StreamChannel

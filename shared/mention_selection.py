@@ -8,7 +8,7 @@ import uuid
 import fcntl
 from contextlib import closing
 
-from shared.text_metrics import metric_words
+from shared.text_metrics import metric_words, _APOSTROPHE, _WORD
 from shared.sqlite_connection import read_only
 from shared.private_files import private_open
 from shared.paths import place, root_of
@@ -48,7 +48,29 @@ def register_matcher(db, terms):
     db.create_function('mention_matches', 2, matches, deterministic=True)
 
 
-def find(root, terms, since, until, *, order='old', offset=0, limit=100):
+def summary_line(text, hits, signal=None):
+    """Стисла строка для телефона: текст сигналу рації як є (його задає панель), інакше
+    знайдені фрази з числами після них, в написанні з тексту, кожна раз, у порядку появи
+    («КЛЕН 13 13, СОСНА 15», «Сосна»)."""
+    if signal:
+        return text
+    tokens = _WORD.findall(_APOSTROPHE.sub('', text))
+    folded = [token.casefold() for token in tokens]
+    found = []
+    for term in hits:
+        words = metric_words(term)
+        start = next((i for i in range(len(folded) - len(words) + 1) if folded[i:i + len(words)] == words), None)
+        if start is not None:
+            end = start + len(words)
+            while end < len(tokens) and tokens[end].isdigit():
+                end += 1
+            found.append((start, ' '.join(tokens[start:end])))
+    phrases = [phrase if phrase.isupper() else phrase[:1].upper() + phrase[1:] for _, phrase in sorted(found)]
+    return ', '.join(phrases) or text
+
+
+def find(root, terms, since, until, *, order='old', offset=0, limit=100, signals=False):
+    """``signals`` — додати записи сигналів рації (писк тангенти, повідомлення) незалежно від фраз."""
     terms = list(dict.fromkeys(t.strip() for t in re.split(r'[,;\n]', terms) if t.strip()))
     if not terms or len(terms)>30 or any(len(t)>100 or not metric_words(t) for t in terms):
         raise ValueError('Укажіть 1–30 згадок, кожну до 100 символів, через кому або новий рядок')
@@ -64,11 +86,13 @@ def find(root, terms, since, until, *, order='old', offset=0, limit=100):
             text = effective_text(reference, data)
             normalized=' '+' '.join(metric_words(text))+' '
             hits=[term for term,needle in needles if needle in normalized]
-            if not hits: continue
+            signal = data.get('radio_signal') if signals else None
+            if not hits and not signal: continue
             ids.append(record_id)
             if offset <= len(ids)-1 < offset+limit:
                 matched.append({'id': record_id, 'created': created, 'text': text,
-                                'label': label, 'reviewed': reference is not None, 'mentions': hits})
+                                'label': label, 'reviewed': reference is not None, 'mentions': hits,
+                                'line': summary_line(text, hits, signal)})
     return {'items': matched, 'total': len(ids), 'ids': ids, 'terms': terms, 'since': since, 'until': until, 'order': order}
 
 

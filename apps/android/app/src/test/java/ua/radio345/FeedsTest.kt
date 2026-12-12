@@ -59,6 +59,16 @@ class FeedsTest {
         assertEquals(listOf("клен"), response.items.single().mentions)
         assertTrue(response.items.single().reviewed)
         assertTrue(SelectionResponse.parse("""{"items":[],"total":0}""").items.isEmpty())
+        assertEquals("Клен 12", response.items.single().line)   // старий Pi без line
+    }
+
+    @Test fun selectionMergesNeighbourLinesWithinTwoMinutes() {
+        val rows = SelectionResponse.parse("""{"items":[
+            {"id":"a","created":400,"text":"Вишня 68, прийнято","reviewed":true,"mentions":["вишня 68"],"line":"Вишня 68"},
+            {"id":"b","created":340,"text":"Вишня 68","reviewed":true,"mentions":["вишня 68"],"line":"Вишня 68"},
+            {"id":"c","created":300,"text":"КЛЕН 13 13","reviewed":true,"mentions":["клен"],"line":"КЛЕН"},
+            {"id":"d","created":100,"text":"КЛЕН 13 13","reviewed":true,"mentions":["клен"],"line":"КЛЕН"}],"total":4}""").items
+        assertEquals(listOf("a" to 340.0, "c" to 300.0, "d" to 100.0), compactSelection(rows).map { it.id to it.created })
     }
 
     private fun response(session: String?, ids: List<Int>, base: Double = 1000.0): EventsResponse {

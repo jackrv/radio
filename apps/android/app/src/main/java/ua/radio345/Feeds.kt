@@ -242,7 +242,20 @@ fun buildUrl(base: String, path: String, query: List<Pair<String, String>> = emp
 }
 
 
-data class SelectionItem(val id: String, val created: Double, val text: String, val reviewed: Boolean, val mentions: List<String>)
+// line — стисла строка з Pi (сигнал рації або знайдені фрази); старий Pi її не дає.
+data class SelectionItem(val id: String, val created: Double, val text: String, val reviewed: Boolean, val mentions: List<String>,
+                         val line: String = text)
+
+/** Сусідні однакові строки за 2 хв — одна подія (писк тангенти й відповідь); час — найраніший. */
+fun compactSelection(items: List<SelectionItem>): List<SelectionItem> {
+    val rows = mutableListOf<SelectionItem>()
+    for (item in items) {   // новіші зверху
+        val last = rows.lastOrNull()
+        if (last != null && last.line == item.line && last.created - item.created <= 120) rows[rows.size - 1] = last.copy(created = item.created)
+        else rows.add(item)
+    }
+    return rows
+}
 data class SelectionResponse(val items: List<SelectionItem>, val total: Int) {
     companion object {
         fun parse(raw: String): SelectionResponse {
@@ -251,8 +264,10 @@ data class SelectionResponse(val items: List<SelectionItem>, val total: Int) {
             val items = (0 until rows.length()).map { i ->
                 val row = rows.getJSONObject(i)
                 val terms = row.getJSONArray("mentions")
-                SelectionItem(row.getString("id"), row.getDouble("created"), row.getString("text"),
-                    row.getBoolean("reviewed"), (0 until terms.length()).map { terms.getString(it) })
+                val text = row.getString("text")
+                SelectionItem(row.getString("id"), row.getDouble("created"), text,
+                    row.getBoolean("reviewed"), (0 until terms.length()).map { terms.getString(it) },
+                    if (row.has("line")) row.getString("line") else text)
             }
             return SelectionResponse(items, obj.getInt("total"))
         }

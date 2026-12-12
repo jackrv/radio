@@ -7,7 +7,7 @@ from server.selection_reader import read
 if __name__ == '__main__':
     data = json.load(sys.stdin)
     try:
-        result = read(data['root'], data['query'])
+        result = read(data['root'], data['query'], data.get('db'))
     except ValueError as exc:
         print(json.dumps({'error': str(exc)}, ensure_ascii=False))
         raise SystemExit(2)

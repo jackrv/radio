@@ -101,3 +101,33 @@ def test_http_uses_owner_authorization_and_validates_filters(archive):
         server.shutdown()
         server.server_close()
         thread.join(2)
+
+
+def test_summary_lines_and_radio_signals(tmp_path):
+    from shared.mention_selection import summary_line
+    assert summary_line('ГРІМ 0 11, я Явір 7, КЛЕН 13 13, СОСНА 15, КЛЕН 13 13, прийом', ['Сосна', 'Клен']) == 'КЛЕН 13 13, СОСНА 15'
+    assert summary_line('ГРІМ 0 11, я Явір 7, сосна', ['Сосна']) == 'Сосна'
+    assert summary_line('Вишня 68, прийнято', ['вишня 68']) == 'Вишня 68'
+    assert summary_line('Сигнал', [], 'alert') == 'Сигнал'
+    store = RecordingStore(tmp_path / 'records')
+    with store.connect() as db:
+        for i, text, signal in [(1, 'КЛЕН 13 13, прийом', None), (2, 'Сигнал', 'alert'), (3, 'Дуб 5', None)]:
+            data = {'raw_text': text, **({'radio_signal': signal} if signal else {})}
+            db.execute('INSERT INTO recordings(id,created,status,bytes,data,label) VALUES (?,?,?,?,?,?)',
+                       (f'{i:032x}', 100+i, 'ready', 0, json.dumps(data), 'speech'))
+    result = reader(store.root)(query())
+    assert [(row['line'], row['mentions']) for row in result['items']] == [('Сигнал', []), ('КЛЕН 13 13', ['клен'])]
+
+
+def test_terms_come_from_panel_settings(archive, tmp_path):
+    from shared.runtime_settings import validate, write_runtime_settings
+    db_path = tmp_path / 'hub.sqlite3'
+    get = reader(archive.root, db_path)
+    with pytest.raises(ValueError, match='панель'):
+        get(query())   # бази ще немає — типово порожньо, телефонні фрази не беруться
+    write_runtime_settings(db_path, {'SELECTION_TERMS': 'Сосна;  Сосна'}, 0)
+    assert validate({'SELECTION_TERMS': 'Сосна;  Клен'}) == {'SELECTION_TERMS': 'Сосна, Клен'}
+    result = get(query(terms='клен'))
+    assert result['terms'] == ['Сосна'] and result['total'] == 1
+    with pytest.raises(ValueError):
+        validate({'SELECTION_TERMS': ', '.join(f'фраза {i}' for i in range(31))})

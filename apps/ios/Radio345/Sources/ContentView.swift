@@ -15,27 +15,21 @@ extension Color {
 
 struct ContentView: View {
     @Environment(RadioModel.self) private var model
+    @Environment(\.displayScale) private var displayScale
     @State private var showSettings = false
     @State private var page = 1
+    @State private var glowCenters: [GlowCenters.Source: CGPoint] = [:]
 
     var body: some View {
         ZStack {
             Color.radioBg.ignoresSafeArea()
-            // Інтерфейс злегка світиться, коли в ефірі реально звучить мовлення (червоним — при передачі).
-            RadialGradient(colors: [(model.transmitter.isTransmitting ? Color.radioBad : Color.radioLime)
-                                        .opacity(0.28 * (model.transmitter.isTransmitting ? max(0.5, model.transmitter.level) : model.glow)),
-                                    .clear],
-                           center: .center, startRadius: 0, endRadius: 520)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .animation(.easeOut(duration: 0.25), value: model.glow)
-                .animation(.easeOut(duration: 0.15), value: model.transmitter.level)
+            glowBackground
             if model.settings.isGuest {
-                RadioPage(showSettings: $showSettings)
+                RadioPage(showSettings: $showSettings, glowCenters: $glowCenters)
             } else if model.settings.isConfigured {
                 TabView(selection: $page) {
                     SelectionPage().tag(0)
-                    RadioPage(showSettings: $showSettings).tag(1)
+                    RadioPage(showSettings: $showSettings, glowCenters: $glowCenters).tag(1)
                     HistoryPage().tag(2)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .always))
@@ -47,13 +41,40 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) { NavigationStack { SettingsView(isSheet: true) } }
         .tint(.radioLime)
     }
+
+    private var glowBackground: some View {
+        let onRadioPage = model.settings.isGuest || (model.settings.isConfigured && page == 1)
+        let tx = model.transmitter
+        let receive = onRadioPage && !tx.isTransmitting ? model.glow : 0
+        let transmit = onRadioPage && tx.micOpen ? 0.15 + 0.85 * tx.level : 0
+        return GeometryReader { proxy in
+            ZStack {
+                AirGlow(color: .radioLime, target: 0.24 * receive, rise: 0.25, fall: 0.7,
+                        center: glowCenter(.player, in: proxy))
+                AirGlow(color: .radioBad, target: 0.30 * transmit, rise: 0.09, fall: 0.3,
+                        center: glowCenter(.ptt, in: proxy))
+                // Легкий шум прибирає смуги в темних градієнтах.
+                Rectangle().fill(ImagePaint(image: Image("GlowDither"), scale: 1 / displayScale))
+            }
+        }
+        .ignoresSafeArea(.container)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func glowCenter(_ source: GlowCenters.Source, in proxy: GeometryProxy) -> UnitPoint {
+        let frame = proxy.frame(in: .global)
+        guard let point = glowCenters[source], frame.width > 0, frame.height > 0 else { return .center }
+        return UnitPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
+    }
 }
 
 // MARK: Сторінка рації
 
-struct RadioPage: View {
+private struct RadioPage: View {
     @Environment(RadioModel.self) private var model
     @Binding var showSettings: Bool
+    @Binding var glowCenters: [GlowCenters.Source: CGPoint]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +89,44 @@ struct RadioPage: View {
             }
         }
         .padding(.horizontal, 20)
+        .backgroundPreferenceValue(GlowCenters.self) { centers in
+            GeometryReader { proxy in
+                let frame = proxy.frame(in: .global)
+                let positions = centers.mapValues { anchor in
+                    let point = proxy[anchor]
+                    return CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)
+                }
+                Color.clear.onChange(of: positions, initial: true) { _, positions in
+                    glowCenters = positions
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct GlowCenters: PreferenceKey {
+    enum Source { case player, ptt }
+
+    static let defaultValue: [Source: Anchor<CGPoint>] = [:]
+    static func reduce(value: inout [Source: Anchor<CGPoint>], nextValue: () -> [Source: Anchor<CGPoint>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct AirGlow: View {
+    let color: Color
+    let target: Double
+    let rise: Double
+    let fall: Double
+    let center: UnitPoint
+    @State private var opacity = 0.0
+
+    var body: some View {
+        RadialGradient(colors: [color.opacity(opacity), .clear], center: center, startRadius: 0, endRadius: 600)
+            .onChange(of: target, initial: true) { old, new in
+                withAnimation(.easeOut(duration: new >= old ? rise : fall)) { opacity = new }
+            }
     }
 }
 
@@ -140,6 +199,21 @@ struct ListenVisualizer: View {
     @Environment(RadioModel.self) private var model
 
     var body: some View {
+        let transmitting = model.transmitter.isTransmitting
+        listenPanel
+            .opacity(transmitting ? 0 : 1)
+            .allowsHitTesting(!transmitting)
+            .accessibilityHidden(transmitting)
+            .overlay(alignment: .top) {
+                if let startedAt = model.transmitter.startedAt {
+                    TransmitPanel(startedAt: startedAt)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.18), value: transmitting)
+    }
+
+    private var listenPanel: some View {
         VStack(spacing: 18) {
             Button(action: model.toggle) {
                 ZStack {
@@ -160,6 +234,7 @@ struct ListenVisualizer: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .anchorPreference(key: GlowCenters.self, value: .center) { [.player: $0] }
             .accessibilityLabel(model.isListening ? "Зупинити прослуховування" : "Слухати ефір")
 
             VStack(spacing: 6) {
@@ -203,7 +278,39 @@ struct ListenVisualizer: View {
             return model.isSoundActive ? .radioLime : .radioOk
         case .connecting, .buffering: return .radioWarn
         case .retrying, .failed: return .radioBad
+        case .waiting: return .radioOk
         case .idle: return model.airState == .offline ? .radioBad : .radioMuted
+        }
+    }
+}
+
+private struct TransmitPanel: View {
+    @Environment(RadioModel.self) private var model
+    let startedAt: Date
+
+    var body: some View {
+        let tx = model.transmitter
+        let color: Color = tx.micOpen ? .radioBad : .radioWarn
+        VStack(spacing: 18) {
+            TransmitLevelBars(color: color)
+                .frame(height: 120)
+            TimelineView(.periodic(from: startedAt, by: 0.1)) { context in
+                let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
+                let heard = tx.lastVoiceAt.map { context.date.timeIntervalSince($0) < 0.65 } ?? false
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) {
+                        Circle().fill(color).frame(width: 8, height: 8)
+                        Text(tx.micOpen
+                             ? "Передача · \(elapsed / 60):\(elapsed % 60, format: .number.precision(.integerLength(2)))"
+                             : "Підготовка…")
+                            .font(.subheadline.weight(.medium).monospacedDigit())
+                            .foregroundStyle(Color.radioText)
+                    }
+                    Text(!tx.micOpen ? "Мікрофон ще закритий" : (heard ? "Мікрофон чує голос" : "Говоріть"))
+                        .font(.footnote)
+                        .foregroundStyle(Color.radioMuted)
+                }
+            }
         }
     }
 }
@@ -225,6 +332,46 @@ struct LevelBars: View {
     }
 }
 
+private struct TransmitLevelBars: View {
+    @Environment(RadioModel.self) private var model
+    let color: Color
+    @State private var waveform: ScrollingWaveform?
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60)) { _ in
+            let bars = waveform?.bars(at: DispatchTime.now().uptimeNanoseconds) ?? []
+            let columns = CGFloat(model.levels.count)
+            Canvas { context, size in
+                guard columns > 0 else { return }
+                let spacing = min(9, size.width / columns)
+                let width = spacing * (5.0 / 9)
+                let left = (size.width - spacing * columns) / 2
+                for bar in bars {
+                    let column = CGFloat(bar.column)
+                    let fade = min(1, column, columns - column)
+                    guard fade > 0 else { continue }
+                    let height = max(4, 110 * bar.level)
+                    let rect = CGRect(x: left + column * spacing - width / 2, y: (size.height - height) / 2,
+                                      width: width, height: height)
+                    context.fill(Path(roundedRect: rect, cornerRadius: min(width, height) / 2),
+                                 with: .color(color.opacity((0.35 + 0.65 * bar.level) * fade)))
+                }
+            }
+        }
+        .task {
+            var history = ScrollingWaveform(columns: model.levels.count)
+            let interval = ScrollingWaveform.sampleInterval
+            while !Task.isCancelled {
+                let now = DispatchTime.now().uptimeNanoseconds
+                history.advance(to: now, level: model.transmitter.level)
+                waveform = history
+                let untilNext = interval - now % interval
+                try? await Task.sleep(for: .nanoseconds(Int64(untilNext)))
+            }
+        }
+    }
+}
+
 // MARK: PTT
 
 /// Велика кругла кнопка передачі. У спокої «дихає»; під час передачі від неї розходяться хвилі,
@@ -232,32 +379,47 @@ struct LevelBars: View {
 struct PTTButton: View {
     @Environment(RadioModel.self) private var model
     @State private var pressed = false
+    @State private var beginTask: Task<Void, Never>?
+    @State private var receive = 0.0
 
     private var available: Bool { model.transmitter.isAvailable }
-    private var live: Bool { pressed && model.transmitter.isTransmitting }
+    private var transmitting: Bool { pressed && model.transmitter.isTransmitting }
+    private var warming: Bool { transmitting && !model.transmitter.micOpen }
+    private var live: Bool { transmitting && model.transmitter.micOpen }
 
     var body: some View {
         VStack(spacing: 10) {
             TimelineView(.animation(minimumInterval: 1 / 60, paused: !available)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 let level = model.transmitter.level
+                let warmup = warming ? model.transmitter.micWarmupProgress : 0
+                let accent: Color = live ? .radioBad : (warming ? .radioWarn : .radioLime)
                 ZStack {
                     if live {
                         ForEach(0..<4, id: \.self) { i in
                             let phase = (t * 0.9 + Double(i) / 4).truncatingRemainder(dividingBy: 1)
                             Circle()
-                                .stroke(Color.radioBad.opacity((1 - phase) * (0.25 + 0.6 * level)),
+                                .stroke(Color.radioBad.opacity((1 - phase) * (0.35 + 0.6 * level)),
                                         lineWidth: 2 + 8 * (1 - phase))
                                 .frame(width: 176, height: 176)
                                 .scaleEffect(1 + phase * (0.55 + 0.5 * level))
                         }
                         RadialBars(levels: model.transmitter.levels, rotation: t * 0.35)
                             .frame(width: 250, height: 250)
+                    } else if warming {
+                        Circle()
+                            .stroke(Color.radioWarn.opacity(0.2), lineWidth: 3)
+                            .frame(width: 196, height: 196)
+                        Circle()
+                            .trim(from: 0, to: warmup < 1 ? 0.9 * warmup : 0.9)
+                            .stroke(Color.radioWarn, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90 + max(0, warmup - 1) * 150))
+                            .frame(width: 196, height: 196)
                     } else if available {
                         let breath = (sin(t * 1.7) + 1) / 2
                         Circle()
-                            .stroke(Color.radioLime.opacity(0.08 + 0.14 * breath), lineWidth: 10)
-                            .frame(width: 200 + 10 * breath, height: 200 + 10 * breath)
+                            .stroke(Color.radioLime.opacity(0.08 + 0.14 * breath + 0.35 * receive), lineWidth: 10)
+                            .frame(width: 200 + 10 * breath + 12 * receive, height: 200 + 10 * breath + 12 * receive)
                         Circle()
                             .stroke(Color.radioLime.opacity(0.05 + 0.06 * (1 - breath)), lineWidth: 1)
                             .frame(width: 232 + 14 * breath, height: 232 + 14 * breath)
@@ -267,22 +429,30 @@ struct PTTButton: View {
                         .fill(RadialGradient(colors: live ? [Color(red: 1, green: 0.45, blue: 0.42), Color(red: 0.75, green: 0.18, blue: 0.2)]
                                                           : [Color.radioSurface2, Color.radioSurface],
                                              center: .topLeading, startRadius: 10, endRadius: 220))
+                        .overlay {
+                            if !live {
+                                Circle().fill(RadialGradient(colors: [accent.opacity(warming ? 0.38 * min(1, warmup) : 0.45 * receive),
+                                                                      accent.opacity(warming ? 0.2 * min(1, warmup) : 0.25 * receive)],
+                                                             center: .topLeading, startRadius: 10, endRadius: 220))
+                            }
+                        }
                         .overlay(Circle().stroke(live ? Color.white.opacity(0.35)
-                                                      : (available ? Color.radioLime.opacity(0.6) : Color.radioBorder),
+                                                      : (available ? accent.opacity(0.6 + 0.4 * receive) : Color.radioBorder),
                                                  lineWidth: 1.5))
-                        .shadow(color: (live ? Color.radioBad : Color.radioLime).opacity(live ? 0.55 * (0.4 + level) : 0.12),
-                                radius: live ? 30 : 18)
+                        .shadow(color: accent.opacity(live ? 0.55 * (0.4 + level) : 0.12),
+                                radius: live ? 38 : 20)
                         .frame(width: 176, height: 176)
+                        .anchorPreference(key: GlowCenters.self, value: .center) { [.ptt: $0] }
                         .scaleEffect(live ? 0.95 + 0.1 * level : (pressed ? 0.94 : 1))
 
                     VStack(spacing: 6) {
                         Image(systemName: live ? "waveform" : "mic.fill")
                             .font(.system(size: 40, weight: .semibold))
                             .symbolEffect(.variableColor.iterative, isActive: live)
-                        Text(live ? "Передаю" : "PTT")
+                        Text(live ? "Передаю" : (warming ? "Зачекайте" : "PTT"))
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                     }
-                    .foregroundStyle(live ? Color.white : (available ? Color.radioLime : Color.radioMuted.opacity(0.5)))
+                    .foregroundStyle(live ? Color.white : (available ? accent : Color.radioMuted.opacity(0.5)))
                 }
                 .frame(width: 290, height: 290)
             }
@@ -291,33 +461,31 @@ struct PTTButton: View {
                 PressArea {
                     guard available, !pressed else { return }
                     pressed = true
-                    Haptics.press()
-                    Task { await model.beginTransmit() }
+                    beginTask = Task { await model.beginTransmit() }
                 } onRelease: {
                     guard pressed else { return }
                     pressed = false
-                    Haptics.release()
-                    Task { await model.endTransmit() }
+                    beginTask?.cancel()
+                    beginTask = nil
+                    model.endTransmit(playRelease: true)
                 }
                 .frame(width: 196, height: 196)
             }
-            .accessibilityLabel("Передача")
+            .accessibilityLabel(warming ? "Зачекайте, мікрофон ще закритий" : "Передача")
             .accessibilityHint(available ? "Утримуйте, щоб говорити" : model.transmitter.unavailableReason)
             .accessibilityAddTraits(.isButton)
 
             Text(model.transmitter.lastError ?? (available ? "Утримуйте, щоб говорити" : model.transmitter.unavailableReason))
                 .font(.caption)
                 .foregroundStyle(Color.radioMuted.opacity(0.8))
+                .opacity(transmitting ? 0 : 1)
+                .accessibilityHidden(transmitting)
         }
         .frame(maxWidth: .infinity)
+        .onChange(of: transmitting ? 0 : model.glow, initial: true) { old, new in
+            withAnimation(.easeOut(duration: new >= old ? 0.15 : 0.45)) { receive = new }
+        }
     }
-}
-
-enum Haptics {
-    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
-    private static let light = UIImpactFeedbackGenerator(style: .light)
-    static func press() { heavy.impactOccurred(); light.prepare() }
-    static func release() { light.impactOccurred(); heavy.prepare() }
 }
 
 /// Кругла зона натискання: торкання доходить одразу (у контейнера сторінок вимикається
@@ -347,6 +515,7 @@ final class PressView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        guard window != nil else { finish(); return }
         var view = superview
         while let current = view {
             if let scroll = current as? UIScrollView {
@@ -397,7 +566,7 @@ struct RadialBars: View {
                 let index = levels.count - 1 - mirrored * levels.count / (count / 2) % levels.count
                 let level = levels[max(0, min(levels.count - 1, index))]
                 let angle = Double(i) / Double(count) * 2 * .pi + rotation
-                let length = 3 + 24 * level
+                let length = 3 + 30 * level
                 var path = Path()
                 path.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
                 path.addLine(to: CGPoint(x: center.x + cos(angle) * (inner + length),
@@ -506,11 +675,14 @@ struct SettingsView: View {
         Group {
             if isSheet {
                 Form {
-                    if !settings.isGuest {
-                        Section("Звук") {
+                    Section("Звук") {
+                        if !settings.isGuest {
                             NavigationLink { HomeSettingsView() } label: {
                                 LabeledContent("Вдома", value: homeSummary)
                             }
+                        }
+                        Toggle(isOn: Binding(get: { settings.waitForAir }, set: model.setWaitForAir)) {
+                            SettingLabel("Чекати ефір", hint: "У «Наживо» звук вмикається на мовлення, поки застосунок відкрито")
                         }
                     }
                     Section("Сповіщення") {

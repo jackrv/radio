@@ -120,7 +120,7 @@ final class StreamPlayer: NSObject, URLSessionDataDelegate {
         failed = true
         lock.unlock()
         guard report else { return }
-        DispatchQueue.main.async { self.onEvent(.failed(message)) }
+        DispatchQueue.main.async { if !self.isStopped { self.onEvent(.failed(message)) } }
     }
 
     // MARK: URLSession

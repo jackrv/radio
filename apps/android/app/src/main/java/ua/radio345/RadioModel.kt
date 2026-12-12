@@ -71,7 +71,7 @@ class RadioModel(private val context: Context) {
     val needsActivationCode: Boolean
         get() = androidSlot == 0 && settings.useEmbeddedTailscale && tailnet.signInUrl != null
     val settings = ConnectionSettings(prefs).apply { isGuest = androidSlot != 0 && useEmbeddedTailscale }
-    val transmitter = Transmitter(http)
+    val transmitter = Transmitter(http, prefs)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val tailnet = EmbeddedTailscale(context, scope)
     internal var activationStatus by mutableStateOf<String?>(null)
@@ -263,6 +263,7 @@ class RadioModel(private val context: Context) {
         get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     init {
+        transmitter.onEnd = ::refreshHomeSound
         createChannels()
         if (settings.useEmbeddedTailscale) configureTailnet()
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event ->
@@ -663,16 +664,15 @@ class RadioModel(private val context: Context) {
 
     // Передача
 
-    fun beginTransmit() {
+    fun beginTransmit(pressFeedback: () -> Unit) {
         if (!transmitter.serverEnabled) return
         streamPlayer?.muted = true  // не чути себе й не заважати
-        transmitter.begin(receiverUrl("/transmit", settings.receiver))
+        transmitter.begin(receiverUrl("/transmit", settings.receiver), pressFeedback)
         if (!transmitter.isTransmitting) streamPlayer?.muted = atHome
     }
 
     fun endTransmit() {
         transmitter.end()
-        streamPlayer?.muted = atHome
     }
 
     fun setEmbeddedTailscale(enabled: Boolean) {

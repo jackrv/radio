@@ -4,13 +4,14 @@ import UIKit
 import UserNotifications
 
 enum PlayerState: Equatable {
-    case idle, connecting, playing, buffering
+    case idle, waiting, connecting, playing, buffering
     case retrying(seconds: Int)
     case failed(String)
 
     var text: String {
         switch self {
         case .idle: "Не слухаю"
+        case .waiting: "Чекаю ефір"
         case .connecting: "Підключаюсь…"
         case .playing: "Слухаю ефір"
         case .buffering: "Буферизація…"
@@ -179,9 +180,23 @@ final class RadioModel {
     private var airTask: Task<Void, Never>?
     private var textTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
+    private var airWaitTask: Task<Void, Never>?
+    private var airLingerTask: Task<Void, Never>?
+    private var lastAir: LiveAirState?
+    private var airWaitUnsupported = false
+
+    private var waitsForAir: Bool {
+        settings.waitForAir && settings.activeChannel == .live && !airWaitUnsupported
+            && UIApplication.shared.applicationState != .background
+    }
 
     init() {
         feed = ClipFeed(cached: cache.load(settings.textReceiver.rawValue))
+        transmitter.onEnd = { [weak self] in
+            guard let self else { return }
+            self.levels = Array(repeating: 0, count: self.levels.count)
+            self.streamPlayer?.muted = self.atHome
+        }
         let center = NotificationCenter.default
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
@@ -195,10 +210,21 @@ final class RadioModel {
                 guard let self else { return }
                 self.refreshHomeBeacon()
                 self.startPolling()
+                if self.isListening, self.waitsForAir, self.airWaitTask == nil {
+                    self.startAirWait(keepStream: true)
+                }
             }
         }
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.refreshHomeBeacon() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.refreshHomeBeacon()
+                if self.transmitter.isTransmitting { self.endTransmit() }
+                guard self.airWaitTask != nil else { return }
+                self.stopAirWait()
+                // Аудіо у фоні підтримує безперервний потік.
+                if self.isListening, self.streamPlayer == nil { self.connect() }
+            }
         }
         refreshHomeBeacon()
         setupRemoteCommands()
@@ -223,8 +249,7 @@ final class RadioModel {
         }
         isListening = true
         refreshHomeBeacon()
-        retries = 0
-        connect()
+        restartPlayback()
         startPolling()
         updateNowPlaying()
     }
@@ -232,6 +257,7 @@ final class RadioModel {
     func stop() {
         isListening = false
         refreshHomeBeacon()
+        stopAirWait()
         retryTask?.cancel()
         retryTask = nil
         streamPlayer?.stop()
@@ -244,17 +270,35 @@ final class RadioModel {
     func switchChannel(_ channel: StreamChannel) {
         guard !settings.isGuest, channel != settings.channel else { return }
         settings.channel = channel
-        if isListening { retries = 0; connect() }
+        if isListening { restartPlayback() }
         updateNowPlaying()
     }
 
-    private func connect() {
+    func setWaitForAir(_ enabled: Bool) {
+        settings.waitForAir = enabled
+        airWaitUnsupported = false
+        if isListening, settings.activeChannel == .live { restartPlayback() }
+    }
+
+    private func restartPlayback() {
+        retries = 0
+        stopAirWait()
+        if waitsForAir {
+            startAirWait()
+        } else {
+            connect()
+        }
+    }
+
+    private func connect(fromStart: Bool = false) {
         retryTask?.cancel()
         retryTask = nil
         streamPlayer?.stop()
+        streamPlayer = nil
         // Новий запит щоразу: сервер віддає свіжий запас і живий край ефіру.
-        guard let url = receiverURL(settings.activeChannel.path(), from: settings.streamReceiver,
-                                     query: [URLQueryItem(name: "s", value: String(Int(Date().timeIntervalSince1970)))]) else {
+        var query = [URLQueryItem(name: "s", value: String(Int(Date().timeIntervalSince1970)))]
+        if fromStart { query.append(URLQueryItem(name: "from", value: "start")) }
+        guard let url = receiverURL(settings.activeChannel.path(), from: settings.streamReceiver, query: query) else {
             if settings.useEmbeddedTailscale && settings.isConfigured {
                 state = .connecting
             } else {
@@ -262,7 +306,8 @@ final class RadioModel {
             }
             return
         }
-        let player = StreamPlayer(url: url, maxQueuedSeconds: settings.activeChannel == .live ? 2.5 : 6) { [weak self] event in
+        let maxQueuedSeconds = settings.activeChannel == .live && !fromStart ? 2.5 : 6.0
+        let player = StreamPlayer(url: url, maxQueuedSeconds: maxQueuedSeconds) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }
         player.muted = atHome || transmitter.isTransmitting
@@ -273,6 +318,7 @@ final class RadioModel {
         }
         streamPlayer = player
         state = .connecting
+        updateNowPlaying()
         player.start()
     }
 
@@ -285,7 +331,11 @@ final class RadioModel {
         case .failed(let message):
             streamPlayer?.stop()
             streamPlayer = nil
-            scheduleRetry(reason: message)
+            if airWaitTask != nil, lastAir?.onAir != true {
+                enterAirWaiting()
+            } else {
+                scheduleRetry(reason: message)
+            }
         }
     }
 
@@ -299,15 +349,97 @@ final class RadioModel {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self, self.isListening else { return }
             self.retryTask = nil
-            self.connect()
+            self.connect(fromStart: self.airWaitTask != nil)
         }
     }
 
     private func resumeAfterInterruption() {
         guard isListening else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
-        retries = 0
-        connect()
+        restartPlayback()
+    }
+
+    // MARK: Очікування ефіру
+
+    private func enterAirWaiting() {
+        retryTask?.cancel()
+        retryTask = nil
+        streamPlayer?.stop()
+        streamPlayer = nil
+        levels = Array(repeating: 0, count: levels.count)
+        state = .waiting
+        updateNowPlaying()
+    }
+
+    private func stopAirWait() {
+        airWaitTask?.cancel()
+        airWaitTask = nil
+        airLingerTask?.cancel()
+        airLingerTask = nil
+        lastAir = nil
+    }
+
+    private func startAirWait(keepStream: Bool = false) {
+        if !keepStream || streamPlayer == nil { enterAirWaiting() }
+        airWaitTask = Task { [weak self] in
+            var failures = 0
+            while let self, !Task.isCancelled, self.isListening, self.waitsForAir {
+                let (status, next) = await self.fetchLiveAir(after: self.lastAir)
+                guard !Task.isCancelled, self.waitsForAir else { return }
+                if status == 404 {
+                    self.airWaitUnsupported = true
+                    self.stopAirWait()
+                    if self.streamPlayer == nil { self.connect() }
+                    return
+                }
+                guard let next else {
+                    if status == 403, self.streamPlayer == nil {
+                        self.state = .failed(SourceState.forbidden.text(self.settings.streamReceiver.title))
+                        self.updateNowPlaying()
+                    }
+                    failures = min(failures + 1, 5)
+                    try? await Task.sleep(for: .seconds(1 << (failures - 1)))
+                    continue
+                }
+                failures = 0
+                let began = self.lastAir.map { next.seq != $0.seq } ?? false
+                self.lastAir = next
+                if case .failed = self.state { self.enterAirWaiting() }
+                self.applyLiveAir(next, began: began)
+            }
+        }
+    }
+
+    private func fetchLiveAir(after seen: LiveAirState?) async -> (Int?, LiveAirState?) {
+        var query = [URLQueryItem(name: "api", value: "1")]
+        if let seen {
+            query += [URLQueryItem(name: "seq", value: String(seen.seq)),
+                      URLQueryItem(name: "on_air", value: seen.onAir ? "1" : "0"),
+                      URLQueryItem(name: "events", value: String(seen.events)),
+                      URLQueryItem(name: "wait", value: "25")]
+        }
+        guard let url = receiverURL("/air", from: settings.streamReceiver, query: query) else { return (nil, nil) }
+        var request = URLRequest(url: url, timeoutInterval: 40)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return (nil, nil) }
+        guard status == 200 else { return (status, nil) }
+        return (status, try? JSONDecoder().decode(LiveAirState.self, from: data))
+    }
+
+    private func applyLiveAir(_ air: LiveAirState, began: Bool) {
+        if air.onAir || began {
+            airLingerTask?.cancel()
+            airLingerTask = nil
+            if streamPlayer == nil, began || retryTask == nil { connect(fromStart: true) }
+        }
+        guard !air.onAir, airLingerTask == nil, streamPlayer != nil || retryTask != nil else { return }
+        airLingerTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, let self else { return }
+            self.airLingerTask = nil
+            if self.waitsForAir, self.lastAir?.onAir == false { self.enterAirWaiting() }
+        }
     }
 
     // MARK: Повтор фрази
@@ -464,7 +596,7 @@ final class RadioModel {
     /// Вузол відповідає: не чекати до 32 с паузи. На кожній успішній відповіді, а не лише на першій після збою:
     /// перша могла прийти, коли невдала спроба ще тривала (стан .connecting).
     private func reconnectNow() {
-        guard isListening, case .retrying = state else { return }
+        guard isListening, airWaitTask == nil, case .retrying = state else { return }
         retries = 0
         connect()
     }
@@ -479,15 +611,14 @@ final class RadioModel {
     // MARK: Передача
 
     func beginTransmit() async {
-        guard transmitter.serverEnabled else { return }
+        guard !Task.isCancelled, transmitter.serverEnabled else { return }
         streamPlayer?.muted = true  // не чути себе й не заважати
         await transmitter.begin(url: receiverURL("/transmit", from: settings.receiver))
         if !transmitter.isTransmitting { streamPlayer?.muted = atHome }
     }
 
-    func endTransmit() async {
-        transmitter.end()
-        streamPlayer?.muted = atHome
+    func endTransmit(playRelease: Bool = false) {
+        transmitter.end(playRelease: playRelease)
     }
 
     func setGuestHost(_ input: String) -> Bool {
@@ -538,6 +669,7 @@ final class RadioModel {
 
     /// Інший вузол ефіру або текстів: свій стан, курсор і кеш; нічого зі старого не змішується.
     func receiverChanged() {
+        airWaitUnsupported = false
         airTask?.cancel(); textTask?.cancel()
         airTask = nil; textTask = nil
         feed = ClipFeed(cached: cache.load(settings.textReceiver.rawValue))
@@ -573,7 +705,7 @@ final class RadioModel {
 
     /// Перезапуск потоку після зміни налаштувань (фільтр сигналів).
     func settingsChanged() {
-        if isListening { retries = 0; connect() }
+        if isListening { restartPlayback() }
     }
 
     // MARK: Екран блокування й сповіщення
@@ -595,7 +727,7 @@ final class RadioModel {
     }
 
     private func updateNowPlaying() {
-        guard isListening else {
+        guard isListening, airWaitTask == nil || streamPlayer != nil, state != .waiting else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }

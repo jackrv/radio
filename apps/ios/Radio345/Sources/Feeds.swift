@@ -1,5 +1,16 @@
 import Foundation
 
+struct LiveAirState: Decodable {
+    let seq: Int
+    let onAir: Bool
+    let events: Int
+
+    enum CodingKeys: String, CodingKey {
+        case seq, events
+        case onAir = "on_air"
+    }
+}
+
 // Лише Foundation: перевіряється на Mac без симулятора (tests/test_ios_feeds.py).
 
 struct Clip: Codable, Identifiable, Equatable {

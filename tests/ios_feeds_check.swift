@@ -11,6 +11,8 @@ func check(_ ok: Bool, _ name: String) { print(ok ? "ok \(name)" : "FAIL \(name)
 
 @main struct Main {
     static func main() {
+        let air = try! JSONDecoder().decode(LiveAirState.self, from: Data(#"{"seq":6,"on_air":true,"events":8}"#.utf8))
+        check(air.seq == 6 && air.onAir && air.events == 8, "live air state")
         let messages = Data(#"{"clips":[],"radio_messages":["synthetic-message"]}"#.utf8)
         let decoded = try! JSONDecoder().decode(EventsResponse.self, from: messages)
         check(decoded.radio_messages == ["synthetic-message"], "radio message event")

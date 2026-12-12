@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -94,11 +95,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -129,6 +133,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 object RadioColors {
@@ -177,19 +182,22 @@ fun RadioRoot(model: RadioModel) {
         val txGlow = smoothed(if (transmitting && model.transmitter.micOpen) (0.15 + 0.85 * model.transmitter.level).toFloat() else 0f,
             rise = 90, fall = 300)
         val rxGlow = smoothed(if (transmitting) 0f else model.glow.toFloat(), rise = 250, fall = 700)
+        val glowBackground = remember { GlowBackground(RadioColors.bg, RadioColors.lime, RadioColors.bad) }
         var rootOffset by remember { mutableStateOf(Offset.Zero) }
         Box(
             Modifier
                 .fillMaxSize()
-                .background(RadioColors.bg)
                 .onGloballyPositioned { rootOffset = it.positionInWindow() }
                 .drawBehind {
                     // Приймання світиться від плеєра, передача — від кнопки PTT; без них — від центру екрана.
-                    fun glow(color: Color, alpha: Float, from: Offset?) = drawRect(Brush.radialGradient(
-                        listOf(color.copy(alpha = alpha), Color.Transparent),
-                        center = from?.minus(rootOffset) ?: center, radius = 600.dp.toPx()))
-                    if (rxGlow > 0.01f) glow(RadioColors.lime, 0.24f * rxGlow, playerCenter.value)
-                    if (txGlow > 0.01f) glow(RadioColors.bad, 0.3f * txGlow, pttCenter.value)
+                    glowBackground.draw(
+                        this,
+                        receiveCenter = playerCenter.value?.minus(rootOffset) ?: center,
+                        receiveStrength = 0.24f * rxGlow,
+                        transmitCenter = pttCenter.value?.minus(rootOffset) ?: center,
+                        transmitStrength = 0.30f * txGlow,
+                        radius = 600.dp.toPx(),
+                    )
                 }
         ) {
             if (model.settings.isGuest) {
@@ -324,13 +332,14 @@ private fun ListenVisualizer(model: RadioModel) {
     val txShown by animateFloatAsState(if (tx) 1f else 0f, tween(180), label = "txPanel")
     Box(contentAlignment = Alignment.TopCenter) {
         Box(Modifier.graphicsLayer { alpha = 1f - txShown }) { ListenPanel(model, progress, context, askNotifications) }
-        if (txShown > 0f) Box(Modifier.graphicsLayer { alpha = txShown }) { TransmitPanel(model.transmitter) }
+        if (txShown > 0f) Box(Modifier.graphicsLayer { alpha = txShown }) { TransmitPanel(model) }
     }
 }
 
 /** Під час передачі: червоні смуги голосу й час передачі. */
 @Composable
-private fun TransmitPanel(tx: Transmitter) {
+private fun TransmitPanel(model: RadioModel) {
+    val tx = model.transmitter
     var seconds by remember { mutableIntStateOf(0) }
     // «Вас чути» тримається ще трохи після голосу: паузи між словами не перемикають напис.
     var voiceAt by remember { mutableStateOf(0L) }
@@ -338,6 +347,7 @@ private fun TransmitPanel(tx: Transmitter) {
     if (tx.level > 0.05) voiceAt = now
     val heard = now - voiceAt < 650
     val micOpen = tx.micOpen
+    val color = if (micOpen) RadioColors.bad else RadioColors.warn
     val started = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         while (true) {
@@ -347,16 +357,14 @@ private fun TransmitPanel(tx: Transmitter) {
         }
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-            LevelBars(tx.levels, RadioColors.bad)
-        }
+        TransmitLevelBars(tx.level, model.levels.size, color)
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(RadioColors.bad))
-                Text("Передача · %d:%02d".format(seconds / 60, seconds % 60), fontSize = 15.sp,
+                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                Text(if (micOpen) "Передача · %d:%02d".format(seconds / 60, seconds % 60) else "Підготовка…", fontSize = 15.sp,
                     fontWeight = FontWeight.Medium, color = RadioColors.text, fontFamily = FontFamily.Monospace)
             }
-            Text(when { !micOpen -> "Зачекайте…"; heard -> "Вас чути на рації"; else -> "Говоріть" },
+            Text(when { !micOpen -> "Мікрофон ще закритий"; heard -> "Вас чути на рації"; else -> "Говоріть" },
                 fontSize = 13.sp, color = RadioColors.muted)
         }
     }
@@ -455,8 +463,39 @@ private fun LevelBars(levels: List<Double>, color: Color, modifier: Modifier = M
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         levels.forEach { level ->
             val height by animateFloatAsState(max(4.0, 110 * level).toFloat(), tween(70), label = "bar")
+            val opacity = (0.35 + 0.65 * level).toFloat()
             Box(Modifier.width(5.dp).height(height.dp).clip(CircleShape)
-                .background(color.copy(alpha = (0.35 + 0.65 * level).toFloat())))
+                .background(color.copy(alpha = opacity)))
+        }
+    }
+}
+
+@Composable
+private fun TransmitLevelBars(level: Double, columns: Int, color: Color) {
+    val target by rememberUpdatedState(level)
+    var displayed by remember(columns) { mutableStateOf(emptyList<ScrollingWaveform.Bar>()) }
+    LaunchedEffect(columns) {
+        val waveform = ScrollingWaveform(columns)
+        while (true) withFrameNanos { now ->
+            waveform.advance(now, target)
+            displayed = waveform.bars(now)
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+        if (columns <= 0) return@Canvas
+        val spacing = min(9.dp.toPx(), size.width / columns)
+        val width = spacing * (5f / 9)
+        val left = (size.width - spacing * columns) / 2
+        for ((column, level) in displayed) {
+            val fade = min(column, columns - column).coerceIn(0f, 1f)
+            if (fade == 0f) continue
+            val height = max(4.dp.toPx(), 110.dp.toPx() * level.toFloat())
+            drawRoundRect(
+                color.copy(alpha = (0.35 + 0.65 * level).toFloat() * fade),
+                topLeft = Offset(left + spacing * column - width / 2, center.y - height / 2),
+                size = Size(width, height),
+                cornerRadius = CornerRadius(min(width, height) / 2),
+            )
         }
     }
 }
@@ -496,16 +535,25 @@ private fun PttButton(model: RadioModel) {
         // Перший раз: системний запит; передача почнеться з наступного натискання.
         permissionNote = if (granted) null else "Немає доступу до мікрофона: Налаштування → Застосунки → Рація 345"
     }
-    val live = pressed && tx.isTransmitting
+    val transmitting = pressed && tx.isTransmitting
+    val warming = transmitting && !tx.micOpen
+    val live = transmitting && tx.micOpen
     var time by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(available) {
-        while (available) withFrameNanos { time = it / 1_000_000_000f }
+    var frameWarmup by remember(tx) { mutableFloatStateOf(0f) }
+    LaunchedEffect(available, tx) {
+        if (!available) return@LaunchedEffect
+        val firstFrame = withFrameNanos { it }
+        while (true) withFrameNanos {
+            time = (it - firstFrame) / 1_000_000_000f
+            frameWarmup = if (tx.isTransmitting && !tx.micOpen) tx.micWarmupProgress else 0f
+        }
     }
     val pressScale by animateFloatAsState(if (pressed && !live) 0.94f else 1f, tween(120), label = "press")
     // Кільця й кнопка йдуть за голосом без згладжування.
     val txLevel = if (live) tx.level.toFloat() else 0f
     // Вхідний звук підсвічує кнопку зеленим.
-    val rx = smoothed(if (live) 0f else model.glow.toFloat(), rise = 150, fall = 450)
+    val rx = smoothed(if (transmitting) 0f else model.glow.toFloat(), rise = 150, fall = 450)
+    val warmup = if (warming) frameWarmup else 0f
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(290.dp), contentAlignment = Alignment.Center) {
@@ -520,6 +568,13 @@ private fun PttButton(model: RadioModel) {
                             style = Stroke((2 + 8 * (1 - phase)).dp.toPx()))
                     }
                     radialBars(tx.levels, time * 0.35f)
+                } else if (warming) {
+                    val radius = 98.dp.toPx()
+                    val style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+                    drawCircle(RadioColors.warn.copy(alpha = 0.2f), radius, style = style)
+                    drawArc(RadioColors.warn, startAngle = -90f + max(0f, warmup - 1f) * 150f,
+                        sweepAngle = 324f * warmup.coerceAtMost(1f), useCenter = false,
+                        topLeft = center - Offset(radius, radius), size = Size(2 * radius, 2 * radius), style = style)
                 } else if (available) {
                     val breath = (sin(time * 1.7f) + 1) / 2
                     drawCircle(RadioColors.lime.copy(alpha = 0.08f + 0.14f * breath + 0.35f * rx),
@@ -529,22 +584,26 @@ private fun PttButton(model: RadioModel) {
                 }
             }
             val coreScale = if (live) 0.95f + 0.1f * txLevel else pressScale
+            val accent = when { live -> RadioColors.bad; warming -> RadioColors.warn; else -> RadioColors.lime }
             DisposableEffect(Unit) { onDispose { pttCenter.value = null } }
             Box(
                 Modifier.size(176.dp)
                     .onGloballyPositioned { pttCenter.value = it.boundsInWindow().center }
                     .scale(coreScale)
                     .shadow(if (live) 38.dp else 20.dp, CircleShape,
-                        ambientColor = if (live) RadioColors.bad else RadioColors.lime,
-                        spotColor = if (live) RadioColors.bad else RadioColors.lime)
+                        ambientColor = accent, spotColor = accent)
                     .clip(CircleShape)
                     .background(Brush.radialGradient(
-                        if (live) listOf(Color(0xFFFF736B), Color(0xFFBF2E33))
-                        else listOf(androidx.compose.ui.graphics.lerp(RadioColors.surface2, RadioColors.lime, 0.45f * rx),
-                            androidx.compose.ui.graphics.lerp(RadioColors.surface, RadioColors.lime, 0.25f * rx)),
+                        when {
+                            live -> listOf(Color(0xFFFF736B), Color(0xFFBF2E33))
+                            warming -> listOf(lerp(RadioColors.surface2, accent, 0.38f * warmup.coerceAtMost(1f)),
+                                lerp(RadioColors.surface, accent, 0.2f * warmup.coerceAtMost(1f)))
+                            else -> listOf(lerp(RadioColors.surface2, accent, 0.45f * rx),
+                                lerp(RadioColors.surface, accent, 0.25f * rx))
+                        },
                         center = Offset.Zero, radius = 600f))
                     .border(1.5.dp, if (live) Color.White.copy(alpha = 0.35f)
-                        else if (available) RadioColors.lime.copy(alpha = 0.6f + 0.4f * rx) else RadioColors.border, CircleShape)
+                        else if (available) accent.copy(alpha = 0.6f + 0.4f * rx) else RadioColors.border, CircleShape)
                     .pointerInput(available) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -559,8 +618,7 @@ private fun PttButton(model: RadioModel) {
                             }
                             permissionNote = null
                             pressed = true
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            model.beginTransmit()
+                            model.beginTransmit { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
                             try {
                                 do {
                                     val event = awaitPointerEvent()
@@ -574,18 +632,20 @@ private fun PttButton(model: RadioModel) {
                             }
                         }
                     }
-                    .semantics { contentDescription = "Передача" },
+                    .semantics { contentDescription = if (warming) "Зачекайте, мікрофон ще закритий" else "Передача" },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val tint = if (live) Color.White else if (available) RadioColors.lime else RadioColors.muted.copy(alpha = 0.5f)
+                    val tint = if (live) Color.White else if (available) accent else RadioColors.muted.copy(alpha = 0.5f)
                     Icon(if (live) Icons.Filled.GraphicEq else Icons.Filled.Mic, null, tint = tint, modifier = Modifier.size(44.dp))
-                    Text(if (live) "Передаю" else "PTT", color = tint, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(when { live -> "Передаю"; warming -> "Зачекайте"; else -> "PTT" },
+                        color = tint, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
         Text(permissionNote ?: tx.lastError ?: if (available) "Утримуйте, щоб говорити" else tx.unavailableReason,
-            fontSize = 12.sp, color = RadioColors.muted.copy(alpha = 0.8f), textAlign = TextAlign.Center)
+            fontSize = 12.sp, color = RadioColors.muted.copy(alpha = if (transmitting) 0f else 0.8f),
+            textAlign = TextAlign.Center)
     }
 }
 

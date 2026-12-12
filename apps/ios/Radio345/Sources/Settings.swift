@@ -30,6 +30,9 @@ final class ConnectionSettings {
     var channel: StreamChannel {
         didSet { UserDefaults.standard.set(channel.rawValue, forKey: Self.channelKey) }
     }
+    var waitForAir = UserDefaults.standard.bool(forKey: "radio345.waitForAir") {
+        didSet { UserDefaults.standard.set(waitForAir, forKey: "radio345.waitForAir") }
+    }
 
     /// «Вдома» за Bluetooth-маячком Pi.
     var homeByBeacon = UserDefaults.standard.object(forKey: "radio345.homeByBeacon") as? Bool ?? true {

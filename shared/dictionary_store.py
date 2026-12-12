@@ -1,4 +1,4 @@
-from config import DB_PATH, DICTIONARIES_PATH
+from config import DB_PATH
 from shared.sqlite_connection import get_db
 
 from pathlib import Path
@@ -8,7 +8,7 @@ DICTIONARY_TYPES = ("callsigns", "commands", "telegram")
 DISABLED_PREFIX = "# @radio345-disabled: "
 
 _FILE_HEADER = """\
-# Словники Radio 345. Повний опис формату й приклади: deploy/templates/dictionaries.example.txt
+# Словники Radio 345 (вивантаження з бази; формат: docs/dictionaries.md).
 # Розділи: [callsigns] — позивні, [commands] — команди, [telegram] — спостереження.
 # Рядок «# @radio345-disabled: ...» — вимкнений запис; решта рядків із # — коментарі.
 """
@@ -91,7 +91,7 @@ def init_db(db_path=DB_PATH):
         db.execute("DROP TABLE IF EXISTS bot_settings")
 
 
-def import_dictionaries(source_path=DICTIONARIES_PATH, db_path=DB_PATH, *, delete_source=False):
+def import_dictionaries(source_path, db_path=DB_PATH, *, delete_source=False):
     """
     Однократно імпортує записи з єдиного файлу словників.
     Якщо будь-який словник у базі вже заповнений, імпорт зупиниться,

@@ -7,6 +7,7 @@ import socket
 import json
 from pathlib import Path
 import sqlite3
+import time
 
 import config
 from shared.paths import place
@@ -25,8 +26,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("init", "export", "reset", "restore"))
     parser.add_argument("--db", type=Path, default=Path(config.DB_PATH))
-    parser.add_argument("--file", type=Path, default=config.DICTIONARIES_PATH,
-                        help="Єдиний файл словників (типово dictionaries.txt у корені)")
+    parser.add_argument("--file", type=Path, help="init/export: файл словників (розділи [callsigns], [commands], [telegram]); reset — куди вивантажити словники")
     parser.add_argument("--backup-dir", type=Path, default=place(config.BASE_DIR, ".local-backups"))
     parser.add_argument("--delete-source", action="store_true", help="Видалити файл словників після успішного імпорту")
     parser.add_argument("--confirm-reset", action="store_true", help="Явно дозволити очищення даних із попередньою резервною копією")
@@ -34,6 +34,8 @@ def main():
                         help="restore: файл резервної копії з .local-backups/")
     parser.add_argument("--remove-admins", action="store_true", help="Також видалити адміністраторів під час reset")
     args = parser.parse_args()
+    if args.action in ("init", "export") and args.file is None:
+        parser.error("Вкажіть --file: звідки імпортувати чи куди вивантажити словники")
     try:
         if args.action == "init":
             result = initialize_database(args.db, args.file, delete_source=args.delete_source)
@@ -48,7 +50,9 @@ def main():
         else:
             if not args.confirm_reset:
                 parser.error("Для очищення потрібен --confirm-reset. Спочатку зупиніть усі служби.")
-            result = reset_database(args.db, args.file, args.backup_dir, keep_admins=not args.remove_admins)
+            # Без --file словники вивантажуються поруч із резервною копією.
+            target = args.file or args.backup_dir / time.strftime("dictionaries-before-reset-%Y%m%dT%H%M%S.txt")
+            result = reset_database(args.db, target, args.backup_dir, keep_admins=not args.remove_admins)
     except (sqlite3.Error, OSError, RuntimeError, ValueError) as exc:
         # Do not print SQLite SQL fragments or operator dictionary contents.
         if isinstance(exc, (RuntimeError, ValueError, FileExistsError)):

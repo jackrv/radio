@@ -60,7 +60,7 @@ def test_database_states(tmp_path):
 
 
 def test_telegram_needs_token_and_admin(tmp_path, monkeypatch):
-    import server.dictionary_setup as ds
+    import shared.user_store as ds
     monkeypatch.setattr(ds, "has_active_admin", lambda path: False)
     assert s.telegram_step(tmp_path / "x.db", "")["summary"] == "Бота ще не під'єднано"
     assert "адміністратора ще немає" in s.telegram_step(tmp_path / "x.db", "123:abc")["summary"]

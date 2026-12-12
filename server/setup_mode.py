@@ -44,7 +44,7 @@ def tailscale_status(run=subprocess.run) -> dict:
 
 
 def has_admin(db_path=None) -> bool:
-    from server.dictionary_setup import has_active_admin
+    from shared.user_store import has_active_admin
     return has_active_admin(db_path or config.DB_PATH)
 
 

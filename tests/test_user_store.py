@@ -136,3 +136,15 @@ def test_duplicate_and_unknown_permission(db_path):
         require_permission(
             db_path, 1001, "root.everything"
         )
+
+
+def test_active_admin_detection(tmp_path):
+    from shared.sqlite_connection import get_db
+    from shared.user_store import has_active_admin, init_users_db
+    path = tmp_path / "events.db"
+    assert has_active_admin(path) is False
+    init_users_db(path)
+    assert has_active_admin(path) is False
+    with get_db(path) as db:
+        db.execute("INSERT INTO telegram_users (user_id, role, enabled) VALUES (1, 'admin', 1)")
+    assert has_active_admin(path) is True

@@ -7,12 +7,10 @@ Mac на Apple Silicon (16 ГБ), Python 3.12, `ffmpeg`, Tailscale. Pi — [ок
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r deploy/requirements/dev.txt
-cp deploy/templates/dictionaries.example.txt dictionaries.txt      # позивні, команди, список спостереження
-.venv/bin/python -m tools.manage_database init --delete-source
 ```
 
 
-Усі налаштування — у панелі й зберігаються в базі. Токен бота й перший адміністратор —
+Усі налаштування й словники — у панелі й зберігаються в базі. Токен бота й перший адміністратор —
 Налаштування → Майстер → Telegram; звук — Служби → Стан → «Звук»; домен ngrok, Android, PTT — Налаштування → Пороги.
 Профіль `r345` — за системою (Mac — `mac-dev`, Linux — `pi`). Бот — лише на одному пристрої.
 Дайте терміналу доступ до мікрофона. Далі — [запуск](launcher.md).

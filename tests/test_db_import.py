@@ -77,7 +77,7 @@ def test_endpoint_imports_only_without_admin(setup, tmp_path, monkeypatch):
         assert client.post("/session", json={"token": key}, headers={"Origin": origin}).status_code == 204
         refused = client.post("/api/setup/database/import", content=source.read_bytes(), headers={"Origin": origin})
         assert refused.status_code == 409
-        import server.dictionary_setup as ds
+        import shared.user_store as ds
         monkeypatch.setattr(ds, "has_active_admin", lambda p: False)
         bad = client.post("/api/setup/database/import", content=b"junk" * 50, headers={"Origin": origin})
         assert bad.status_code == 422 and "SQLite" in bad.json()["detail"]

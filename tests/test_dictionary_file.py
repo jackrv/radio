@@ -1,12 +1,10 @@
 """Формат єдиного файлу словників dictionaries.txt."""
 
-from pathlib import Path
 
 import pytest
 
 from shared.dictionary_store import format_dictionary_file, parse_dictionary_file
 
-ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_sections_comments_and_disabled_entries():
@@ -50,10 +48,3 @@ def test_format_round_trip_keeps_order_and_disabled_state():
         "telegram": [("віра: 68", True)],
     }
     assert parse_dictionary_file(format_dictionary_file(entries)) == entries
-
-
-def test_shipped_template_has_all_sections_but_no_entries():
-    text = (ROOT / "deploy/templates/dictionaries.example.txt").read_text(encoding="utf-8")
-    for section in ("[callsigns]", "[commands]", "[telegram]"):
-        assert section in text
-    assert parse_dictionary_file(text) == {"callsigns": [], "commands": [], "telegram": []}

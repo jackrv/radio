@@ -93,7 +93,7 @@ def database_step(db_path):
 
 
 def telegram_step(db_path, token):
-    from server.dictionary_setup import has_active_admin
+    from shared.user_store import has_active_admin
     admin = has_active_admin(db_path)
     if not token:
         return step("telegram", "Telegram", TODO, "Бота ще не під'єднано", token=False, admin=admin)

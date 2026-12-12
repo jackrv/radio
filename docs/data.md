@@ -68,11 +68,11 @@
 ## Експорт і новий початок
 
 ```bash
-.venv/bin/python -m tools.manage_database export                  # словники → dictionaries.txt
+.venv/bin/python -m tools.manage_database export --file FILE      # словники → файл
 .venv/bin/python -m tools.manage_database reset --confirm-reset   # очистити дані
 ```
 
-`reset` робить перевірену копію й експорт словників, зберігає активних
+`reset` робить перевірену копію й експорт словників (без `--file` — у `.local-backups/`), зберігає активних
 адміністраторів (`--remove-admins` — ні), лічильники ID і offset Telegram.
 Очищуються події, навчання, словники, профілі й налаштування. Аудіо, журнали й
 старі повідомлення Telegram не видаляються. Для звичайної роботи видаляти базу

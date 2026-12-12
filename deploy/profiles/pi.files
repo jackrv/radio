@@ -35,7 +35,6 @@
 /deploy/profiles/pi.toml
 /deploy/requirements/hub.txt
 /deploy/requirements/pi.txt
-/deploy/templates/dictionaries.example.txt
 /docs/raspberry-pi.md
 /local_admin/css/archive.css
 /local_admin/css/base.css
@@ -138,7 +137,6 @@
 /server/cooldown.py
 /server/database_lifecycle.py
 /server/devices.py
-/server/dictionary_setup.py
 /server/event_processor.py
 /server/flow.py
 /server/level_meter.py

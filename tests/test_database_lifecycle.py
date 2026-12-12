@@ -98,16 +98,6 @@ def test_import_failure_rolls_back_all_categories_and_preserves_sources(tmp_path
     assert source.is_file()
 
 
-def test_shipped_template_cannot_initialize_receiver(tmp_path):
-    template = Path(__file__).resolve().parent.parent / "deploy/templates/dictionaries.example.txt"
-    source = tmp_path / "dictionaries.txt"
-    source.write_bytes(template.read_bytes())
-    with pytest.raises(ValueError, match="callsigns"):
-        initialize_database(tmp_path / "events.db", source, delete_source=True)
-    assert source.exists()
-    assert not (tmp_path / "events.db").exists()
-
-
 def test_export_never_overwrites_operator_files(setup):
     db, source = setup
     original = source.read_bytes()

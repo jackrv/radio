@@ -1,6 +1,8 @@
 """Пользователи Telegram Mini App и серверные права доступа."""
 
 from contextlib import closing
+from pathlib import Path
+import sqlite3
 
 from shared.sqlite_connection import get_db, read_only
 
@@ -142,3 +144,16 @@ def create_user(db_path, actor_id, user_id, *, role="viewer"):
             "VALUES (?,?)",
             (user_id, role),
         )
+
+
+def has_active_admin(db_path) -> bool:
+    """Чи є активний адміністратор Mini App (лише читання; немає бази чи таблиці — ні)."""
+    path = Path(db_path).resolve()
+    if not path.is_file():
+        return False
+    try:
+        with closing(read_only(path)) as db:
+            row = db.execute("SELECT COUNT(*) FROM telegram_users WHERE role='admin' AND enabled=1").fetchone()
+    except sqlite3.Error:
+        return False
+    return bool(row and row[0])

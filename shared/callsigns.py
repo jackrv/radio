@@ -1,5 +1,4 @@
 import re
-import sys
 from collections import defaultdict
 from typing import NamedTuple
 
@@ -386,16 +385,3 @@ def command_dictionary(lines):
         if len(parts)>2 and all(part.isdigit() for part in parts[1:]):
             result.code_groups[(parts[0],''.join(parts[1:]))] = tuple(parts[1:])
     return result
-
-
-if __name__ == "__main__":
-    # Швидка перевірка розділу dictionaries.txt без мікрофона:
-    #   python -m shared.callsigns commands "злива сорок два сорок два"
-    from config import DICTIONARIES_PATH
-    from shared.dictionary_store import parse_dictionary_file
-
-    sections = parse_dictionary_file(DICTIONARIES_PATH.read_text(encoding="utf-8-sig"))
-    lines = [line for line, on in sections[sys.argv[1]] if on]
-    cs = command_dictionary(lines) if sys.argv[1] == "commands" else Callsigns.from_lines(lines)
-    for name, num, score in cs.find(" ".join(sys.argv[2:])):
-        print(name, num or "", f"({score:.0f})")

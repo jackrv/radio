@@ -28,7 +28,6 @@ DB_PATH = str(place(BASE_DIR, "events.db"))
 # увесь конвеєр: без правок 84 проти 39 у Mac, коди доби 79/86 проти 75/86 (docs/reports/2026-12-11-tiny-v5.md).
 TINY_MODEL_DIR = place(BASE_DIR, ".local-models") / "whisper-tiny"
 TINY_THREADS = 2   # на Pi 2 потоки швидші за 3: RTF 0,24 проти 0,42
-DICTIONARIES_PATH = BASE_DIR / "dictionaries.txt"
 LOG_PATH = place(BASE_DIR, "radio.log")
 DIAGNOSTICS_PATH = place(BASE_DIR, "diagnostics.json")
 (BASE_DIR / DATA).mkdir(mode=0o700, exist_ok=True)

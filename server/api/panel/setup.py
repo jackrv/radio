@@ -93,7 +93,7 @@ def register(app, ctx):
 
     @app.post("/api/setup/telegram/claim")
     def telegram_claim(admin=Depends(ctx.actor)):
-        from server.dictionary_setup import has_active_admin
+        from shared.user_store import has_active_admin
         from shared.bot_settings import bot_token, new_claim
         if has_active_admin(ctx.db_path):
             raise HTTPException(409, "Адміністратор уже є")
@@ -109,7 +109,7 @@ def register(app, ctx):
         """Тіло — файл events.db. Лише на свіжій Pi (без адміністратора); поточна база — спершу в копію."""
         import os
         import tempfile
-        from server.dictionary_setup import has_active_admin
+        from shared.user_store import has_active_admin
         from shared.db_backup import create_backup
         from shared.db_import import ImportRefused, import_database
         if has_active_admin(ctx.db_path):

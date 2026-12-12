@@ -71,5 +71,5 @@ def test_bot_start_with_code_makes_first_admin(tmp_path):
     msg = {"text": f"/start {code}", "chat": {"id": 777, "type": "private"}, "from": {"id": 777, "first_name": "Тест"}}
     assert Bot()._handle_start(msg)
     assert "адміністратор" in sent[-1]
-    from server.dictionary_setup import has_active_admin
+    from shared.user_store import has_active_admin
     assert has_active_admin(db)

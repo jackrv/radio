@@ -13,6 +13,7 @@ import { useHealth } from "../health.js";
 
 const ATTENTION = "/api/attention";
 const share = v => (v == null ? "—" : `${Math.round(v * 100)} %`);
+const pctWer = v => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)} %`;
 const localDay = (shift = 0) => { const d = new Date(); d.setDate(d.getDate() + shift);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dayLabel = day => (day === localDay() ? "сьогодні" : `${day.slice(8, 10)}.${day.slice(5, 7)}`);
@@ -127,25 +128,27 @@ function Desk({ events }) {
   const delta = today?.no_edits_share != null && yesterday?.no_edits_share != null ? Math.round((today.no_edits_share - yesterday.no_edits_share) * 100) : null;
   const total = events?.counts ? events.counts.reduce((a, b) => a + b, 0) : null;
   return html`<div class="ov-hero">
-    <section class="ov-card ov-label">
+    <button type="button" class=${`ov-card ov-label${waiting ? " has" : ""}`} title=${waiting ? "Записи з позивним чи подією за добу, ще не розмічені. Клік — розмітити" : "Клік — «Розмітка»"}
+      onClick=${() => openRecordings(waiting ? { view: "radio", period: "24" } : {})}>
       <span class="stat-label">Ефір за добу</span>
-      ${waiting ? html`<div class="ov-label-main"><b class="ov-big">${num(waiting)}</b><span class="ov-label-what">чекають<br />розмітки</span>
-          <button type="button" class="accent-button" title="Записи з позивним чи подією за добу, ще не розмічені"
-            onClick=${() => openRecordings({ view: "radio", period: "24" })}>Розмітити →</button></div>`
-        : html`<div class="ov-label-main"><b class="ov-done">✓ Усе розмічено</b></div>`}
-      ${total != null && html`<span class="stat-extra">${num(total)} подій за добу</span>`}
-    </section>
+      ${waiting ? html`<span class="ov-label-main"><b class="ov-big">${num(waiting)}</b><span class="ov-label-what">чекають<br />розмітки</span></span>`
+        : html`<span class="ov-label-main"><b class="ov-done">✓ Усе розмічено</b></span>`}
+      <span class="stat-extra">${total != null && html`<span class="muted">${num(total)} подій</span>`}${total != null && waiting ? " · " : ""}${waiting ? html`<span class="ov-go">Розмітити →</span>` : ""}</span>
+    </button>
+    <${Queues} />
     <button type="button" class="ov-card ov-quality" title="Фрази, де текст збігся з еталоном слово в слово. Клік — аналіз якості" onClick=${() => navigate("quality")}>
       <span class="stat-label">Без правок сьогодні</span>
       <span class="ov-q-row"><b class="ov-big">${share(today?.no_edits_share)}</b>
         ${delta != null && html`<span class=${`ov-delta ${delta > 0 ? "up" : delta < 0 ? "down" : ""}`} title="Різниця з учорашньою часткою">${delta > 0 ? "▲" : delta < 0 ? "▼" : "="} ${Math.abs(delta)}</span>`}
+        ${today?.wer_final != null && html`<span class="ov-wer" title=${`Частка слів з помилкою у підсумковому тексті (WER) сьогодні${yesterday?.wer_final != null ? `; вчора ${pctWer(yesterday.wer_final)}` : ""}`}>
+          <small>WER</small><b>${pctWer(today.wer_final)}</b></span>`}
         <${Ring} value=${today?.no_edits_share} /></span>
       <span class="stat-extra">${[today ? `${num(today.no_edits)} з ${num(today.records)}` : "сьогодні ще не розмічено",
         yesterday ? `вчора ${share(yesterday.no_edits_share)}` : ""].filter(Boolean).join(" · ")}</span>
     </button>
     <button type="button" class=${`ov-card ov-codes${codes.length ? "" : " warn"}`} title="Коди поточної доби (змінюються о 20:00). Клік — сторінка кодів" onClick=${() => navigate("codes")}>
       <span class="stat-label">Коди доби ${day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : ""}</span>
-      ${codes.length ? html`<b class="ov-codes-list">${codes.map(code => html`<span key=${code}>${code}</span>`)}</b><span class="stat-extra">до ${w.codes.period?.[1] || ""}</span>`
+      ${codes.length ? html`<b class="ov-codes-list">${codes.map(code => html`<span key=${code}>${code}</span>`)}</b><span class="ov-codes-until">до ${w.codes.period?.[1] || ""}</span>`
         : html`<b class="ov-codes-missing">Не внесено</b><span class="stat-extra">Внести →</span>`}
     </button>
   </div>`;
@@ -368,7 +371,6 @@ export default function Overview({ active }) {
     <${Attention} />
     <div class="ov-grid">
       <div class="ov-col">
-        <${Queues} />
         <${Week} />
         ${data && html`<${Events} series=${data.events_by_hour} />`}
         ${data && html`<${Tech} data=${data} />`}

@@ -102,7 +102,11 @@
   border: 1px solid var(--border); color: var(--muted); }
 .chip-toggle.on { border-color: rgba(184, 239, 134, .45); color: var(--lime); }
 .chip-toggle.on::before { content: "✓ "; }
-.ov-queues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* Черги — стовпчиком поруч із плитками вгорі: назва ліворуч, число праворуч. */
+.ov-queues { display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.ov-queues .ov-q-tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 0 14px; min-height: 0; border-radius: var(--r-sm); }
+.ov-queues .ov-q-tile .stat-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-queues .ov-q-tile b { font-size: var(--fs-lg); }
 .ov-q-tile { display: grid; justify-items: start; gap: 2px; padding: 8px 12px; border-radius: var(--r-md); border: 1px solid var(--tile-border);
   background: var(--tile-bg); color: var(--text); font-weight: 400; text-align: left; min-height: 0; justify-content: stretch; align-content: start; }
 .ov-q-tile { position: relative; overflow: hidden; padding-left: 15px;
@@ -127,16 +131,22 @@
 @media (prefers-reduced-motion: reduce) { .live-beacon, .ov-live-row.fresh { animation: none; } }
 
 /* Розмітка · без правок · коди доби — один ряд */
-.ov-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
+.ov-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, .75fr) minmax(0, 1.5fr) auto;   /* коди — за шириною цифр */ gap: 10px; }
 .ov-hero.loading { min-height: 96px; }
 .ov-card { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 14px; border-radius: var(--r-lg); border: 1px solid var(--border);
   background: var(--surface); color: var(--text); font-weight: 400; text-align: left; justify-items: start; justify-content: stretch; }
 button.ov-card:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
 .ov-big { font-size: 30px; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
 .ov-label { border-color: var(--border); background: var(--tile-bg), var(--surface); }
-.ov-label-main { display: flex; align-items: center; gap: 12px; }
+/* Є нерозмічене — плитка жовтіє, як черги; уся плитка — перехід до розмітки. */
+.ov-label.has { border-color: rgba(240, 196, 108, .45); background: linear-gradient(160deg, rgba(240, 196, 108, .12), rgba(240, 196, 108, .02) 70%), var(--surface); }
+.ov-label.has .ov-big { color: var(--warn); }
+.ov-label .ov-go { color: var(--warn); font-weight: 600; }
+button.ov-label.has:hover { border-color: rgba(240, 196, 108, .7); }
+.ov-label-main { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+
 .ov-label-what { color: var(--muted); font-size: var(--fs-md); line-height: 1.25; }
-.ov-label-main .accent-button { margin-left: auto; }
+
 .ov-done { font-size: var(--fs-xl); color: var(--ok); padding: 6px 0; }
 .ov-q-row { justify-self: stretch; display: flex; align-items: center; gap: 12px; }
 /* Головна плитка: «без правок» — єдиний акцент сторінки. */
@@ -145,6 +155,12 @@ button.ov-card:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
 .ov-quality .ov-big { font-size: 38px; color: var(--lime); white-space: nowrap; }
 .ov-delta { font-size: var(--fs-md); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ov-delta.up { color: var(--ok); } .ov-delta.down { color: var(--warn); }
+.ov-wer { display: grid; justify-items: center; margin-left: auto; padding: 2px 10px; border-left: 1px solid rgba(184, 239, 134, .2); }
+.ov-wer small { color: var(--muted); font-size: var(--fs-label); letter-spacing: .08em; }
+.ov-wer b { font-size: var(--fs-lg); color: var(--text); font-variant-numeric: tabular-nums; }
+.ov-wer + .ov-ring { margin-left: 4px; }
+.ov-delta, .ov-wer b { white-space: nowrap; }
+@media (min-width: 1001px) and (max-width: 1350px) { .ov-quality .ov-ring { display: none; } }
 .ov-ring { width: 52px; height: 52px; margin-left: auto; flex: none; }
 .ov-ring-bg { fill: none; stroke: rgba(255, 255, 255, .08); stroke-width: 6; }
 .ov-ring-fg { fill: none; stroke: var(--lime); stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray .6s; filter: drop-shadow(0 0 4px rgba(184, 239, 134, .4)); }
@@ -152,12 +168,16 @@ button.ov-card:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
 .ov-spark { background: linear-gradient(transparent calc(100% - 1px), rgba(255, 255, 255, .12) 0); }
 .ov-spark i { flex: 1; border-radius: 3px 3px 1px 1px; background: #5e8a66; }
 .ov-spark i.today { background: var(--lime); } .ov-spark i.none { background: rgba(255, 255, 255, .08); }
-/* Коди доби — «папірець»: блакитний відтінок, коди окремими цифровими групами. */
+/* Коди доби: блакитний відтінок, коди окремими цифровими групами. */
 .ov-codes { border-color: rgba(140, 196, 255, .35);
-  background: repeating-linear-gradient(0deg, transparent 0 21px, rgba(140, 196, 255, .05) 21px 22px), linear-gradient(160deg, rgba(140, 196, 255, .1), rgba(140, 196, 255, .02) 70%), var(--surface); }
+  background: linear-gradient(160deg, rgba(140, 196, 255, .1), rgba(140, 196, 255, .02) 70%), var(--surface); }
 button.ov-codes:hover { border-color: rgba(140, 196, 255, .6); }
-.ov-codes-list { display: flex; flex-wrap: wrap; gap: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xl); color: var(--cyan); letter-spacing: .02em; padding: 2px 0; }
-.ov-codes-list span { padding: 0 6px; border-radius: var(--r-xs); background: rgba(140, 196, 255, .1); border: 1px solid rgba(140, 196, 255, .22); }
+/* Коди — звичайним шрифтом з рівними цифрами, без рамок; між кодами — тиха крапка. */
+.ov-codes-list { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; font-size: var(--fs-xl); font-weight: 700; color: #b9d7f7;
+  font-variant-numeric: tabular-nums; letter-spacing: .01em; padding: 2px 0; }
+.ov-codes .ov-codes-list { font-size: 24px; line-height: 1.2; justify-self: stretch; justify-content: center; padding: 4px 0; }
+.ov-codes-until { justify-self: end; font-size: var(--fs-xs); font-weight: 300; color: var(--muted); letter-spacing: .02em; }
+.ov-codes-list span + span::before { content: "·"; margin-right: 14px; color: rgba(140, 196, 255, .4); font-weight: 400; }
 .ov-codes.warn { border-color: rgba(240, 196, 108, .45); background: linear-gradient(160deg, rgba(240, 196, 108, .1), rgba(240, 196, 108, .02) 70%), var(--surface); }
 .ov-codes-missing { font-size: var(--fs-xl); color: var(--warn); padding: 4px 0; }
 .ov-codes.warn .stat-extra { color: var(--warn); }
@@ -167,7 +187,9 @@ button.ov-codes:hover { border-color: rgba(140, 196, 255, .6); }
   .ov-live { order: -1; }
   .ov-live-list { max-height: 420px; }
   .ov-hero { grid-template-columns: 1fr 1fr; }
-  .ov-label { grid-column: 1 / -1; }
+  .ov-label, .ov-queues { grid-column: 1 / -1; }
+  .ov-queues { grid-template-rows: none; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ov-queues .ov-q-tile { min-height: 40px; }
 }
 @media (max-width: 700px) {
   .ov-health { flex-wrap: nowrap; overflow-x: auto; padding: 8px; scrollbar-width: none; }
@@ -177,11 +199,11 @@ button.ov-codes:hover { border-color: rgba(140, 196, 255, .6); }
   .ov-live-row { grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "play time open" "play text open"; gap: 0 10px; }
   .ov-play { grid-area: play; } .ov-live-row time { grid-area: time; } .ov-live-text { grid-area: text; white-space: normal; }
   .ov-live-open, .ov-live-done { grid-area: open; }
-  .ov-queues { gap: 6px; } .ov-q-tile { padding: 6px 10px 6px 13px; }
+  .ov-queues { gap: 6px; } .ov-queues .ov-q-tile { padding: 6px 10px 6px 13px; flex-direction: column; align-items: flex-start; }
   .ov-ring { display: none; }
+  .ov-q-row { flex-wrap: wrap; row-gap: 2px; } .ov-wer { margin-left: 0; display: flex; gap: 6px; align-items: baseline; border-left: 0; padding: 0; }
   .ov-quality .ov-big { font-size: 32px; }
   .ov-play { width: 36px; height: 36px; }
-  .ov-label-main .accent-button { min-height: 44px; }
   .attention-panel .row-actions { justify-content: flex-start; }
 }
 .ov-health-item:disabled { opacity: 1; cursor: default; }

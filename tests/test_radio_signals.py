@@ -101,6 +101,15 @@ def test_steady_tone_is_not_a_ptt_melody():
     assert all(vad.get("signal") is None for _, vad in segments(pcm(silence(0.5), tone(800, 1.0), silence(1.0))))
 
 
+def test_denied_tone_cuts_phrases_and_is_its_own_record():
+    audio = pcm(silence(0.5), voice(1.5), silence(0.2), tone(600, 0.5), silence(0.2), voice(1.5))
+    assert [vad.get("signal") for _, vad in segments(audio)] == [None, "denied", None]
+
+
+def test_long_600_hz_tone_is_not_a_denial():
+    assert all(vad.get("signal") is None for _, vad in segments(pcm(silence(0.5), tone(600, 1.2), silence(1.0))))
+
+
 def make_worker(texts):
     from server.transcriber import Transcriber
     recognizer, processor = Mock(), Mock()

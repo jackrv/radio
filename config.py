@@ -119,6 +119,7 @@ VAD_LEVEL = 2
 RADIO_SIGNALS = True
 SIGNAL_PTT_TEXT = "Моя передача"
 SIGNAL_ALERT_TEXT = "Повідомлення"
+SIGNAL_DENIED_TEXT = "Відмова передачі"
 # Фрази «Вибірки» на телефонах (через кому): задаються в панелі, телефон лише обирає день.
 SELECTION_TERMS = ""
 

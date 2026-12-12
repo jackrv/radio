@@ -26,6 +26,7 @@ export const RUNTIME_LABELS = {
   TEXT_FIX_I_BEFORE_CALLSIGN: "«і» перед позивним → «я»: «Клен 700 і Клен 708»",
   SIGNAL_PTT_TEXT: "Тангента (власна передача) — текст запису",
   SIGNAL_ALERT_TEXT: "Нове повідомлення на рації — текст запису",
+  SIGNAL_DENIED_TEXT: "Відмова в передачі — текст запису",
   SELECTION_TERMS: "Фрази вибірки на телефонах",
   RADIO_SIGNALS: "Розпізнавати сигнали рації (тангента, повідомлення)",
   RECORDINGS_RETENTION_DAYS: "Зберігати аудіоархів, днів",
@@ -82,7 +83,7 @@ export const SECTIONS = [
     ["restart", "VAD_LEVEL"], ["restart", "SILENCE_END_MS"], ["restart", "MIN_SPEECH_MS"], ["restart", "MAX_SEGMENT_S"],
     ["runtime", "MIN_RMS"], ["runtime", "LIVE_MIN_RMS"], ["runtime", "RADIO_CAPTURE_PROFILE"]] },
   { id: "signals", icon: "node", title: "Сигнали рації", about: "Писк тангенти й сигнал повідомлення: окремий запис без Whisper із цим текстом. Порожньо — лише в архів.", fields: [
-    ["runtime", "RADIO_SIGNALS"], ["runtime", "SIGNAL_PTT_TEXT"], ["runtime", "SIGNAL_ALERT_TEXT"], ["runtime", "SELECTION_TERMS"]] },
+    ["runtime", "RADIO_SIGNALS"], ["runtime", "SIGNAL_PTT_TEXT"], ["runtime", "SIGNAL_ALERT_TEXT"], ["runtime", "SIGNAL_DENIED_TEXT"], ["runtime", "SELECTION_TERMS"]] },
   { id: "whisper", icon: "asr", title: "Розпізнавання (Whisper)", about: "Шматки відповіді, що відкидаються мовчки. Підказку tiny складає сама — з кодів доби.", fields: [
     ["runtime", "WHISPER_COMPRESSION_LIMIT"], ["runtime", "WHISPER_NO_SPEECH_PROB"], ["runtime", "WHISPER_NO_SPEECH_LOGPROB"]] },
   { id: "filters", icon: "check", title: "Відсів тексту", about: "Що відкидається після Whisper.", link: ["texts", "Списки фраз →"],

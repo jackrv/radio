@@ -125,8 +125,8 @@ class VADSegmenter:
         self.signals.feed(frame)
         info = self.signals.last
         from shared import radio_signals as rs
-        if sig["kind"] == "ptt":
-            # Мелодія вже вся: запис — мелодія й цей кадр, далі нова фраза.
+        if sig["kind"] in ("ptt", "denied"):
+            # Сигнал уже весь: запис — мелодія й цей кадр, далі нова фраза.
             active, done = False, True
         else:
             active = info.alert

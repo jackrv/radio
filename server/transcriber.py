@@ -270,7 +270,8 @@ class Transcriber:
         texts = self.signal_texts
         if texts is None:
             import config
-            texts = {"ptt": config.SIGNAL_PTT_TEXT, "alert": config.SIGNAL_ALERT_TEXT}
+            texts = {"ptt": config.SIGNAL_PTT_TEXT, "alert": config.SIGNAL_ALERT_TEXT,
+                     "denied": config.SIGNAL_DENIED_TEXT}
         text = (texts.get(signal) or "").strip()
         runtime.count(f"asr.signal_{signal}")
         note(radio_signal=signal, signal_repeats=vad.get("repeats"), raw_text=text)

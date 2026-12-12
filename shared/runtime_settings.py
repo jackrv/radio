@@ -40,6 +40,7 @@ FIELDS = {
     # Вільний текст (str без варіантів): (str, None, макс. довжина).
     "SIGNAL_PTT_TEXT": (str, None, 60),
     "SIGNAL_ALERT_TEXT": (str, None, 60),
+    "SIGNAL_DENIED_TEXT": (str, None, 60),
     "SELECTION_TERMS": (str, None, 3030),
     # Служби: архів, коди доби, сигнали, iPhone і Mini App (не розпізнавання).
     "RECORDINGS_RETENTION_DAYS": (int, 1, 365),

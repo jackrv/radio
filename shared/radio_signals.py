@@ -3,6 +3,7 @@
 - ``ptt`` — натискання тангенти: мелодія ~160 мс із чотирьох нот по ~40 мс —
   787, 525, 787, 650 Гц (у кожної сильна друга гармоніка). Мелодія завжди та сама й
   не залежить від того, скільки тримали тангенту; сама вона й розрізає фрази.
+- ``denied`` — відмова в передачі: рівний тон 600 Гц ~0,5 с без гармонік.
 - ``alert`` — нове повідомлення на рації: ~0,5 с тонів 1500/2000 Гц, що чергуються
   по 60 мс; повторюється кожні ~1,5 с, доки його не скасують на рації.
 
@@ -15,7 +16,7 @@ import re
 
 import numpy as np
 
-KINDS = ("ptt", "alert")
+KINDS = ("ptt", "alert", "denied")
 
 TONE_MIN_RMS = 0.05        # сигнали гучні (~0,28); тихі тональні кадри — не наші
 TONE_SHARE = 0.6           # частка енергії (>200 Гц) у трьох найсильніших піках
@@ -25,6 +26,9 @@ ALERT_START_FRAMES = 6     # ~180 мс поспіль
 ALERT_END_MS = 3000        # без нового повтору стільки — серію закінчено
 SPEECH_BREAK_MS = 300      # мовлення під час серії повідомлення — серію закрито
 MAX_SIGNAL_S = 180
+DENIED_HZ = 600
+DENIED_TOL_HZ = 40
+DENIED_FRAMES = (12, 23)   # ~0,36–0,7 с поспіль; довший тон — не відмова
 
 # Після мелодії, доки тримають тангенту, рація дає імпульси кожні 60 мс (слоти DMR):
 # VAD бачить у них мовлення, тож нарізка їх відкидає (shared/vad.py).
@@ -46,13 +50,13 @@ MELODY_HISTORY = 40        # кроків (400 мс) — мелодія ~16
 
 
 class Frame:
-    __slots__ = ("rms", "tonal", "alert", "hum", "speechlike")
+    __slots__ = ("rms", "tonal", "alert", "denied", "hum", "speechlike")
 
 
 def analyze(frame, sample_rate):
     raw = np.frombuffer(frame, dtype=np.int16).astype(np.float32) / 32768.0
     out = Frame()
-    out.tonal = out.alert = out.hum = out.speechlike = False
+    out.tonal = out.alert = out.denied = out.hum = out.speechlike = False
     if raw.size < 64:
         out.rms = 0.0
         return out
@@ -86,6 +90,7 @@ def analyze(frame, sample_rate):
     # Основний тон чи гармоніка (3000 = 2×1500).
     out.alert = any(abs(main - f) <= ALERT_TOL_HZ or abs(main - 2 * f) <= 2 * ALERT_TOL_HZ for f in ALERT_HZ) \
         and any(abs(p - f) <= ALERT_TOL_HZ for p in peaks for f in ALERT_HZ)
+    out.denied = not out.alert and abs(main - DENIED_HZ) <= DENIED_TOL_HZ
     return out
 
 
@@ -124,12 +129,13 @@ class SignalDetector:
         self.sample_rate = sample_rate
         self.notes = MelodyNotes(sample_rate)
         self.alert_run = 0
+        self.denied_run = 0
         self.frame_no = 0
         self.history = collections.deque(maxlen=MELODY_HISTORY)   # (символ, № кадру)
         self.last = None
 
     def reset(self):
-        self.alert_run = 0
+        self.alert_run = self.denied_run = 0
         self.history.clear()
 
     def feed(self, frame):
@@ -141,6 +147,14 @@ class SignalDetector:
         if self.alert_run == ALERT_START_FRAMES:
             self.history.clear()
             return "alert", ALERT_START_FRAMES
+        # Відмова: рівний тон скінчився й тривав, скільки треба.
+        if info.denied:
+            self.denied_run += 1
+        else:
+            run, self.denied_run = self.denied_run, 0
+            if DENIED_FRAMES[0] <= run <= DENIED_FRAMES[1]:
+                self.history.clear()
+                return "denied", run + 1
         self.history.extend((note, self.frame_no) for note in self.notes(source))
         text = "".join(note for note, _ in self.history)
         # Мелодія скінчилася: після останньої ноти вже є інший символ.

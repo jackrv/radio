@@ -151,7 +151,8 @@ def build_transcriber(
         template_text.DOUBLE_OVER = values["TEXT_FIX_DOUBLE_OVER"]
         template_text.JOIN_NUMBERS = values["TEXT_FIX_JOIN_NUMBERS"]
         template_text.I_BEFORE_CALLSIGN = values["TEXT_FIX_I_BEFORE_CALLSIGN"]
-        worker.signal_texts = {"ptt": values["SIGNAL_PTT_TEXT"], "alert": values["SIGNAL_ALERT_TEXT"]}
+        worker.signal_texts = {"ptt": values["SIGNAL_PTT_TEXT"], "alert": values["SIGNAL_ALERT_TEXT"],
+                              "denied": values["SIGNAL_DENIED_TEXT"]}
         # Служби: година кодів доби — тут же; строк і обсяг архіву — для наступного очищення.
         from shared.runtime_settings import apply_config
         apply_config(values, config)

@@ -50,6 +50,9 @@ class EventProcessor:
 
         from shared.recording_trace import note
         note(predicted_recipient=fmt(analysis.recipient), predicted_sender=fmt(analysis.sender), roles_parsed=True)
+        if analysis.repeated_commands:
+            note(commands_repeated=True)
+            runtime.count("text.commands_repeated")
         if text != original:
             note(final_text=text)
 
@@ -144,6 +147,8 @@ class EventProcessor:
                 shown = text
                 try:
                     commands_str = fmt_spoken(cmd_found, analysis.partial_commands)
+                    if analysis.repeated_commands:
+                        commands_str += " ⚠ перевірте команди: блок повторено тричі"
                 except Exception:
                     self.log.exception("Не вдалося оформити рядок команд; надсилаю без нього")
                     commands_str = cmd_str

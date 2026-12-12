@@ -332,6 +332,7 @@ function EditorImpl({ item: initial, active, codes, api }) {
       <${CopyChip} text=${it.id.slice(0, 8)} value=${it.id} what="ID запису" />
       ${no && html`<${CopyChip} text=${`№${no}`} value=${no} what="Номер події" />`}
       ${api.doubtful(it) && html`<span class="chip warn" title="Whisper найменш упевнений (нижня чверть) — уважно прослухайте">сумнівно</span>`}
+      ${data.commands_repeated && html`<span class="chip warn" title="Один блок команди повторено тричі й більше: модель могла підмінити почуті команди вивченою — прослухайте">перевірте команди</span>`}
       ${(signal.clipping_ratio || 0) >= 0.001 && html`<span class="chip bad" title=${`Частка звуку в стелі АЦП; пік ${fix(signal.peak, 2)}. Тихіше рацію чи далі мікрофон`}>перегруз ${pct(signal.clipping_ratio)}</span>`}
       <span class="rec-head-side"><${TelegramRecall} item=${it} onChange=${t => setItem(x => ({ ...x, telegram: t }))} /></span>
     </header>

@@ -24,8 +24,10 @@ _PROTECTED=re.compile(r'\b\d+[:./-]\d+(?:[:./-]\d+)?\b|\bhttps?://|\b(?:19|20)\d
 def infer_transmission_boundaries(text,callsigns):
     """Лише завершений обмін із новим іменним заголовком та змістовним продовженням.
 
-    «Прийом» усередині речення, повтор самого позивного, цитата або голий номер
-    не є достатньою підставою. Це текстова гіпотеза, а не діаризація аудіо.
+    «Прийом» усередині речення, повтор самого позивного чи цитата не є достатньою
+    підставою. Змістом після заголовка є й самі цифри («Клен 12, 34 56, прийом»):
+    на розміченому архіві 12.12.2026 це дало 17 із 24 меж замість 8, зайвих — 0.
+    Це текстова гіпотеза, а не діаризація аудіо.
     """
     if callsigns is None or _PROTECTED.search(text):return text
     names={basic_normalize(n).translate(FOLD) for n in (*callsigns.names,*dictionary_address_forms(callsigns.names))}
@@ -48,7 +50,7 @@ def infer_transmission_boundaries(text,callsigns):
         if q+1<len(words) and words[q] in names and words[q+1].isdigit():body=q+2
         close=next((j for j in range(body,len(words)) if words[j]=='прийом'),None)
         if close is None:continue
-        if not any(not words[j].isdigit() and words[j] not in names and words[j] not in {'я','прийом'}
+        if not any(words[j] not in names and words[j] not in {'я','прийом'}
                    for j in range(body,close)):continue
         boundaries.append((tokens[i].end(),tokens[i+1].start()))
         start=tokens[i+1].start()

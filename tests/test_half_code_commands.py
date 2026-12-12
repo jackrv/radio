@@ -54,3 +54,13 @@ def test_zero_without_continuation_is_completed_only_for_unique_zero_code():
         result = analyze_text(raw, cs, commands, watch, set(), Mock())
         assert not result.partial_commands, raw          # кілька кодів на нуль / «0» сам код / інші цифри
     assert "11" not in analyze_text("грімна, прийом", cs, commands, watch, set(), Mock()).text
+
+
+def test_a_command_block_heard_three_times_is_flagged_not_changed():
+    cs, watch = Callsigns.from_lines(["клен: 12"]), Callsigns.from_lines([])
+    commands = command_dictionary(["злива 4242", "дощ 2626"])
+    text = "Клен 12, злива 42 42, злива 42 42, злива 42 42, прийом"
+    result = analyze_text(text, cs, commands, watch, set(), Mock())
+    assert result.repeated_commands == {("злива", "4242")}
+    twice = analyze_text("Клен 12, злива 42 42, злива 42 42, дощ 26 26, прийом", cs, commands, watch, set(), Mock())
+    assert twice.repeated_commands == frozenset()

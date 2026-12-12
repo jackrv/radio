@@ -73,3 +73,8 @@ def test_formatting_never_changes_recipient_metadata_or_rejection(monkeypatch):
     original = analysis.analyze_text(text, CS, COMMANDS, watch, set(), Mock())
     for field in ('callsigns', 'commands', 'watch', 'recipient', 'sender', 'rejected', 'partial_commands'):
         assert getattr(formatted, field) == getattr(original, field)
+
+
+def test_digits_after_a_new_header_are_a_reply():
+    text='Клен 12, прийнято, прийом. Дуб 56, 34 78, прийом'
+    assert infer_transmission_boundaries(text,CS)=='Клен 12, прийнято, прийом / Дуб 56, 34 78, прийом'

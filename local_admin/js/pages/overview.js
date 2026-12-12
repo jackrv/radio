@@ -228,7 +228,7 @@ function Live({ active, day }) {
   // Нові рядки спалахують; перше завантаження — без спалаху.
   const fresh = new Set(items && seen.current ? items.filter(i => !seen.current.has(i.id)).map(i => i.id) : []);
   useEffect(() => { if (items) seen.current = new Set(items.map(i => i.id)); });
-  const who = day?.length ? day.map(c => ({ name: c.name, n: c.count })) : items ? onAir(items) : [];
+  const who = day?.length ? day.map(c => ({ name: c.name.replace(/^\p{Ll}/u, ch => ch.toUpperCase()), n: c.count })) : items ? onAir(items) : [];
   return html`<section class="panel ov-live">
     <div class="panel-head"><h2><span class="live-beacon" aria-hidden="true"></span>Ефір зараз</h2>
       <button type="button" class=${`chip-toggle${all ? "" : " on"}`} aria-pressed=${!all} title="Ховати записи без тексту (шум, порожні)" onClick=${toggle}>лише фрази</button></div>
@@ -267,10 +267,11 @@ function Week() {
   const byDay = Object.fromEntries((w.quality || []).map(d => [d.day, d]));
   const week = Array.from({ length: 7 }, (_, i) => byDay[localDay(i - 6)] || { day: localDay(i - 6) });
   const any = week.some(d => d.records);
-  // Лінія WER поверх стовпчиків: шкала до найбільшого значення тижня (не менше 20 %).
+  // Лінія WER поверх стовпчиків, вісь перевернута: як і стовпчики, вгору — краще (WER менший).
+  // Шкала до найбільшого значення тижня (не менше 20 %).
   const wers = week.map(d => (d.records && d.wer_final != null ? d.wer_final : null)), top = Math.max(0.2, ...wers.filter(v => v != null));
-  const points = wers.map((v, i) => (v == null ? null : `${i + 0.5},${(1 - v / top) * 100}`)).filter(Boolean).join(" ");
-  return html`<${Panel} title="Без правок за тиждень" actions=${html`<span class="ov-legend">${points && html`<span class="ov-legend-wer">WER</span>`}<button type="button" class="link-button small" onClick=${() => navigate("quality")}>Якість →</button></span>`}>
+  const points = wers.map((v, i) => (v == null ? null : `${i + 0.5},${(v / top) * 100}`)).filter(Boolean).join(" ");
+  return html`<${Panel} title="Без правок за тиждень" actions=${html`<span class="ov-legend">${points && html`<span class="ov-legend-wer" title="Лінія WER перевернута: вище — менше помилок, як і в стовпчиках">WER ↓</span>`}<button type="button" class="link-button small" onClick=${() => navigate("quality")}>Якість →</button></span>`}>
     ${any ? html`<div class="ov-week">
       ${points && html`<svg class="ov-week-wer" viewBox="0 0 7 100" preserveAspectRatio="none" aria-hidden="true"><polyline points=${points} /></svg>`}
       ${week.map(d => html`<div key=${d.day} class=${`ov-week-day${d.day === localDay() ? " today" : ""}`}

@@ -82,7 +82,7 @@
 @keyframes live-fresh { 0% { background: rgba(184, 239, 134, .2); box-shadow: inset 3px 0 0 var(--lime); } 100% { background: transparent; box-shadow: none; } }
 .ov-live-gap { display: flex; align-items: center; gap: 10px; margin: 2px 8px; color: var(--muted); font-size: var(--fs-label); letter-spacing: .04em; }
 .ov-live-gap::before, .ov-live-gap::after { content: ""; flex: 1; border-top: 1px dashed #2c3d4f; }
-.ov-who { display: flex; gap: 6px; margin: 0 0 6px; overflow: hidden; flex-wrap: wrap; max-height: 26px; }
+.ov-who { flex: none; display: flex; gap: 6px; margin: 0 0 6px; overflow: hidden; flex-wrap: wrap; max-height: 26px; }
 .ov-who-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--r-pill); font-size: var(--fs-sm);
   font-weight: 600; color: var(--hue); border: 1px solid color-mix(in srgb, var(--hue) 35%, transparent);
   background: color-mix(in srgb, var(--hue) 9%, transparent); white-space: nowrap; }

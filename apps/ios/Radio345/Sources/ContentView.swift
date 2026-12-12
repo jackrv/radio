@@ -10,8 +10,8 @@ extension Color {
     static let radioOk = Color(red: 0.498, green: 0.847, blue: 0.643)
     static let radioWarn = Color(red: 0.941, green: 0.769, blue: 0.424)
     static let radioBad = Color(red: 1.0, green: 0.561, blue: 0.561)
-    /// Передача в ефір: чистий червоний (radioBad — світлий, для помилок, на хвилях виглядав рожевим).
-    static let radioOnAir = Color(red: 1.0, green: 0.271, blue: 0.227)
+    /// Передача в ефір: теплий червоний у тон салатовому (radioBad — світлий, для помилок, виглядав рожевим).
+    static let radioOnAir = Color(red: 1.0, green: 0.420, blue: 0.341)
     static let radioText = Color(red: 0.957, green: 0.969, blue: 0.984)
 }
 
@@ -434,6 +434,23 @@ final class WaveRetract {
     }
 }
 
+/// Пружина для кілець довкола PTT: стискаються при натисканні й відскакують після відпускання
+/// (клас: змінюється під час малювання без нового рендеру).
+final class RingPress {
+    private var value = 0.0
+    private var velocity = 0.0
+    private var last: TimeInterval?
+
+    func step(target: Double, now: TimeInterval) -> Double {
+        let dt = min(0.05, max(0, now - (last ?? now)))
+        last = now
+        let stiffness = 600.0, damping = 2 * 0.55 * stiffness.squareRoot()
+        velocity += (stiffness * (target - value) - damping * velocity) * dt
+        value += velocity * dt
+        return value
+    }
+}
+
 /// Час і плавний розмах хвилі між кадрами (клас: змінюється під час малювання без нового рендеру).
 final class WaveMotion {
     private var start: TimeInterval?
@@ -461,6 +478,7 @@ struct PTTButton: View {
     @State private var receive = 0.0
     @State private var voice = PttVoiceMotion()
     @State private var bottom = WaveRetract()
+    @State private var ringPress = RingPress()
 
     private var available: Bool { model.transmitter.isAvailable }
     private var transmitting: Bool { pressed && model.transmitter.isTransmitting }
@@ -475,24 +493,26 @@ struct PTTButton: View {
                 let warmup = warming ? model.transmitter.micWarmupProgress : 0
                 let accent: Color = live ? .radioOnAir : (warming ? .radioWarn : .radioLime)
                 ZStack {
-                    if live {
-                        // Хвиля й круги — у ширшому полотні позаду (на всю ширину екрана), див. background.
-                        Color.clear.frame(width: 1, height: 1)
-                    } else if warming {
-                        // Паузу показує хвиля, що виростає від кнопки (полотно позаду).
-                        Color.clear.frame(width: 1, height: 1)
-                    } else if available {
+                    // Дихаючі кільця лишаються в усіх станах і беруть колір стану (спокій → підготовка → ефір).
+                    // Натискання: кільця з пружиною стискаються до кнопки й яскравішають, після відпускання — назад.
+                    // Хвиля й круги від складів — у ширшому полотні позаду, див. background.
+                    if available {
                         let breath = (sin(t * 1.7) + 1) / 2
+                        let press = ringPress.step(target: pressed ? 1 : 0, now: t)
+                        let ringColor: Color = live ? .radioOnAir : (warming ? .radioWarn : .radioLime)
+                        let inner = 200 + 10 * breath + 12 * receive - 14 * press
+                        let outer = 232 + 14 * breath - 36 * press
                         Circle()
-                            .stroke(Color.radioLime.opacity(0.08 + 0.14 * breath + 0.35 * receive), lineWidth: 10)
-                            .frame(width: 200 + 10 * breath + 12 * receive, height: 200 + 10 * breath + 12 * receive)
+                            .stroke(ringColor.opacity(0.08 + 0.14 * breath + 0.35 * receive + 0.25 * press), lineWidth: 10)
+                            .frame(width: inner, height: inner)
                         Circle()
-                            .stroke(Color.radioLime.opacity(0.05 + 0.06 * (1 - breath)), lineWidth: 1)
-                            .frame(width: 232 + 14 * breath, height: 232 + 14 * breath)
+                            .stroke(ringColor.opacity(0.05 + 0.06 * (1 - breath) + 0.15 * press), lineWidth: 1)
+                            .frame(width: outer, height: outer)
                     }
 
                     Circle()
-                        .fill(RadialGradient(colors: live ? [Color(red: 1, green: 0.45, blue: 0.42), Color(red: 0.75, green: 0.18, blue: 0.2)]
+                        // Під час передачі кнопка залита червоним ефіру, напис білий.
+                        .fill(RadialGradient(colors: live ? [Color.radioOnAir, Color(red: 0.722, green: 0.251, blue: 0.184)]
                                                           : [Color.radioSurface2, Color.radioSurface],
                                              center: .topLeading, startRadius: 10, endRadius: 220))
                         .overlay {

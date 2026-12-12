@@ -154,8 +154,8 @@ object RadioColors {
     val ok = Color(0xFF7FD8A4)
     val warn = Color(0xFFF0C46C)
     val bad = Color(0xFFFF8F8F)
-    /** Передача в ефір: чистий червоний (bad — світлий, для помилок, на хвилях виглядав рожевим). */
-    val onAir = Color(0xFFFF453A)
+    /** Передача в ефір: теплий червоний у тон салатовому (bad — світлий, для помилок, виглядав рожевим). */
+    val onAir = Color(0xFFFF6B57)
     val text = Color(0xFFF4F7FB)
 }
 
@@ -643,6 +643,10 @@ private fun PttButton(model: RadioModel) {
         }
     }
     val pressScale by animateFloatAsState(if (pressed && !live) 0.94f else 1f, tween(120), label = "press")
+    val ringPress by animateFloatAsState(if (pressed) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "ringPress")
+    val ringColor by androidx.compose.animation.animateColorAsState(
+        when { live -> RadioColors.onAir; warming -> RadioColors.warn; else -> RadioColors.lime }, tween(220), label = "ringColor")
     // Кільця й кнопка йдуть за голосом без згладжування.
     val txLevel = if (live) tx.level.toFloat() else 0f
     // Вхідний звук підсвічує кнопку зеленим.
@@ -664,16 +668,15 @@ private fun PttButton(model: RadioModel) {
             Canvas(Modifier.fillMaxSize()) {
                 val level = txLevel
                 val core = 88.dp.toPx()
-                if (live) {
-                    // Хвиля й круги — у ширшому полотні позаду (на всю ширину екрана).
-                } else if (warming) {
-                    // Паузу показує хвиля, що виростає від кнопки (полотно позаду).
-                } else if (available) {
+                // Дихаючі кільця лишаються в усіх станах і беруть колір стану (спокій → підготовка → ефір).
+                // Натискання: кільця з пружиною стискаються до кнопки й яскравішають, після відпускання — назад.
+                // Хвиля й круги від складів — у ширшому полотні позаду.
+                if (available) {
                     val breath = (sin(time * 1.7f) + 1) / 2
-                    drawCircle(RadioColors.lime.copy(alpha = 0.08f + 0.14f * breath + 0.35f * rx),
-                        radius = (100 + 5 * breath + 6 * rx).dp.toPx(), style = Stroke(10.dp.toPx()))
-                    drawCircle(RadioColors.lime.copy(alpha = 0.05f + 0.06f * (1 - breath)),
-                        radius = (116 + 7 * breath).dp.toPx(), style = Stroke(1.dp.toPx()))
+                    drawCircle(ringColor.copy(alpha = (0.08f + 0.14f * breath + 0.35f * rx + 0.25f * ringPress).coerceIn(0f, 1f)),
+                        radius = (100 + 5 * breath + 6 * rx - 7 * ringPress).dp.toPx(), style = Stroke(10.dp.toPx()))
+                    drawCircle(ringColor.copy(alpha = (0.05f + 0.06f * (1 - breath) + 0.15f * ringPress).coerceIn(0f, 1f)),
+                        radius = (116 + 7 * breath - 18 * ringPress).dp.toPx(), style = Stroke(1.dp.toPx()))
                 }
             }
             val coreScale = if (live) 0.95f + 0.1f * txLevel else pressScale
@@ -688,7 +691,8 @@ private fun PttButton(model: RadioModel) {
                     .clip(CircleShape)
                     .background(Brush.radialGradient(
                         when {
-                            live -> listOf(Color(0xFFFF736B), Color(0xFFBF2E33))
+                            // Під час передачі кнопка залита червоним ефіру, напис білий.
+                            live -> listOf(RadioColors.onAir, Color(0xFFB8402F))
                             warming -> listOf(lerp(RadioColors.surface2, accent, 0.38f * warmup.coerceAtMost(1f)),
                                 lerp(RadioColors.surface, accent, 0.2f * warmup.coerceAtMost(1f)))
                             else -> listOf(lerp(RadioColors.surface2, accent, 0.45f * rx),

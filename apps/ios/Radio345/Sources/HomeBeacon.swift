@@ -13,6 +13,9 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
     private let onStatus: (HomeBeaconStatus) -> Void
     private let identifier = "radio345.home"
     private static let hysteresis = 6
+    /// Скільки секунд без маячка, поки застосунок не спить, означає «пішов з дому».
+    /// Подію виходу iOS шле пізно (≈ 30 с на екрані, хвилини у фоні), а вдома звук вимкнено.
+    static let lostAfter: TimeInterval = 15
 
     private var uuid: UUID?
     private var threshold: Int?
@@ -23,6 +26,9 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
     private var ranging: CLBeaconIdentityConstraint?
     private var filteredRSSI: Double?
     private var lastSample: TimeInterval?
+    private var rangingSince: TimeInterval?
+    /// Застосунок сам не чує маячка понад lostAfter, хоча iOS ще вважає, що ми в зоні.
+    private var lost = false
     private var inside = false
     private var present = false
     private var status = HomeBeaconStatus.off
@@ -82,7 +88,7 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
                 if !CLLocationManager.isMonitoringAvailable(for: CLBeaconRegion.self) {
                     next = .unavailable
                 } else {
-                    next = inside || lastSample != nil ? .visible : .searching
+                    next = (inside && !lost) || lastSample != nil ? .visible : .searching
                 }
             }
         }
@@ -93,7 +99,7 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
 
     /// Рішення «Вдома»: у зоні маячка й (якщо задано поріг) із достатнім сигналом.
     private func evaluate() {
-        guard inside, alwaysAuthorized else {
+        guard inside, alwaysAuthorized, !lost else {
             setPresence(false)
             return
         }
@@ -123,7 +129,8 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
         // У фоні міряємо, поки грає ефір (застосунок не спить), або кілька секунд після входу в зону.
         let awake = foreground || listening || entryProbe != nil
         let canRange = authorized && awake && CLLocationManager.isRangingAvailable()
-        let needed = (calibrating && foreground) || (threshold != nil && inside)
+        // У зоні міряємо завжди, коли можна: так помічаємо вихід раніше за iOS.
+        let needed = (calibrating && foreground) || inside
         let wanted = canRange && needed ? uuid : nil
         if ranging?.uuid == wanted {
             if let filteredRSSI, calibrating { onSignal(Int(filteredRSSI.rounded())) }
@@ -132,6 +139,7 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
         if let ranging { manager.stopRangingBeacons(satisfying: ranging) }
         clearSignal()
         ranging = wanted.map { CLBeaconIdentityConstraint(uuid: $0) }
+        rangingSince = ranging == nil ? nil : ProcessInfo.processInfo.systemUptime
         if let ranging { manager.startRangingBeacons(satisfying: ranging) }
     }
 
@@ -198,6 +206,7 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
 
     private func leaveRegion() {
         inside = false
+        lost = false
         cancelProbe()
         clearSignal()
         refreshRanging()
@@ -214,13 +223,18 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
         guard ranging?.uuid == constraint.uuid else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard let sample = beacons.map(\.rssi).filter({ $0 < 0 }).max() else {
-            if let lastSample, now - lastSample >= 10 {
+            if let since = lastSample ?? rangingSince, now - since >= Self.lostAfter {
                 clearSignal()
+                if inside, !lost {
+                    lost = true
+                    evaluate()
+                }
                 updateStatus()
             }
             return
         }
         lastSample = now
+        lost = false
         let next = filteredRSSI.map { $0 + (Double(sample) - $0) / 4 } ?? Double(sample)
         filteredRSSI = next
         if calibrating { onSignal(Int(next.rounded())) }

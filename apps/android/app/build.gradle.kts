@@ -34,8 +34,8 @@ android {
         applicationId = "ua.radio345"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         ndk { abiFilters += tailnetAbis }
         buildConfigField("String", "RADIO345_HOST", "\"$radioHost\"")
         buildConfigField("int", "RADIO345_PORT", radioPort.toString())

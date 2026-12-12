@@ -280,7 +280,12 @@ private fun TopBar(model: RadioModel, openSettings: () -> Unit) {
         RoundIcon(if (model.atHome) Icons.Filled.Home else Icons.Outlined.Home, model.atHome,
             if (model.atHome) "Вдома, звук вимкнено" else "Вдома") { model.atHome = !model.atHome }
         Spacer(Modifier.width(10.dp))
-        RoundIcon(Icons.Outlined.Settings, false, "Налаштування", openSettings)
+        Box {
+            RoundIcon(Icons.Outlined.Settings, false, "Налаштування", openSettings)
+            // Крапка: на Pi новіша версія застосунку.
+            if (model.update.available != null) Box(Modifier.align(Alignment.TopEnd).size(10.dp)
+                .clip(CircleShape).background(RadioColors.lime))
+        }
     }
 }
 
@@ -907,7 +912,29 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
         Section(header = "Інше") {
             if (!settings.isGuest) NavRow("Фрази для вибірки", phrasesSummary(settings.selectionTerms)) { page = "phrases" }
             NavRow("Підключення", connectionSummary(model)) { page = "connection" }
+            UpdateRow(model)
         }
+    }
+}
+
+/** Версія застосунку; коли на Pi новіший APK — рядок оновлення. */
+@Composable
+private fun UpdateRow(model: RadioModel) {
+    val update = model.update
+    LaunchedEffect(Unit) { model.checkUpdate(force = true) }
+    val release = update.available
+    Column(Modifier.fillMaxWidth().heightIn(min = 40.dp)
+        .clickable(enabled = release != null && !update.busy) { model.installUpdate() },
+        verticalArrangement = Arrangement.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (release != null) "Є оновлення" else "Версія",
+                color = if (release != null) RadioColors.lime else RadioColors.text, fontSize = 15.sp,
+                modifier = Modifier.weight(1f))
+            Text(if (release != null) "${BuildConfig.VERSION_NAME} → ${release.versionName}" else BuildConfig.VERSION_NAME,
+                color = RadioColors.muted, fontSize = 14.sp)
+            if (release != null) Text("  ›", color = RadioColors.muted, fontSize = 18.sp)
+        }
+        update.status?.let { Text(it, color = RadioColors.muted, fontSize = 12.sp) }
     }
 }
 

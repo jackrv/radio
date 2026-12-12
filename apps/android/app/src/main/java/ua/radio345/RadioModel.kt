@@ -74,6 +74,7 @@ class RadioModel(private val context: Context) {
     val transmitter = Transmitter(http, prefs)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val tailnet = EmbeddedTailscale(context, scope)
+    val update = AppUpdate(context, http, scope)
     internal var activationStatus by mutableStateOf<String?>(null)
         private set
     internal var activatingAndroid by mutableStateOf(false)
@@ -599,6 +600,7 @@ class RadioModel(private val context: Context) {
             streamPlayer?.muted = atHome || transmitter.isTransmitting
             updateNowPlaying()
         }
+        checkUpdate()
         if (settings.isGuest) {
             acceptRadioMessages(response.radioMessages)
             transmitter.serverEnabled = response.transmit ?: false
@@ -745,6 +747,11 @@ class RadioModel(private val context: Context) {
         replayPlayer = null
         replayingId = null
     }
+
+    /** Pi відповів — заодно дізнаємося, чи є новіший APK (не частіше ніж раз на пів години). */
+    fun checkUpdate(force: Boolean = false) = update.check(receiverUrl("/app/android", Receiver.PI), force)
+
+    fun installUpdate() = update.install(receiverUrl("/app/android.apk", Receiver.PI))
 
     private fun receiverUrl(path: String, source: Receiver, query: List<Pair<String, String>> = emptyList()): String? =
         if (settings.useEmbeddedTailscale) tailnet.gateway?.let { buildUrl(it, path, query) }

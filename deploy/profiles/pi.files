@@ -65,7 +65,6 @@
 /local_admin/js/main.js
 /local_admin/js/media.js
 /local_admin/js/onair.js
-/local_admin/js/onair.js
 /local_admin/js/page.js
 /local_admin/js/pages/activity.js
 /local_admin/js/pages/backups.js
@@ -193,6 +192,7 @@
 /shared/alias_candidates.py
 /shared/analyzer.py
 /shared/android_enrollment.py
+/shared/app_update.py
 /shared/archive_event_sync.py
 /shared/archive_inventory.py
 /shared/archive_learning.py

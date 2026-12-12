@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shutil
 import time
@@ -465,3 +466,29 @@ def test_start_burst_covers_phrase_from_its_start(monkeypatch):
     assert stream.start_burst_s() == pytest.approx(2.7)
     now[0] += 10.0  # фраза давно почалася: звичайний запас
     assert stream.start_burst_s() == rs.LIVE_BURST_S
+
+
+def test_android_update_served_to_listeners(tmp_path):
+    apk = tmp_path / "radio345.apk"
+    stream = rs.RadioStream(sample_rate=SR, host="127.0.0.1", port=0, android_apk=apk).start()
+    try:
+        base = "http://127.0.0.1:%d" % stream._server.server_address[1]
+        with pytest.raises(urllib.error.HTTPError) as missing:
+            urllib.request.urlopen(base + "/app/android", timeout=5)
+        assert missing.value.code == 404
+        apk.write_bytes(b"synthetic APK")
+        (tmp_path / "radio345.apk.json").write_text('{"versionCode": 7, "versionName": "1.6"}')
+        stream.peers.is_owner = lambda address: False
+        stream.peers.is_listener = lambda address: True
+        info = json.load(urllib.request.urlopen(base + "/app/android", timeout=5))
+        assert info == {"versionCode": 7, "versionName": "1.6", "size": 13,
+                        "sha256": hashlib.sha256(b"synthetic APK").hexdigest()}
+        body = urllib.request.urlopen(base + "/app/android.apk", timeout=5)
+        assert body.headers["Content-Type"] == "application/vnd.android.package-archive"
+        assert body.read() == b"synthetic APK"
+        stream.peers.is_listener = lambda address: False
+        with pytest.raises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(base + "/app/android.apk", timeout=5)
+        assert denied.value.code == 403
+    finally:
+        stream.stop()

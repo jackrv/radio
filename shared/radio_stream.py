@@ -24,7 +24,9 @@ import select
 import socket
 
 from shared.home_beacon import published_path, read_uuid
+from shared.app_update import release
 from shared.listener_sessions import ListenerSessions
+from shared.paths import place
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -539,7 +541,8 @@ class RadioStream:
     ``live`` — усе мовлення за VAD одразу, без текстового відбору."""
 
     def __init__(self, *, sample_rate, host, port, mode="watch", log=None, transmit=False,
-                 player_factory=None, ptt_key=None, ptt_lead_s=0.0, ptt_tail_s=0.0, peers=None, android_bind=None):
+                 player_factory=None, ptt_key=None, ptt_lead_s=0.0, ptt_tail_s=0.0, peers=None, android_bind=None,
+                 android_apk=None):
         if mode not in ("all", "watch", "commands"):
             raise ValueError(f"Невідомий режим потоку: {mode}")
         self.sample_rate = sample_rate
@@ -551,6 +554,7 @@ class RadioStream:
         }
         self.peers = peers or TailnetPeers()
         self.android_bind = android_bind
+        self.android_apk = android_apk   # Path до APK для оновлення застосунку або None
         self.listener_sessions = ListenerSessions()
         # Передача: поки що звук грає на динаміках Mac; з передавачем — на його вхід + PTT.
         self.transmit_enabled = bool(transmit)
@@ -824,13 +828,20 @@ def _handler_for(stream):
             if not owner and not listener_allowed and not tx_allowed:
                 return self._send(403, b"not your tailscale device")
             url = urlsplit(self.path)
-            if not owner and url.path not in ("/events", "/live.mp3", "/air") and not (url.path == "/transmit" and tx_allowed):
+            if not owner and url.path not in ("/events", "/live.mp3", "/air", "/app/android", "/app/android.apk") and not (url.path == "/transmit" and tx_allowed):
                 return self._send(403, b"live stream only")
             query = parse_qs(url.query)
             if url.path == "/version":
                 body = json.dumps({"api": API_VERSION, "supported": list(API_SUPPORTED),
                                    "features": stream.features()}).encode()
                 return self._send(200, body, "application/json; charset=utf-8")
+            if url.path == "/app/android":
+                info = release(stream.android_apk) if stream.android_apk else None
+                if info is None:
+                    return self._send(404, b"")
+                return self._send(200, json.dumps(info).encode(), "application/json; charset=utf-8")
+            if url.path == "/app/android.apk":
+                return self._send_apk()
             if url.path == "/connections":
                 return self._send(200, json.dumps({"items": stream.listener_sessions.snapshot()}).encode(), "application/json")
             wanted = (query.get("api") or [self.headers.get("X-Radio345-Api") or ""])[0]
@@ -919,6 +930,28 @@ def _handler_for(stream):
                     return self._send(500, b"encode failed")
                 return self._send(200, body, "audio/mpeg")
             return self._send(404, b"not found")
+
+        def _send_apk(self):
+            apk = stream.android_apk
+            try:
+                f = apk.open("rb") if apk else None
+            except OSError:
+                f = None
+            if f is None:
+                return self._send(404, b"")
+            with f:
+                size = os.fstat(f.fileno()).st_size
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.android.package-archive")
+                self.send_header("Content-Length", str(size))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if self.command == "HEAD":
+                    return
+                try:
+                    shutil.copyfileobj(f, self.wfile, 1 << 16)
+                except OSError:
+                    self.close_connection = True
 
         def _transmit(self):
             if not stream.peers.can_transmit(self.client_address[0]):
@@ -1075,6 +1108,7 @@ def start_radio_stream(config, log, force=False):
                                listener_snapshot_fn=access.snapshot if access else None,
                                rights_snapshot_fn=access.rights if access else None),
             android_bind=access.bind if access and configuration() is not None else None,
+            android_apk=place(root, ".local-android-apk", allow_legacy=False) if root is not None else None,
         ).start()
     except (OSError, ValueError, ImportError) as e:
         if key is not None:

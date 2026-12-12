@@ -26,6 +26,14 @@ ALERT_END_MS = 3000        # без нового повтору стільки �
 SPEECH_BREAK_MS = 300      # мовлення під час серії повідомлення — серію закрито
 MAX_SIGNAL_S = 180
 
+# Після мелодії, доки тримають тангенту, рація дає імпульси кожні 60 мс (слоти DMR):
+# VAD бачить у них мовлення, тож нарізка їх відкидає (shared/vad.py).
+HUM_MIN_RMS = 0.004        # імпульси ~0,008–0,011; тиша лінії ~0,001
+HUM_LOW_SHARE = 0.8        # частка енергії нижче 200 Гц
+HUM_END_MS = 300           # без імпульсів стільки — передачу закінчено (у них бувають паузи ~150 мс)
+SPEECH_MIN_RMS = 0.02      # гучне й не низькочастотне — уже мовлення, а не гул
+SPEECH_LOW_SHARE = 0.5
+
 # Мелодія тангенти: ноти з кроком 10 мс; символ ноти — за енергією основного тону й
 # другої гармоніки (±60 Гц), «?» — гучне, але не нота, «.» — тихо.
 MELODY_STEP_MS = 10
@@ -38,23 +46,28 @@ MELODY_HISTORY = 40        # кроків (400 мс) — мелодія ~16
 
 
 class Frame:
-    __slots__ = ("rms", "tonal", "alert")
+    __slots__ = ("rms", "tonal", "alert", "hum", "speechlike")
 
 
 def analyze(frame, sample_rate):
     raw = np.frombuffer(frame, dtype=np.int16).astype(np.float32) / 32768.0
     out = Frame()
-    out.tonal = out.alert = False
+    out.tonal = out.alert = out.hum = out.speechlike = False
     if raw.size < 64:
         out.rms = 0.0
         return out
     x = raw - raw.mean()
     out.rms = float(np.sqrt(np.mean(x * x)))
-    if out.rms < TONE_MIN_RMS:
+    if out.rms < HUM_MIN_RMS:
         return out
     size = 1024 if x.size <= 1024 else 1 << (x.size - 1).bit_length()
     power = np.abs(np.fft.rfft(x * np.hanning(x.size), size)) ** 2
     freqs = np.fft.rfftfreq(size, 1 / sample_rate)
+    low = float(power[freqs <= 200].sum()) / (float(power.sum()) or 1e-12)
+    out.hum = low >= HUM_LOW_SHARE
+    out.speechlike = out.rms >= SPEECH_MIN_RMS and low < SPEECH_LOW_SHARE
+    if out.rms < TONE_MIN_RMS:
+        return out
     high = power[freqs > 200]
     high_total = float(high.sum()) or 1e-12
     # Три піки з околицею ±2 біни (вікно Ганна розмазує тон на кілька бінів).

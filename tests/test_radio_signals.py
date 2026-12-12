@@ -137,3 +137,14 @@ def test_signal_text_setting_is_one_short_line():
     for bad in ("a\nb", "x" * 61, 5):
         with pytest.raises(ValueError):
             validate({"SIGNAL_ALERT_TEXT": bad})
+
+
+def test_hum_while_holding_ptt_is_dropped():
+    assert [vad.get("signal") for _, vad in segments(pcm(silence(0.5), ptt(3.0), silence(1.0)))] == ["ptt"]
+    assert len(segments(pcm(silence(0.5), ptt(3.0), silence(1.0)), signals=False)) >= 1   # без детектора гул — «фраза»
+
+
+def test_reply_after_ptt_hum_is_kept():
+    found = segments(pcm(silence(0.5), ptt(2.0), silence(0.4), voice(1.5)))
+    assert [vad.get("signal") for _, vad in found] == ["ptt", None]
+    assert found[1][0] >= 1.5

@@ -54,6 +54,7 @@ class VADSegmenter:
         self.completed_vad = None
         self._recent = collections.deque(maxlen=16)   # кадри до підтвердження сигналу
         self._signal = None
+        self._drain = None        # після мелодії тангенти: відкидаємо гул передачі
 
     def _is_speech(self, frame):
         is_speech = self.vad.is_speech(frame, self.sample_rate)
@@ -71,7 +72,10 @@ class VADSegmenter:
         self._recent.append(frame)
         hit = self.signals.feed(frame)
         if hit is None:
+            if self._drain is not None and self._draining(self.signals.last):
+                return None
             return self._vad_step(frame, self._is_speech(frame))
+        self._drain = None
         kind, back = hit
         back = min(back, len(self._recent))
         frames = list(self._recent)[-back:]
@@ -82,6 +86,24 @@ class VADSegmenter:
                         "speech": 0, "capped": False, "last": frame}
         runtime.count(f"vad.signal_{kind}")
         return segment
+
+    def _draining(self, info):
+        """Гул після мелодії: кадр відкинуто (True) чи пропуск скінчився (False)."""
+        from shared import radio_signals as rs
+        drain = self._drain
+        drain["frames"] += 1
+        if info.speechlike or drain["frames"] * self.frame_ms >= rs.MAX_SIGNAL_S * 1000:
+            self._drain = None
+            return False
+        if info.hum:
+            drain["quiet"] = 0
+        else:
+            drain["quiet"] += 1
+            if drain["quiet"] * self.frame_ms >= rs.HUM_END_MS:
+                self._drain = None
+                return False
+        runtime.count("vad.ptt_hum_frames_dropped")
+        return True
 
     def _cut(self, drop):
         if not self.in_speech:
@@ -147,6 +169,8 @@ class VADSegmenter:
             sig["frames"], sig["capped"] = [], True
             return segment
         tail = sig["frames"][len(sig["frames"]) - speech_tail:] if speech_tail else []
+        if sig["kind"] == "ptt":
+            self._drain = {"frames": 0, "quiet": 0}
         self._signal = None
         self.signals.reset()
         for item in tail:   # мовлення одразу після сигналу — початок нової фрази

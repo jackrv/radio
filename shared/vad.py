@@ -104,8 +104,8 @@ class VADSegmenter:
         info = self.signals.last
         from shared import radio_signals as rs
         if sig["kind"] == "ptt":
-            active = info.hum or info.tonal
-            done = not active and (sig["quiet"] + 1) * self.frame_ms >= rs.PTT_END_MS
+            # Мелодія вже вся: запис — мелодія й цей кадр, далі нова фраза.
+            active, done = False, True
         else:
             active = info.alert
             if active and not sig["burst"]:

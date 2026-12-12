@@ -26,12 +26,20 @@ def alert_burst():
     return np.concatenate([tone(hz, 0.06) for _ in range(4) for hz in (1500, 2000)])
 
 
+def note(hz, seconds=0.04):
+    """Нота мелодії тангенти: основний тон і сильніша друга гармоніка."""
+    return tone(hz, seconds, 0.15) + tone(2 * hz, seconds, 0.25)
+
+
+def melody():
+    return np.concatenate([note(hz) for hz in (787, 525, 787, 650)])
+
+
 def ptt(hold_s):
-    melody = np.concatenate([tone(hz, 0.025) for hz in (800, 500, 1100, 800, 600, 1300, 700)])
     pulses = silence(hold_s)
     for start in range(0, len(pulses) - 160, int(SR * 0.06)):   # імпульс кожні 60 мс
         pulses[start:start + 160] = -0.02
-    return np.concatenate([melody, pulses])
+    return np.concatenate([melody(), pulses])
 
 
 def voice(seconds):
@@ -62,13 +70,20 @@ def test_alert_repeats_make_one_segment():
     assert [(vad["signal"], vad["repeats"]) for _, vad in found] == [("alert", 3)]
 
 
-def test_speech_right_before_ptt_is_a_separate_phrase():
-    audio = pcm(silence(0.5), voice(1.5), silence(0.3), ptt(2.0))
+def test_ptt_melody_cuts_phrases_before_and_after():
+    # Паузи коротші за SILENCE_END_MS: без мелодії це була б одна фраза.
+    audio = pcm(silence(0.5), voice(1.5), silence(0.2), melody(), silence(0.2), voice(1.5))
     found = segments(audio)
-    assert [vad.get("signal") for _, vad in found] == [None, "ptt"]
-    speech, ptt_seg = found
-    assert speech[0] < 2.3                     # без мелодії й імпульсів
-    assert 1.9 <= ptt_seg[0] <= 2.8            # мелодія + час утримання тангенти
+    assert [vad.get("signal") for _, vad in found] == [None, "ptt", None]
+    before, ptt_seg, after = found
+    assert before[0] < 2.2 and ptt_seg[0] <= 0.4 and after[0] < 2.7
+    assert len(segments(audio, signals=False)) == 1
+
+
+def test_ptt_is_only_the_melody_whatever_the_hold():
+    for hold in (0.0, 2.0):
+        found = segments(pcm(silence(0.5), melody(), silence(hold + 1.0)))
+        assert [(vad.get("signal"), round(length, 1) <= 0.4) for length, vad in found] == [("ptt", True)]
 
 
 def test_speech_during_alert_series_closes_it():

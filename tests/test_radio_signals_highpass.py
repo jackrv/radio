@@ -1,4 +1,4 @@
-"""Зріз гулу прибирає імпульси передачі, але детектор тангенти бачить звук до фільтра."""
+"""Зі зрізом гулу детектор бачить звук до фільтра; мелодію тангенти фільтр не ламає."""
 from types import SimpleNamespace
 
 import pytest
@@ -8,7 +8,7 @@ pytest.importorskip("scipy")
 from shared.highpass import wrap
 from shared.radio_signals import SignalDetector
 from shared.vad import VADSegmenter
-from tests.test_radio_signals import FRAME, pcm, ptt, silence, voice
+from tests.test_radio_signals import FRAME, melody, pcm, silence, voice
 
 
 def run(audio, unfiltered):
@@ -29,15 +29,15 @@ def run(audio, unfiltered):
     return found
 
 
-def test_ptt_is_found_with_highpass_through_unfiltered_copy():
-    audio = pcm(silence(0.5), voice(1.5), silence(0.3), ptt(2.0))
-    assert "ptt" not in run(audio, unfiltered=False)
-    assert run(audio, unfiltered=True)[-1] == "ptt"
+def test_ptt_melody_is_found_with_highpass():
+    audio = pcm(silence(0.5), voice(1.5), silence(0.2), melody(), silence(0.2), voice(1.5))
+    for unfiltered in (False, True):
+        assert run(audio, unfiltered=unfiltered) == [None, "ptt", None]
 
 
 def test_highpass_block_keeps_unfiltered_copy():
     captured = []
     on_audio = wrap(lambda block, *_: captured.append(block), 16000)
-    raw = pcm(ptt(0.1))[:2 * FRAME]
+    raw = pcm(melody())[:2 * FRAME]
     on_audio(raw, FRAME, SimpleNamespace(), None)
     assert captured[0].unfiltered == raw and bytes(captured[0]) != raw

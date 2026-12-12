@@ -1,5 +1,9 @@
 /* «Огляд»: стрічка ефіру, розмітка/якість/коди, проблеми, увага, події, технічне. */
-.overview-page { display: grid; gap: 10px; }
+.overview-page { position: relative; isolation: isolate; display: grid; gap: 10px; }
+/* Ледь помітне світіння тла, як у колоди плеєра в «Розмітці». */
+.overview-page::before { content: ""; position: absolute; inset: 0 0 -40px; z-index: -1; pointer-events: none;
+  background: radial-gradient(50% 40% at 15% 0%, rgba(184, 239, 134, .07), transparent 70%),
+    radial-gradient(45% 45% at 95% 60%, rgba(140, 196, 255, .06), transparent 70%); }
 .overview-page > .panel { margin-bottom: 0; }
 
 /* Потребує уваги */
@@ -30,12 +34,26 @@
 .ov-ev-bar i { width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #b8ef86, #5e9a63); transition: opacity .15s; }
 .ov-ev-bar i.zero { background: rgba(255, 255, 255, .06); border-radius: 1px; }
 .ov-ev-bar:hover i { opacity: .75; }
+.ov-ev-bar i { background: linear-gradient(180deg, rgba(184, 239, 134, .75), rgba(94, 154, 99, .55)); }
+.ov-ev-bar.now i:not(.zero) { background: linear-gradient(180deg, #d6f7b0, var(--lime)); box-shadow: 0 0 12px rgba(184, 239, 134, .35); }
 .ov-ev-axis { display: flex; gap: 3px; color: var(--muted); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .ov-ev-axis span { flex: 1; overflow: visible; white-space: nowrap; }
 
 .ov-tech { padding: 0; }
-.ov-tech > summary { display: flex; align-items: center; gap: 8px; padding: 12px 16px; color: var(--muted); }
+.ov-tech > summary { display: flex; align-items: center; gap: 8px; padding: 9px 14px; color: var(--muted); list-style: none; cursor: pointer; }
+.ov-tech > summary::-webkit-details-marker { display: none; }
 .ov-tech[open] > summary { border-bottom: 1px dashed #34485c; }
+/* Згорнутий рядок — стан пристрою: служби, температура, CPU, пам'ять, диск, швидкість тексту, живлення. */
+.ov-dev { display: flex; align-items: center; gap: 2px 12px; flex-wrap: wrap; min-width: 0; flex: 1; }
+.ov-dev-name { font-weight: 800; color: var(--text); }
+.ov-dev-m { display: inline-flex; align-items: baseline; gap: 4px; color: var(--text); font-size: var(--fs-sm); font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-dev-m small { color: var(--muted); font-weight: 500; font-size: var(--fs-xs); }
+.ov-dev-m.ok { color: var(--ok); } .ov-dev-m.warn { color: var(--warn); } .ov-dev-m.bad { color: var(--bad); }
+.ov-dev-m.pill { height: 20px; padding: 0 8px; align-items: center; border-radius: var(--r-pill); font-size: var(--fs-xs);
+  border: 1px solid currentColor; background: color-mix(in srgb, currentColor 10%, transparent); }
+.ov-tech-more { margin-left: auto; flex: none; color: var(--muted); font-size: var(--fs-xs); }
+.ov-tech-more::after { content: " ▸"; } .ov-tech[open] .ov-tech-more::after { content: " ▾"; }
 .ov-tech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; padding: 14px 16px 16px; }
 .ov-tech h3 { margin: 0 0 8px; font-size: var(--fs-md); }
 .funnel-row { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 44px; gap: 8px; align-items: center; margin: 5px 0; font-size: var(--fs-sm); }
@@ -60,6 +78,16 @@
 .ov-live-row { display: grid; grid-template-columns: 30px 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 8px;
   border-radius: var(--r-sm); border-left: 3px solid transparent; }
 .ov-live-row:hover { background: rgba(255, 255, 255, .03); }
+.ov-live-row.fresh { animation: live-fresh 2.4s ease-out; }
+@keyframes live-fresh { 0% { background: rgba(184, 239, 134, .2); box-shadow: inset 3px 0 0 var(--lime); } 100% { background: transparent; box-shadow: none; } }
+.ov-live-gap { display: flex; align-items: center; gap: 10px; margin: 2px 8px; color: var(--muted); font-size: var(--fs-label); letter-spacing: .04em; }
+.ov-live-gap::before, .ov-live-gap::after { content: ""; flex: 1; border-top: 1px dashed #2c3d4f; }
+.ov-who { display: flex; gap: 6px; margin: 0 0 6px; overflow: hidden; flex-wrap: wrap; max-height: 26px; }
+.ov-who-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--r-pill); font-size: var(--fs-sm);
+  font-weight: 600; color: var(--hue); border: 1px solid color-mix(in srgb, var(--hue) 35%, transparent);
+  background: color-mix(in srgb, var(--hue) 9%, transparent); white-space: nowrap; }
+.ov-who-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--hue); }
+.ov-who-chip b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; opacity: .8; }
 .ov-live-row.playing { background: rgba(184, 239, 134, .07); border-left-color: var(--lime); }
 .ov-live-row time { color: #fff; font-weight: 700; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
 .ov-live-row time small { color: var(--muted); font-weight: 400; font-size: var(--fs-xs); }
@@ -77,7 +105,12 @@
 .ov-queues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ov-q-tile { display: grid; justify-items: start; gap: 2px; padding: 8px 12px; border-radius: var(--r-md); border: 1px solid var(--tile-border);
   background: var(--tile-bg); color: var(--text); font-weight: 400; text-align: left; min-height: 0; justify-content: stretch; align-content: start; }
+.ov-q-tile { position: relative; overflow: hidden; padding-left: 15px;
+  background: linear-gradient(160deg, rgba(127, 216, 164, .08), rgba(127, 216, 164, 0) 70%), var(--surface); border-color: rgba(127, 216, 164, .22); }
+.ov-q-tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: rgba(127, 216, 164, .45); }
 .ov-q-tile b { font-size: var(--fs-xl); color: var(--ok); font-variant-numeric: tabular-nums; }
+.ov-q-tile.has { background: linear-gradient(160deg, rgba(240, 196, 108, .16), rgba(240, 196, 108, .03) 70%), var(--surface); border-color: rgba(240, 196, 108, .4); }
+.ov-q-tile.has::before { background: var(--warn); }
 .ov-q-tile.has b { color: var(--warn); }
 .ov-q-tile:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
 .ov-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; height: 88px; }
@@ -86,31 +119,46 @@
 .ov-week-bar { width: 100%; max-width: 34px; display: flex; align-items: flex-end; background: rgba(255, 255, 255, .03); border-radius: var(--r-xs); }
 .ov-week-bar i { width: 100%; border-radius: var(--r-xs); background: #5e8a66; }
 .ov-week-bar i.zero { background: rgba(255, 255, 255, .08); }
-.ov-week-day.today .ov-week-bar i { background: var(--lime); }
+.ov-week-bar i { background: linear-gradient(180deg, #6f9c76, #4c7454); }
+.ov-week-day.today .ov-week-bar i { background: linear-gradient(180deg, #d6f7b0, var(--lime)); box-shadow: 0 0 12px rgba(184, 239, 134, .3); }
 .ov-week-label { font-size: var(--fs-xs); color: var(--muted); }
 .ov-week-day.today .ov-week-label { color: var(--lime); font-weight: 700; }
 .tk-callsign { color: var(--lime); font-weight: 600; } .tk-command { color: var(--cyan); font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .live-beacon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .live-beacon, .ov-live-row.fresh { animation: none; } }
 
 /* Розмітка · без правок · коди доби — один ряд */
-.ov-hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; }
+.ov-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
 .ov-hero.loading { min-height: 96px; }
 .ov-card { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 14px; border-radius: var(--r-lg); border: 1px solid var(--border);
   background: var(--surface); color: var(--text); font-weight: 400; text-align: left; justify-items: start; justify-content: stretch; }
 button.ov-card:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
 .ov-big { font-size: 30px; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
-.ov-label { border-color: rgba(184, 239, 134, .35); background: radial-gradient(120% 140% at 0% 0%, rgba(184, 239, 134, .08), transparent 55%), var(--surface); }
+.ov-label { border-color: var(--border); background: var(--tile-bg), var(--surface); }
 .ov-label-main { display: flex; align-items: center; gap: 12px; }
 .ov-label-what { color: var(--muted); font-size: var(--fs-md); line-height: 1.25; }
 .ov-label-main .accent-button { margin-left: auto; }
 .ov-done { font-size: var(--fs-xl); color: var(--ok); padding: 6px 0; }
-.ov-q-row { justify-self: stretch; display: flex; align-items: flex-end; gap: 14px; }
+.ov-q-row { justify-self: stretch; display: flex; align-items: center; gap: 12px; }
+/* Головна плитка: «без правок» — єдиний акцент сторінки. */
+.ov-quality { border-color: rgba(184, 239, 134, .45);
+  background: radial-gradient(90% 140% at 100% 0%, rgba(184, 239, 134, .16), transparent 60%), linear-gradient(160deg, rgba(184, 239, 134, .1), rgba(184, 239, 134, .02) 70%), var(--surface); }
+.ov-quality .ov-big { font-size: 38px; color: var(--lime); white-space: nowrap; }
+.ov-delta { font-size: var(--fs-md); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ov-delta.up { color: var(--ok); } .ov-delta.down { color: var(--warn); }
+.ov-ring { width: 52px; height: 52px; margin-left: auto; flex: none; }
+.ov-ring-bg { fill: none; stroke: rgba(255, 255, 255, .08); stroke-width: 6; }
+.ov-ring-fg { fill: none; stroke: var(--lime); stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray .6s; filter: drop-shadow(0 0 4px rgba(184, 239, 134, .4)); }
 .ov-spark { flex: 1; display: flex; align-items: flex-end; gap: 4px; height: 34px; max-width: 160px; margin-left: auto; }
 .ov-spark { background: linear-gradient(transparent calc(100% - 1px), rgba(255, 255, 255, .12) 0); }
 .ov-spark i { flex: 1; border-radius: 3px 3px 1px 1px; background: #5e8a66; }
 .ov-spark i.today { background: var(--lime); } .ov-spark i.none { background: rgba(255, 255, 255, .08); }
-.ov-codes-list { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xl); color: var(--cyan); letter-spacing: .02em; padding: 4px 0; }
-.ov-codes.warn { border-color: rgba(240, 196, 108, .45); }
+/* Коди доби — «папірець»: блакитний відтінок, коди окремими цифровими групами. */
+.ov-codes { border-color: rgba(140, 196, 255, .35);
+  background: repeating-linear-gradient(0deg, transparent 0 21px, rgba(140, 196, 255, .05) 21px 22px), linear-gradient(160deg, rgba(140, 196, 255, .1), rgba(140, 196, 255, .02) 70%), var(--surface); }
+button.ov-codes:hover { border-color: rgba(140, 196, 255, .6); }
+.ov-codes-list { display: flex; flex-wrap: wrap; gap: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xl); color: var(--cyan); letter-spacing: .02em; padding: 2px 0; }
+.ov-codes-list span { padding: 0 6px; border-radius: var(--r-xs); background: rgba(140, 196, 255, .1); border: 1px solid rgba(140, 196, 255, .22); }
+.ov-codes.warn { border-color: rgba(240, 196, 108, .45); background: linear-gradient(160deg, rgba(240, 196, 108, .1), rgba(240, 196, 108, .02) 70%), var(--surface); }
 .ov-codes-missing { font-size: var(--fs-xl); color: var(--warn); padding: 4px 0; }
 .ov-codes.warn .stat-extra { color: var(--warn); }
 
@@ -129,9 +177,17 @@ button.ov-card:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
   .ov-live-row { grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "play time open" "play text open"; gap: 0 10px; }
   .ov-play { grid-area: play; } .ov-live-row time { grid-area: time; } .ov-live-text { grid-area: text; white-space: normal; }
   .ov-live-open, .ov-live-done { grid-area: open; }
-  .ov-queues { gap: 6px; } .ov-q-tile { padding: 6px 10px; }
+  .ov-queues { gap: 6px; } .ov-q-tile { padding: 6px 10px 6px 13px; }
+  .ov-ring { display: none; }
+  .ov-quality .ov-big { font-size: 32px; }
   .ov-play { width: 36px; height: 36px; }
   .ov-label-main .accent-button { min-height: 44px; }
   .attention-panel .row-actions { justify-content: flex-start; }
 }
 .ov-health-item:disabled { opacity: 1; cursor: default; }
+
+/* Високий екран: графіки вищі, ліва колонка не лишає порожнечі. */
+@media (min-height: 900px) and (min-width: 1001px) {
+  .ov-week { height: 150px; }
+  .ov-ev-bars { height: 120px; }
+}

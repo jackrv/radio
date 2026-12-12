@@ -71,6 +71,21 @@ try:
 except (OSError, ValueError):
     out["temp_c"] = None
 out["uptime_s"] = time.clock_gettime(time.CLOCK_BOOTTIME) if hasattr(time, "CLOCK_BOOTTIME") else None
+try:
+    out["load"], out["cpus"] = round(os.getloadavg()[0], 2), os.cpu_count()
+except OSError:
+    out["load"], out["cpus"] = None, os.cpu_count()
+try:   # пам'ять: усього й доступно, байти
+    with open("/proc/meminfo") as f:
+        mem = {l.split(":")[0]: int(l.split()[1]) * 1024 for l in f if l.startswith(("MemTotal:", "MemAvailable:"))}
+    out["mem_total"], out["mem_available"] = mem.get("MemTotal"), mem.get("MemAvailable")
+except (OSError, ValueError, IndexError):
+    out["mem_total"] = out["mem_available"] = None
+try:   # біти vcgencmd: 0 — недонапруга зараз, 2 — частоту знижено зараз, 16/18 — траплялося від увімкнення
+    r = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=2).stdout
+    out["throttled"] = int(r.strip().split("=")[1], 16)
+except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+    out["throttled"] = None
 print(json.dumps(out))
 '''
 

@@ -35,6 +35,7 @@ def test_state_script_reads_database_and_never_writes(tmp_path):
     data = json.loads(done.stdout)
     assert data["events"] == 1 and data["last_event"] and data["processes"]["asr"] == {"alive": True, "enabled": True, "restarts": 2, "pid": 77, "blocked": False}
     assert data["code"] == d.code_hash(root) and data["queue"] == 0
+    assert data["cpus"] and {"load", "mem_total", "mem_available", "throttled"} <= data.keys(), "стан заліза для «Огляду»"
     assert before == {p.name: p.stat().st_mtime_ns for p in root.iterdir()}
 
 

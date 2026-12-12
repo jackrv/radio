@@ -7,7 +7,7 @@ import { navigate } from "../router.js";
 import { useServerJob } from "../jobs.js";
 import { ArmedButton, Chip, Dot, Panel, Pending, Row, note } from "../ui.js";
 import { Icon } from "../icons.js";
-import { fix, num } from "../format.js";
+import { ago, fix, num, storageSize } from "../format.js";
 import { LATENCY, STATUS, handoff } from "../labels.js";
 import { useHealth } from "../health.js";
 
@@ -110,14 +110,22 @@ function Attention() {
 // ---------- Розмітка, якість, коди доби ----------
 const QUEUES = [["no_roles", "Без ролей", "Розмічене мовлення без «Кому / Від»"], ["false_text", "Хибний текст", "Програма дала текст там, де мовлення немає"],
   ["missed", "Пропущене", "Мовлення, з якого тексту не вийшло"]];
-function Desk() {
+// Кільце частки «без правок»: заповнення — частка, колір — як у плитці.
+function Ring({ value }) {
+  const r = 22, c = 2 * Math.PI * r, part = value == null ? 0 : Math.max(0, Math.min(1, value));
+  return html`<svg class="ov-ring" viewBox="0 0 56 56" aria-hidden="true">
+    <circle cx="28" cy="28" r=${r} class="ov-ring-bg" /><circle cx="28" cy="28" r=${r} class="ov-ring-fg"
+      style=${{ strokeDasharray: `${c * part} ${c}` }} transform="rotate(-90 28 28)" /></svg>`;
+}
+function Desk({ events }) {
   const w = useResource("/api/workdesk", 60000).data.value;
   if (!w) return html`<div class="ov-hero loading"></div>`;
   const q = w.queue || {}, waiting = q.radio_24h || 0;
   const byDay = Object.fromEntries((w.quality || []).map(d => [d.day, d]));
   const today = byDay[localDay()], yesterday = byDay[localDay(-1)];
-  const week = Array.from({ length: 7 }, (_, i) => byDay[localDay(i - 6)] || { day: localDay(i - 6) });
   const day = w.codes?.day || "", codes = w.codes?.codes || [];
+  const delta = today?.no_edits_share != null && yesterday?.no_edits_share != null ? Math.round((today.no_edits_share - yesterday.no_edits_share) * 100) : null;
+  const total = events?.counts ? events.counts.reduce((a, b) => a + b, 0) : null;
   return html`<div class="ov-hero">
     <section class="ov-card ov-label">
       <span class="stat-label">Ефір за добу</span>
@@ -125,16 +133,19 @@ function Desk() {
           <button type="button" class="accent-button" title="Записи з позивним чи подією за добу, ще не розмічені"
             onClick=${() => openRecordings({ view: "radio", period: "24" })}>Розмітити →</button></div>`
         : html`<div class="ov-label-main"><b class="ov-done">✓ Усе розмічено</b></div>`}
+      ${total != null && html`<span class="stat-extra">${num(total)} подій за добу</span>`}
     </section>
     <button type="button" class="ov-card ov-quality" title="Фрази, де текст збігся з еталоном слово в слово. Клік — аналіз якості" onClick=${() => navigate("quality")}>
       <span class="stat-label">Без правок сьогодні</span>
-      <span class="ov-q-row"><b class="ov-big">${share(today?.no_edits_share)}</b></span>
+      <span class="ov-q-row"><b class="ov-big">${share(today?.no_edits_share)}</b>
+        ${delta != null && html`<span class=${`ov-delta ${delta > 0 ? "up" : delta < 0 ? "down" : ""}`} title="Різниця з учорашньою часткою">${delta > 0 ? "▲" : delta < 0 ? "▼" : "="} ${Math.abs(delta)}</span>`}
+        <${Ring} value=${today?.no_edits_share} /></span>
       <span class="stat-extra">${[today ? `${num(today.no_edits)} з ${num(today.records)}` : "сьогодні ще не розмічено",
         yesterday ? `вчора ${share(yesterday.no_edits_share)}` : ""].filter(Boolean).join(" · ")}</span>
     </button>
     <button type="button" class=${`ov-card ov-codes${codes.length ? "" : " warn"}`} title="Коди поточної доби (змінюються о 20:00). Клік — сторінка кодів" onClick=${() => navigate("codes")}>
       <span class="stat-label">Коди доби ${day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : ""}</span>
-      ${codes.length ? html`<b class="ov-codes-list">${codes.join(" · ")}</b><span class="stat-extra">до ${w.codes.period?.[1] || ""}</span>`
+      ${codes.length ? html`<b class="ov-codes-list">${codes.map(code => html`<span key=${code}>${code}</span>`)}</b><span class="stat-extra">до ${w.codes.period?.[1] || ""}</span>`
         : html`<b class="ov-codes-missing">Не внесено</b><span class="stat-extra">Внести →</span>`}
     </button>
   </div>`;
@@ -155,21 +166,45 @@ function Problems() {
 // ---------- Ефір зараз: останні фрази з прослуховуванням і переходом до розмітки ----------
 const pad2 = n => String(n).padStart(2, "0");
 const isPhrase = i => i.text && (["ready", "ready_fallback"].includes(i.status) || i.fix_id || i.reference !== null);
+// Кожен позивний (назва з номером) — свій сталий відтінок: розмову видно оком.
+const HUES = ["#b8ef86", "#8cc4ff", "#f5b78a", "#c3a8ff", "#6fdcc4", "#f0d878", "#ff9fb4", "#9fe0ff"];
+const hueOf = key => { let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
+// Позивні фрази разом із номером після назви («Клен 12»).
+function callsigns(text, spans) {
+  return (spans || []).filter(s => s.kind === "callsign").map(s => {
+    const tail = /^\s\d{1,4}\b/.exec(text.slice(s.end));
+    return { start: s.start, end: s.end + (tail ? tail[0].length : 0) };
+  });
+}
 function marked(text, spans) {
   const out = []; let at = 0;
-  for (const s of spans || []) {
+  const calls = callsigns(text, spans);
+  const all = [...calls.map(c => ({ ...c, kind: "callsign" })), ...(spans || []).filter(s => s.kind !== "callsign")].sort((a, b) => a.start - b.start);
+  for (const s of all) {
     if (s.start < at) continue;
-    out.push(text.slice(at, s.start), html`<b class=${`tk-${s.kind}`}>${text.slice(s.start, s.end)}</b>`);
+    const part = text.slice(s.start, s.end);
+    out.push(text.slice(at, s.start), s.kind === "callsign"
+      ? html`<b class="tk-callsign" style=${{ color: hueOf(part.toLowerCase()) }}>${part}</b>` : html`<b class=${`tk-${s.kind}`}>${part}</b>`);
     at = s.end;
   }
   out.push(text.slice(at));
   return out;
 }
+// Хто в ефірі: позивні серед останніх фраз, найчастіші першими.
+function onAir(items) {
+  const count = new Map();
+  for (const i of items) for (const c of callsigns(i.text || "", i.spans)) {
+    const name = i.text.slice(c.start, c.end), key = name.toLowerCase();
+    count.set(key, { name, n: (count.get(key)?.n || 0) + 1 });
+  }
+  return [...count.values()].sort((a, b) => b.n - a.n).slice(0, 8);
+}
+const gapText = s => (s >= 3600 ? `${Math.round(s / 3600)} год` : `${Math.round(s / 60)} хв`);
 function Live({ active }) {
   const [all, setAll] = useState(() => localStorage.getItem("radio345:live-all") === "1");
   const r = useResource("/api/live?limit=40", 5000).data.value;
   const [playing, setPlaying] = useState(null);
-  const audio = useRef(null);
+  const audio = useRef(null), seen = useRef(null);
   useEffect(() => () => audio.current?.pause(), []);
   useEffect(() => { if (!active) audio.current?.pause(); }, [active]);
   function play(id) {
@@ -182,14 +217,22 @@ function Live({ active }) {
   }
   const toggle = () => { const next = !all; setAll(next); try { localStorage.setItem("radio345:live-all", next ? "1" : "0"); } catch (_) { /* приватне вікно */ } };
   const items = r ? r.items.filter(i => all || isPhrase(i)).slice(0, 30) : null;
+  // Нові рядки спалахують; перше завантаження — без спалаху.
+  const fresh = new Set(items && seen.current ? items.filter(i => !seen.current.has(i.id)).map(i => i.id) : []);
+  useEffect(() => { if (items) seen.current = new Set(items.map(i => i.id)); });
+  const who = items ? onAir(items) : [];
   return html`<section class="panel ov-live">
     <div class="panel-head"><h2><span class="live-beacon" aria-hidden="true"></span>Ефір зараз</h2>
       <button type="button" class=${`chip-toggle${all ? "" : " on"}`} aria-pressed=${!all} title="Ховати записи без тексту (шум, порожні)" onClick=${toggle}>лише фрази</button></div>
+    ${who.length > 0 && html`<div class="ov-who" title="Позивні серед показаних фраз, найчастіші першими">
+      ${who.map(c => html`<span key=${c.name} class="ov-who-chip" style=${{ "--hue": hueOf(c.name.toLowerCase()) }}><i></i>${c.name}<b>${c.n}</b></span>`)}</div>`}
     <div class="ov-live-list">
       ${!items ? html`<${Pending} path="/api/live?limit=40" lines=${6} />`
         : !items.length ? html`<p class="muted small">${all ? "Записів ще немає." : "Серед останніх записів фраз немає — зніміть «лише фрази», щоб побачити все."}</p>`
-        : items.map(i => { const at = new Date(i.created * 1000), done = i.reference !== null, on = playing === i.id;
-          return html`<div key=${i.id} class=${`ov-live-row${done ? " done" : ""}${on ? " playing" : ""}`}>
+        : items.map((i, n) => { const at = new Date(i.created * 1000), done = i.reference !== null, on = playing === i.id;
+          const gap = n > 0 ? items[n - 1].created - i.created : 0;
+          return html`${gap >= 120 && html`<div key=${`gap-${i.id}`} class="ov-live-gap"><span>тиша ${gapText(gap)}</span></div>`}
+          <div key=${i.id} class=${`ov-live-row${done ? " done" : ""}${on ? " playing" : ""}${fresh.has(i.id) ? " fresh" : ""}`}>
             <button type="button" class="ov-play" aria-label=${on ? "Пауза" : "Прослухати"} title=${on ? "Пауза" : "Прослухати"} onClick=${() => play(i.id)}>${on ? "❚❚" : "▶"}</button>
             <time>${pad2(at.getHours())}:${pad2(at.getMinutes())}<small>:${pad2(at.getSeconds())}</small></time>
             <span class="ov-live-text">${i.text ? marked(i.text, i.spans) : html`<i class="muted">без тексту</i>`}</span>
@@ -230,17 +273,47 @@ function Events({ series }) {
   if (!series?.counts) return null;
   const counts = series.counts, max = Math.max(1, ...counts);
   const total = counts.reduce((a, b) => a + b, 0);
-  return html`<${Panel} title=${html`<${Icon} name="wave" size=${18} />Події за 24 години`} actions=${html`<span class="head-note">усього ${num(total)} · найбільше ${num(max)} за годину</span>`}>
+  return html`<${Panel} title=${html`<${Icon} name="wave" size=${18} />Події за 24 години`} actions=${html`<span class="head-note" title=${`Усього ${num(total)} подій; найбільше за годину — ${num(max)}`}>${num(total)} · пік ${num(max)}/год</span>`}>
     <div class="ov-events" role="img" aria-label="Події за годинами">
       <div class="ov-ev-bars">
         ${counts.map((value, i) => {
           const hh = String(new Date((series.start + i * 3600) * 1000).getHours()).padStart(2, "0");
-          return html`<span key=${i} class="ov-ev-bar" title=${`${hh}:00 — ${value}`}><i style=${{ height: value ? `${Math.max(4, (value / max) * 100)}%` : "2px" }} class=${value ? "" : "zero"}></i></span>`;
+          return html`<span key=${i} class=${`ov-ev-bar${i === counts.length - 1 ? " now" : ""}`} title=${`${hh}:00 — ${value}`}><i style=${{ height: value ? `${Math.max(4, (value / max) * 100)}%` : "2px" }} class=${value ? "" : "zero"}></i></span>`;
         })}
       </div>
       <div class="ov-ev-axis">${counts.map((_, i) => html`<span key=${i}>${i % 3 === 0 ? String(new Date((series.start + i * 3600) * 1000).getHours()).padStart(2, "0") : ""}</span>`)}</div>
     </div>
   <//>`;
+}
+
+// ---------- Стан пристрою одним рядком (згорнутий заголовок «Технічного») ----------
+// Біти vcgencmd get_throttled: 0 — недонапруга зараз, 2 — частоту знижено зараз, 16/18 — траплялося від увімкнення.
+function power(bits) {
+  if (bits == null) return null;
+  if (bits & 0x1) return ["bad", "недонапруга", "Живлення просіло зараз: перевірте блок живлення й кабель"];
+  if (bits & 0x4) return ["bad", "частоту знижено", "Процесор зараз сам знижує частоту (перегрів або живлення)"];
+  if (bits & 0x50000) return ["warn", "була недонапруга", "Від увімкнення живлення просідало або частота знижувалась"];
+  return ["ok", "живлення в нормі", "Недонапруги й зниження частоти від увімкнення не було"];
+}
+function DeviceLine({ ready }) {
+  const r = useResource("/api/devices", 30000).data.value;
+  const dev = r?.[r?.self];
+  if (!dev?.reachable) return html`<span class="ov-dev-name">${r?.self === "pi" ? "Pi" : "Пристрій"}</span><span class="muted">стан недоступний</span>`;
+  // Тунель Mini App вмикають за потреби — вимкнений не рахується.
+  const procs = Object.entries(dev.processes || {}).filter(([n, p]) => n !== "tunnel" || p.alive).map(([, p]) => p), on = procs.filter(p => p.alive).length;
+  const t = dev.temp_c, load = dev.load != null && dev.cpus ? dev.load / dev.cpus : null;
+  const mem = dev.mem_total && dev.mem_available != null ? 1 - dev.mem_available / dev.mem_total : null;
+  const pw = power(dev.throttled), lat = ready?.total_latency_s?.mean;
+  const m = (label, value, tone = "", title = "") => value != null && html`<span class=${`ov-dev-m ${tone}`} title=${title}>${label && html`<small>${label}</small>`}${value}</span>`;
+  return html`<span class="ov-dev-name">${r.self === "pi" ? "Pi" : "Mac"}</span>
+    ${m("служби", `${on}/${procs.length}`, on < procs.length ? "warn" : "ok", "Скільки служб працює")}
+    ${t != null && m("", `${fix(t, 0)} °C`, t >= 80 ? "bad" : t >= 70 ? "warn" : "", "Температура процесора; від 85 °C частота знижується")}
+    ${load != null && m("CPU", `${Math.round(load * 100)} %`, load >= 0.9 ? "warn" : "", `Середнє навантаження за хвилину: ${dev.load} на ${dev.cpus} ядра`)}
+    ${mem != null && m("RAM", `${Math.round(mem * 100)} %`, mem >= 0.9 ? "bad" : mem >= 0.8 ? "warn" : "", `Зайнято; доступно ${storageSize(dev.mem_available)}`)}
+    ${m("", storageSize(dev.disk_free), dev.disk_free < 2 * 1024 ** 3 ? "warn" : "", "Вільно на диску")}
+    ${lat != null && m("текст", `${fix(lat, 1)} с`, lat >= 10 ? "warn" : "", "Середній час від кінця фрази до готового тексту в цьому запуску")}
+    ${dev.uptime_s != null && m("", ago(dev.uptime_s).split(" ")[0] + " " + ago(dev.uptime_s).split(" ")[1], "", `Від увімкнення: ${ago(dev.uptime_s)}`)}
+    ${pw && pw[0] !== "ok" && html`<span class=${`ov-dev-m pill ${pw[0]}`} title=${pw[2]}>${pw[1]}</span>`}`;
 }
 
 // ---------- Технічне: сегменти, затримки, надійність (згорнуто) ----------
@@ -265,7 +338,7 @@ function Tech({ data }) {
     ["Резервні копії з помилкою", c["backup.failed"] || 0, flag(c["backup.failed"])],
   ];
   return html`<details class="ov-tech panel">
-    <summary><${Icon} name="code" size=${16} />Технічне: сегменти, затримки, черги й надійність</summary>
+    <summary><span class="ov-dev"><${DeviceLine} ready=${ready} /></span><span class="ov-tech-more">технічне</span></summary>
     <div class="ov-tech-grid">
       <section><h3>Що сталося із сегментами <span class="muted small">поточний запуск</span></h3>
         ${rows.length ? html`<div class="funnel">${rows.map(([status, value]) => html`<div class="funnel-row" key=${status}>
@@ -290,7 +363,7 @@ function Tech({ data }) {
 export default function Overview({ active }) {
   const data = useResource("/api/overview", 10000).data.value;
   return html`<div class="overview-page">
-    <${Desk} />
+    <${Desk} events=${data?.events_by_hour} />
     <${Problems} />
     <${Attention} />
     <div class="ov-grid">

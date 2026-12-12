@@ -185,3 +185,14 @@ def test_dirty_checkout_points_to_cleanup(tmp_path, monkeypatch):
     monkeypatch.setattr(code, "git", lambda *a, **k: "main" if "--abbrev-ref" in a else " M docs/notes.md")
     with pytest.raises(UpdateError, match="git-clean-stale.sh"):
         code.precheck()
+
+
+def test_pi_profile_has_every_panel_file():
+    # Панель на Pi бере лише файли профілю: новий модуль поза ним — 404, і панель не стартує.
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    listed = {line.strip().lstrip("/") for line in (root / "deploy/profiles/pi.files").read_text().splitlines()
+              if line.strip() and not line.startswith("#")}
+    tracked = subprocess.run(["git", "ls-files", "local_admin"], cwd=root, capture_output=True, text=True, check=True).stdout.split()
+    missing = [name for name in tracked if name.endswith((".js", ".css", ".html")) and name not in listed]
+    assert missing == []

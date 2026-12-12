@@ -86,10 +86,8 @@ def next_line(root):
 
 def send(text, project_root):
     """Надіслати адміністраторам і дочекатися (до 5 хв), щоб процес черги не завершився раніше."""
-    from dotenv import load_dotenv
     import config
     from shared.telegram_common import TelegramBase
-    load_dotenv(Path(project_root) / ".env")
     from shared.bot_settings import bot_token
     token = bot_token(config.DB_PATH)
     if not token:

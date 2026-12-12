@@ -48,17 +48,10 @@ def has_admin(db_path=None) -> bool:
     return has_active_admin(db_path or config.DB_PATH)
 
 
-def env_token(root=ROOT, db_path=None) -> str:
-    """Токен бота як у служб: із бази (майстер); старий .env — лише до перенесення."""
-    import os
-    from shared.bot_settings import bot_token
-    env = {}
-    try:
-        from dotenv import dotenv_values
-        env = {k: v for k, v in dotenv_values(Path(root) / ".env").items() if v is not None}
-    except ImportError:
-        pass
-    return bot_token(db_path or config.DB_PATH, {**env, **os.environ})
+def bot_token(db_path=None) -> str:
+    """Токен бота з бази (майстер)."""
+    from shared.bot_settings import bot_token as stored
+    return stored(db_path or config.DB_PATH)
 
 
 def needed(status=None, admin=None) -> bool:
@@ -132,11 +125,10 @@ def create_app(mode: SetupMode, db_path=None, root=ROOT):
 
     @app.get("/api/setup")
     def status():
-        # Лише стан: без токенів і без вмісту .env (у режимі налаштування сторінку бачить уся домашня мережа).
+        # Лише стан, без токенів (у режимі налаштування сторінку бачить уся домашня мережа).
         # Токен лише для «є бот чи ні» (крок повертає тільки true/false), назовні не йде.
-        result = collect(root, db_path or config.DB_PATH, env_token(root, db_path))
+        result = collect(root, db_path or config.DB_PATH, bot_token(db_path))
         result["mode"] = "setup"
-        result["sources"] = {"env": [], "env_other": [], "database": []}
         return result
 
     @app.get("/api/setup/tailscale")

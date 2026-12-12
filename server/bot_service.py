@@ -78,8 +78,6 @@ def prune(spool, now=None):
 
 
 def main():
-    from dotenv import load_dotenv
-
     import config
     from server.log_security import configure_logging
     from shared import conflict
@@ -89,9 +87,8 @@ def main():
     from shared.event_store import init_db
     from shared.instance_lock import acquire_instance_lock
 
-    load_dotenv(config.BASE_DIR / ".env")
     root = Path(config.BASE_DIR)
-    token = bot_token(config.DB_PATH)   # із бази (майстер); старий .env — лише до перенесення
+    token = bot_token(config.DB_PATH)   # із бази (майстер)
     configure_logging(token, starting_message="Бот Telegram.")
     log = logging.getLogger("radio")
     lock = acquire_instance_lock(place(root, "bot.lock"))

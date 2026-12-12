@@ -1,9 +1,8 @@
-"""Токен бота й перший адміністратор — у базі, без ручного .env (майстер «Telegram»).
+"""Токен бота й перший адміністратор — у базі (майстер «Telegram»).
 
-Токен: із бази; TELEGRAM_BOT_TOKEN із середовища — лише доки його не перенесено (shared.env_migration). Перший адміністратор: майстер видає одноразовий
+Токен: лише з бази. Перший адміністратор: майстер видає одноразовий
 код, бот робить адміністратором лише того, хто прийшов із /start <код>, поки адміністратора немає.
 """
-import os
 import re
 import secrets
 import sqlite3
@@ -39,21 +38,8 @@ def valid_token(token: str) -> bool:
     return bool(TOKEN_RE.match(token or ""))
 
 
-def stored_token(db_path) -> str:
+def bot_token(db_path) -> str:
     return (_get(db_path, TOKEN_KEY) or "").strip()
-
-
-def bot_token(db_path, env=None) -> str:
-    env = os.environ if env is None else env
-    return stored_token(db_path) or (env.get("TELEGRAM_BOT_TOKEN") or "").strip()
-
-
-def token_source(db_path, env=None) -> str:
-    """«база», «env» чи «» — звідки береться токен (для майстра; сам токен не показуємо)."""
-    env = os.environ if env is None else env
-    if stored_token(db_path):
-        return "база"
-    return "env" if (env.get("TELEGRAM_BOT_TOKEN") or "").strip() else ""
 
 
 def save_token(db_path, token: str):

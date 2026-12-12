@@ -325,7 +325,7 @@ def test_disabled_env_owner_loses_telegram_privileges(db_path):
     service.send_text.reset_mock()
     service.handle_update(start_from({"id": ADMIN, "first_name": "Власник"}))
     cards = [c.kwargs.get("chat_id") for c in service.send_text.call_args_list if "Telegram ID:" in c.args[0]]
-    assert cards == [5005], "відключений власник .env просить доступ як усі"
+    assert cards == [5005], "відключений власник просить доступ як усі"
 
 
 

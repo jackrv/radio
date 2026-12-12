@@ -10,7 +10,7 @@
   (shared/runtime_settings.py).
 - Після перезапуску приймача («Розпізнавання»): VAD_LEVEL, SILENCE_END_MS,
   MIN_SPEECH_MS, MAX_SEGMENT_S (server/management/settings.py).
-- Служби, звук, Android, Mini App — теж у панелі (shared/runtime_settings.py); у .env нічого не потрібно.
+- Служби, звук, Android, Mini App — теж у панелі (shared/runtime_settings.py).
 - Решта — лише тут, діє після перезапуску.
 """
 from pathlib import Path

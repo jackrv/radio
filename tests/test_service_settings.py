@@ -1,4 +1,4 @@
-"""Параметри служб (архів, коди доби, телефони, Mini App) — у базі з панелі, .env важливіший."""
+"""Параметри служб (архів, коди доби, телефони, Mini App) — у базі з панелі."""
 from types import SimpleNamespace
 
 import pytest
@@ -40,28 +40,6 @@ def test_saved_values_reach_config_with_bytes_from_gigabytes(db, monkeypatch):
     assert target.RECORDINGS_MAX_BYTES == int(1.5 * 1024 ** 3)
 
 
-def test_env_is_moved_once_and_never_overwrites_the_panel(db, tmp_path, monkeypatch):
-    from shared import bot_settings
-    from shared.env_migration import in_database, migrate
-    token = "123456789:" + "A" * 35
-    (tmp_path / ".env").write_text(f"TELEGRAM_BOT_TOKEN={token}\nRADIO345_NGROK_URL=https://Old.ngrok.app\n"
-                                   "RADIO_STREAM_MODE=watch\nOTHER=1\n")
-    assert migrate(tmp_path, db) == ["TELEGRAM_BOT_TOKEN", "RADIO345_NGROK_URL"], "типовий режим не переносимо"
-    assert bot_settings.stored_token(db) == token
-    assert read_runtime_settings(db)["values"]["RADIO345_NGROK_URL"] == "https://old.ngrok.app"
-    assert in_database(db) == {"TELEGRAM_BOT_TOKEN", "RADIO345_NGROK_URL"}
-    revision = read_runtime_settings(db)["revision"]
-    write_runtime_settings(db, {"RADIO345_NGROK_URL": "https://new.ngrok.app"}, revision)
-    assert migrate(tmp_path, db) == []
-    assert read_runtime_settings(db)["values"]["RADIO345_NGROK_URL"] == "https://new.ngrok.app"
-
-
-def test_bad_env_value_is_skipped(db, tmp_path):
-    from shared.env_migration import migrate
-    (tmp_path / ".env").write_text("RADIO345_NGROK_URL=http://plain.example\nRADIO_STREAM_MODE=loud\n")
-    assert migrate(tmp_path, db) == []
-
-
 def test_broken_database_keeps_config_values(tmp_path):
     target = SimpleNamespace(RECORDINGS_RETENTION_DAYS=7)
     assert apply_stored(tmp_path / "missing" / "events.db", target) is False
@@ -72,7 +50,6 @@ def test_tunnel_takes_domain_from_the_panel_only(db, monkeypatch):
     import config
     from server import miniapp_tunnel
     monkeypatch.setattr(config, "DB_PATH", str(db))
-    monkeypatch.setenv("RADIO345_NGROK_URL", "https://env.ngrok.app")
     assert miniapp_tunnel.configured_url() == ""
     write_runtime_settings(db, {"RADIO345_NGROK_URL": "https://saved.ngrok.app"}, 0)
     assert miniapp_tunnel.configured_url() == "https://saved.ngrok.app"
@@ -82,9 +59,6 @@ def test_tunnel_check_names_what_is_missing(db, monkeypatch, tmp_path):
     import config
     from server import miniapp_tunnel
     monkeypatch.setattr(config, "DB_PATH", str(db))
-    monkeypatch.setattr(miniapp_tunnel, "ROOT", tmp_path)
-    monkeypatch.delenv("RADIO345_NGROK_URL", raising=False)
-    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     with pytest.raises(SystemExit, match="токен бота, домен ngrok"):
         miniapp_tunnel.main(["--check"])
 

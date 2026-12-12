@@ -294,12 +294,8 @@ def main(argv=None):
     parser.add_argument("--rotate-key", action="store_true", help="створити новий ключ доступу (старі закладки перестануть діяти)")
     args = parser.parse_args(argv)
 
-    from dotenv import load_dotenv
-    load_dotenv(config.BASE_DIR/".env")
     if not Path(config.DB_PATH).is_file():
         raise SystemExit("Робочу базу не знайдено")
-    from shared.env_migration import migrate
-    migrate(config.BASE_DIR, config.DB_PATH)   # старий .env → база, один раз
     hosts, client_ok = tailnet_access()   # панель — лише на адресі Tailscale, для пристроїв власника
     capability = load_capability(rotate=args.rotate_key)
     url = access_url(capability)

@@ -25,19 +25,3 @@ def test_panel_saves_only_its_own_device_and_tells_the_node(tmp_path, monkeypatc
     control = json.loads((tmp_path / "node" / "control.json").read_text())
     assert control["RADIO_INPUT_DEVICE"] == VALUES["RADIO_INPUT_DEVICE"] and control["RADIO_HIGHPASS"] is True
     assert a.highpass(tmp_path) is True
-
-
-def test_old_audio_file_and_env_move_into_the_database(tmp_path):
-    from shared.env_migration import migrate
-    from shared.event_store import init_db
-    db = place(tmp_path, "events.db")
-    init_db(db)
-    legacy = place(tmp_path, a.LEGACY_FILE)
-    legacy.write_text(json.dumps({"values": {"RADIO_INPUT_DEVICE": "Card A", "RADIO_OUTPUT_DEVICE": "null"},
-                                  "revision": 3, "highpass": True}))
-    (tmp_path / ".env").write_text("RADIO_INPUT_DEVICE=Card B\nRADIO_PTT=gpio:17\n")
-    moved = migrate(tmp_path, db)
-    assert set(moved) == {"RADIO_INPUT_DEVICE", "RADIO_OUTPUT_DEVICE", "RADIO_HIGHPASS", "RADIO_PTT"}
-    values = a.read(tmp_path)["values"]
-    assert values == {"RADIO_INPUT_DEVICE": "Card B", "RADIO_OUTPUT_DEVICE": "null"}, ".env був важливіший за файл"
-    assert a.highpass(tmp_path) is True and not legacy.exists()

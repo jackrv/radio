@@ -1,6 +1,6 @@
 """Один запуск на будь-якому пристрої: профіль → окремі процеси під наглядом. Команда — ./r345.
 
-    ./r345 up                                      # профіль за системою (Pi/Mac), RADIO345_ONLY з .env; дім на іншому пристрої — лише потрібне
+    ./r345 up                                      # профіль за системою (Pi/Mac); дім на іншому пристрої — лише потрібне
     ./r345 up --profile mac-dev --only panel       # явно
     ./r345 status | stop                           # стан; зупинити все
     ./r345 restart [panel …]                       # перезапустити всі або вибрані процеси
@@ -51,14 +51,6 @@ def load_profile(name):
         return tomllib.load(f)
 
 
-def base_environment(environ=None, dotenv=None):
-    """Пріоритет: оточення → .env (технічні перемикачі; налаштування — у базі)."""
-    if dotenv is None:
-        from dotenv import dotenv_values
-        dotenv = {k: v for k, v in dotenv_values(ROOT / ".env").items() if v is not None}
-    return {**dotenv, **(os.environ if environ is None else environ)}
-
-
 def default_profile(platform=sys.platform):
     """Профіль за системою: Linux — Raspberry Pi, macOS — Mac із лабораторією."""
     return "pi" if platform.startswith("linux") else "mac-dev"
@@ -73,12 +65,6 @@ def selected(profile, only=()):
         raise SystemExit(f"Профіль не має: {', '.join(sorted(unknown))}. Набори: {', '.join(sets) or 'немає'}")
     # manual (напр. публічний тунель) — лише коли назвали явно.
     return [p for p in names if (p in only if only else p not in profile.get("manual", ()))]
-
-
-def default_processes(profile, root=None, environ=None):
-    """`up` без параметрів: RADIO345_ONLY з .env."""
-    wanted = (base_environment() if environ is None else environ).get("RADIO345_ONLY", "").split()
-    return selected(profile, wanted)
 
 
 def blocked_text():
@@ -405,7 +391,7 @@ def update(updater=None):
 HELP = """Radio 345
 
 Щодня
-  ./r345 up                 запустити; профіль — за системою (pi на Linux, mac-dev на Mac), набір — RADIO345_ONLY у .env
+  ./r345 up                 запустити; профіль — за системою (pi на Linux, mac-dev на Mac), набір — --only
   ./r345 stop               зупинити все (або Ctrl+C)
   ./r345 status             що працює
   ./r345 restart [служба]   перезапустити: node, asr, api, panel, tunnel
@@ -468,8 +454,8 @@ def main(argv=None):
         return restart(control, args.names)
     name = args.profile or default_profile()
     profile = load_profile(name)
-    names = selected(profile, args.only) if args.only or args.profile else default_processes(profile)
-    env = base_environment()
+    names = selected(profile, args.only)
+    env = dict(os.environ)
     if args.action == "check":
         print(f"{name}: {profile['description']}")
         for process in names:

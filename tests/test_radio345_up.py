@@ -94,19 +94,6 @@ def test_backoff_grows_and_resets_after_stable_run():
     assert one.next_start == 202.0
 
 
-def test_empty_token_is_not_restored_from_dotenv(tmp_path, monkeypatch):
-    from dotenv import load_dotenv
-    (tmp_path / ".env").write_text("TELEGRAM_BOT_TOKEN=синтетичний\n")
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
-    load_dotenv(tmp_path / ".env")
-    assert os.environ["TELEGRAM_BOT_TOKEN"] == ""
-
-
-def test_environment_priority():
-    env = radio345.base_environment({"A": "оточення"}, {"A": "env", "B": "env"})
-    assert (env["A"], env["B"]) == ("оточення", "env")
-
-
 def test_profile_follows_the_system():
     assert radio345.default_profile("linux") == "pi"
     assert radio345.default_profile("darwin") == "mac-dev"
@@ -264,13 +251,10 @@ def test_foreign_lock_blocks_r345_and_is_not_stopped_by_it(tmp_path, capsys):
         os.close(old)
 
 
-def test_plain_up_uses_env_choice(tmp_path):
+def test_plain_up_skips_manual_processes():
     profile = radio345.load_profile("mac-dev")
-    chosen = {"RADIO345_ONLY": "node asr panel api tunnel"}
-    assert "tunnel" not in radio345.default_processes(profile, tmp_path, {}), "без явного вибору публічної адреси немає"
-    assert set(radio345.default_processes(profile, tmp_path, chosen)) == {"node", "asr", "panel", "api", "tunnel"}
-    with pytest.raises(SystemExit):
-        radio345.default_processes(profile, tmp_path, {"RADIO345_ONLY": "невідомий"})
+    assert "tunnel" not in radio345.selected(profile), "без явного вибору публічної адреси немає"
+    assert set(radio345.selected(profile, ["node", "asr", "panel", "api", "tunnel"])) == {"node", "asr", "panel", "api", "tunnel"}
 
 
 def doctor(monkeypatch, capsys, ios="Встановлено: 1 дн. тому\nПідпис діє до: 29.11.2026 11:03\nАгент: увімкнено\n", rows=None):

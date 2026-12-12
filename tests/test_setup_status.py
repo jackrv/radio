@@ -69,35 +69,13 @@ def test_telegram_needs_token_and_admin(tmp_path, monkeypatch):
 
 
 def test_sound_step():
-    choice = lambda root: {"values": {"RADIO_INPUT_DEVICE": "USB"}, "env_override": []}
+    choice = lambda root: {"values": {"RADIO_INPUT_DEVICE": "USB"}}
     done = s.sound_step("/x", choice, lambda device: {"card": 2, "controls": [], "error": None})
     assert done["state"] == s.DONE and done["summary"] == "Вхід: USB · карта 2"
     empty = s.sound_step("/x", lambda root: {"values": {"RADIO_INPUT_DEVICE": ""}}, None)
     assert empty["state"] == s.TODO
     broken = s.sound_step("/x", choice, lambda device: {"card": 2, "controls": [], "error": "Мікшер недоступний"})
     assert broken["state"] == s.UNKNOWN
-
-
-def test_sources_hide_secrets(tmp_path):
-    env = tmp_path / ".env"
-    env.write_text("TELEGRAM_BOT_TOKEN=123:secret\nRADIO_PTT=none\nSOMETHING_ELSE=1\n")
-    db = tmp_path / "events.db"
-    make_db(db)
-    result = s.sources(tmp_path, db, env)
-    assert {"key": "TELEGRAM_BOT_TOKEN", "value": "задано", "moved": False} in result["env"]
-    assert {"key": "RADIO_PTT", "value": "none", "moved": False} in result["env"]
-    assert "secret" not in repr(result)
-    assert result["env_other"] == ["SOMETHING_ELSE"]
-    assert result["database"] == []
-
-
-def test_sources_list_only_changed_settings(tmp_path):
-    from shared.runtime_settings import read_runtime_settings, write_runtime_settings
-    db = tmp_path / "events.db"
-    make_db(db)
-    current = read_runtime_settings(db)
-    write_runtime_settings(db, {"COOLDOWN_S": current["defaults"]["COOLDOWN_S"] + 1}, current["revision"])
-    assert s.sources(tmp_path, db, tmp_path / ".env")["database"] == ["COOLDOWN_S"]
 
 
 def test_collect_survives_failing_step(tmp_path, monkeypatch):
@@ -122,4 +100,4 @@ def test_setup_endpoint_requires_session_and_reports_steps(setup, tmp_path, monk
         assert client.post("/session", json={"token": key}, headers={"Origin": origin}).status_code == 204
         body = client.get("/api/setup").json()
     assert [x["id"] for x in body["steps"]] == ["wifi", "tailscale", "update", "database", "telegram", "sound"]
-    assert set(body["sources"]) == {"env", "env_other", "database"}
+    assert "sources" not in body

@@ -16,19 +16,6 @@ from pathlib import Path
 
 DONE, TODO, SKIP, UNKNOWN = "done", "todo", "skip", "unknown"
 
-# Ключі .env, які мають переїхати в базу чи панель (секрети показуємо лише як «задано»).
-# Ключі .env, які служби переносять у базу (shared/env_migration.py); True — секрет, значення не показуємо.
-# Застарілі (більше не читаються) — щоб майстер підказав їх видалити.
-SECRET_ENV = {"TELEGRAM_BOT_TOKEN", "RADIO345_ANDROID_OAUTH_SECRET"}
-OBSOLETE_ENV = ("TELEGRAM_CHAT_ID", "RADIO_STREAM_LISTENER_LOGINS", "RADIO345_PROFILE", "RADIO345_PANEL_HOST",
-                "RADIO_SPOOL", "RADIO_STREAM", "RADIO_DEBUG_AUDIO", "RADIO345_AUTO_PUBLISH_PAGES")
-
-
-def _env_keys():
-    from shared.env_migration import KEYS
-    return {**{key: key in SECRET_ENV for key in KEYS}, **{key: False for key in OBSOLETE_ENV}}
-
-
 def _run(args, run=subprocess.run, timeout=5):
     try:
         done = run(args, capture_output=True, text=True, timeout=timeout)
@@ -127,34 +114,7 @@ def sound_step(root, read_choice=None, read_mixer=None):
         return step("sound", "Звук", UNKNOWN, state["error"], device=device)
     card = state.get("card")
     summary = f"Вхід: {device}" + (f" · карта {card}" if card is not None else "")
-    return step("sound", "Звук", DONE, summary, device=device, card=card,
-                env_override="RADIO_INPUT_DEVICE" in choice.get("env_override", []))
-
-
-def sources(root, db_path, env_file=None):
-    """Звідки беруться налаштування: що ще лежить у .env і скільки змінено в базі."""
-    from shared.runtime_settings import read_runtime_settings
-    try:
-        from dotenv import dotenv_values
-        env = dotenv_values(env_file or Path(root) / ".env")
-    except ImportError:
-        env = {}
-    try:
-        from shared.env_migration import in_database
-        moved = in_database(db_path)
-    except Exception:
-        moved = set()
-    keys = _env_keys()
-    in_env = [{"key": key, "value": "задано" if secret else (env[key] or ""),
-               "moved": key in moved or key in OBSOLETE_ENV}
-              for key, secret in keys.items() if env.get(key)]
-    other = sorted(key for key, value in env.items() if value and key not in keys)
-    try:
-        current = read_runtime_settings(db_path)
-        changed = sorted(k for k, v in current["values"].items() if v != current["defaults"].get(k))
-    except (sqlite3.Error, OSError):
-        changed = []
-    return {"env": in_env, "env_other": other, "database": changed}
+    return step("sound", "Звук", DONE, summary, device=device, card=card)
 
 
 def collect(root, db_path, token, *, run=subprocess.run, tailscale=None):
@@ -166,6 +126,6 @@ def collect(root, db_path, token, *, run=subprocess.run, tailscale=None):
             steps.append(make())
         except Exception as exc:  # крок не валить увесь майстер
             steps.append(step("error", "Крок", UNKNOWN, f"Помилка перевірки: {exc}"))
-    return {"steps": steps, "sources": sources(root, db_path),
+    return {"steps": steps,
             "ready": all(s["state"] in (DONE, SKIP) for s in steps), "platform": sys.platform,
             "host": os.uname().nodename}

@@ -119,12 +119,9 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
 
 
 def main():
-    from dotenv import load_dotenv
-
     import config
     from server.log_security import configure_logging
 
-    load_dotenv(config.BASE_DIR / ".env")
     configure_logging("", starting_message="Радіовузол без розпізнавання; чекаємо аудіовхід (USB-карта).")
     log = logging.getLogger("radio.node")
     from server.node_control import NodeControl, directory

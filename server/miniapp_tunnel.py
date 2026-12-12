@@ -148,14 +148,9 @@ def configured_url():
 
 
 def main(argv=None):
-    from dotenv import load_dotenv
-    load_dotenv(ROOT / ".env")
     argv = sys.argv[1:] if argv is None else argv
-    import config
-    from shared.env_migration import migrate
-    migrate(ROOT, config.DB_PATH)   # старий .env → база, один раз
     url = configured_url()
-    if "--check" in argv:   # для install.sh --miniapp: чи все задано (у .env чи в панелі)
+    if "--check" in argv:   # для install.sh --miniapp: чи все задано в панелі
         import config
         from shared.bot_settings import bot_token
         missing = [name for name, value in (("токен бота", bot_token(config.DB_PATH)), ("домен ngrok", url)) if not value]

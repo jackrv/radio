@@ -186,13 +186,13 @@ export function AudioSettings({ name, alive, canControl }) {
   const { settings, devices: found } = data;
   const changed = Object.keys(values).some(key => values[key] !== saved[key]);
   const field = (key, title, list = []) => {
-    const env = settings.env_override.includes(key), chosen = values[key];
+    const chosen = values[key];
     const system = list.find(x => x.default);
     const options = [["", `Системний${system ? ` (${system.name})` : ""}`], ...list.map(x => [x.name, x.name])];
     if (key === "RADIO_OUTPUT_DEVICE" && !options.some(o => o[0] === "null")) options.push(["null", "У порожнечу (без звуку)"]);
     if (chosen && !options.some(o => o[0] === chosen)) options.push([chosen, `${chosen} — не знайдено`]);
-    return html`<label>${env ? `${title} · задано в .env` : title}
-      <select value=${chosen} disabled=${env} onChange=${e => { setValues({ ...values, [key]: e.currentTarget.value }); setResult(""); }}>
+    return html`<label>${title}
+      <select value=${chosen} onChange=${e => { setValues({ ...values, [key]: e.currentTarget.value }); setResult(""); }}>
         ${options.map(([value, text]) => html`<option value=${value}>${text}</option>`)}
       </select></label>`;
   };

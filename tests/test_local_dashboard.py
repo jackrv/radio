@@ -1115,7 +1115,7 @@ def test_audio_choice_belongs_to_the_machine(local, monkeypatch):
         monkeypatch.delenv(key, raising=False)
     url, h = "/api/devices/mac/audio", {"Origin": ORIGIN}
     data = client.get(url).json()
-    assert data["devices"] == listing and data["settings"]["revision"] == 0 and data["settings"]["env_override"] == []
+    assert data["devices"] == listing and data["settings"]["revision"] == 0
     values = {"RADIO_INPUT_DEVICE": "Synthetic USB Codec", "RADIO_OUTPUT_DEVICE": ""}
     assert client.put(url, headers=h, json={"values": values, "expected_revision": 0}).json()["revision"] == 1
     assert client.put(url, headers=h, json={"values": values, "expected_revision": 0}).status_code == 409

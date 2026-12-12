@@ -12,14 +12,12 @@ from server.api.panel import setup as panel_setup
 TOKEN = "123456789:" + "A" * 35
 
 
-def test_token_from_database_env_only_until_moved(tmp_path):
+def test_token_lives_only_in_the_database(tmp_path, monkeypatch):
     db = tmp_path / "events.db"
-    other = "9:" + "B" * 35
-    assert b.bot_token(db, {}) == ""
-    assert b.bot_token(db, {"TELEGRAM_BOT_TOKEN": other}) == other and b.token_source(db, {"TELEGRAM_BOT_TOKEN": other}) == "env"
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "9:" + "B" * 35)
+    assert b.bot_token(db) == "", "середовище не читається"
     b.save_token(db, TOKEN)
-    assert b.bot_token(db, {"TELEGRAM_BOT_TOKEN": other}) == TOKEN, "база важливіша за .env"
-    assert b.token_source(db, {}) == "база"
+    assert b.bot_token(db) == TOKEN
     with pytest.raises(ValueError):
         b.save_token(db, "not-a-token")
 

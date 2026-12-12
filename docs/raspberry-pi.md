@@ -195,7 +195,7 @@ API слухає лише `127.0.0.1:8765`; назовні його відкри
 
 ```bash
 cd ~/radio345-hub
-sh deploy/hub/git-setup.sh                 # папка стає git-копією GitHub; .env, бази й .local-* не зачіпаються
+sh deploy/hub/git-setup.sh                 # папка стає git-копією GitHub; бази й .local-* не зачіпаються
 sudo sh deploy/hub/install.sh --updates    # служби оновлення системи й таймер перевірки
 sudo sh deploy/hub/control.sh              # дозволи панелі: запуск оновлення, перезапуск wifi, перезавантаження
 ```

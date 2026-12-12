@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 
 import uvicorn
-from dotenv import load_dotenv
 
 import config
 from server.api.app import create_app
@@ -12,15 +11,13 @@ from shared.sqlite_connection import get_db
 
 
 def main():
-    load_dotenv(config.BASE_DIR / ".env")
-
     from shared.bot_settings import bot_token
     token = bot_token(config.DB_PATH)
     db_path = Path(config.DB_PATH)
 
     if not token:
         raise SystemExit(
-            "Бота не під'єднано: токен не задано ні в .env, ні в майстрі панелі"
+            "Бота не під'єднано: токен не задано в майстрі панелі"
         )
 
     if not db_path.is_file():

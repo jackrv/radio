@@ -132,12 +132,11 @@ def audit_logs(paths):
 def probe_network():
     """Only read-only endpoints; never getUpdates or send a test message."""
     import requests
-    from dotenv import dotenv_values
     from server.miniapp_tunnel import page_api_url
 
     import config
     from shared.bot_settings import bot_token
-    token = bot_token(config.DB_PATH, dotenv_values(ROOT / ".env"))
+    token = bot_token(config.DB_PATH)
     checks = {}
     targets = [("local_api", "http://127.0.0.1:8765/api/status", 401)]
     public = page_api_url()

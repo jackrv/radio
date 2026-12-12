@@ -85,8 +85,6 @@ class AsrService:
 
 
 def main():
-    from dotenv import load_dotenv
-
     import config
     from server.cooldown import Cooldown
     from server.recognition_health import RecognitionHealth
@@ -100,9 +98,8 @@ def main():
     from server.transcriber_factory import build_transcriber
     from shared import conflict
 
-    load_dotenv(config.BASE_DIR / ".env")
     from shared.bot_settings import bot_token
-    token = bot_token(config.DB_PATH)   # із бази (майстер); старий .env — лише до перенесення
+    token = bot_token(config.DB_PATH)   # із бази (майстер)
     from server.tiny_recognizer import model_label, tiny_model
     tiny = tiny_model(config)
     configure_logging(token, starting_message="Розпізнавання: Whisper tiny.")
@@ -117,9 +114,7 @@ def main():
                       max_sessions=config.DIAGNOSTICS_HISTORY_MAX_SESSIONS, max_history_bytes=config.DIAGNOSTICS_HISTORY_MAX_BYTES)
     init_db(config.DB_PATH)
     apply_startup_settings(config.DB_PATH, config)
-    from shared.env_migration import migrate
     from shared.runtime_settings import apply_stored
-    migrate(config.BASE_DIR, config.DB_PATH, log)   # старий .env → база, один раз
     apply_stored(config.DB_PATH, config)   # архів, коди доби, режим потоку — з панелі
     store = RecordingStore(config.RECORDINGS_DIR, retention_days=config.RECORDINGS_RETENTION_DAYS,
                            max_bytes=config.RECORDINGS_MAX_BYTES,

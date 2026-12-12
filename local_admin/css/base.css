@@ -21,13 +21,20 @@
 * { box-sizing: border-box; }
 html { background: var(--bg); scrollbar-gutter: stable; }
 /* Фон: ледь помітне сяйво лайму й блакиті вгорі, щоб сторінка не була пласкою. */
-/* --air: 0 — тиша, 1 — рація приймає (onair.js); зареєстровано, щоб сяйво плавно розгоралось і гасло. */
+/* Прийом (onair.js): --air 0/1 — тиша чи ефір, --lvl 0…1 — гучність сигналу, --drift — повільний рух сяйва.
+   Зареєстровано, щоб значення плавно переходили, а не стрибали. */
 @property --air { syntax: "<number>"; inherits: true; initial-value: 0; }
-body { margin: 0; color: var(--text); min-height: 100dvh; --air: 0; transition: --air .5s ease-out;
-  background: radial-gradient(1200px 520px at 12% -12%, rgba(184, 239, 134, calc(.07 + .2 * var(--air))), transparent 60%),
-    radial-gradient(900px 480px at 100% -10%, rgba(140, 196, 255, .06), transparent 60%),
-    radial-gradient(140% 90% at 50% 115%, rgba(184, 239, 134, calc(.2 * var(--air))), transparent 65%), var(--bg); background-attachment: fixed; }
-body.on-air { --air: 1; transition-duration: .2s; }
+@property --lvl { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --drift { syntax: "<number>"; inherits: true; initial-value: 0; }
+body { margin: 0; color: var(--text); min-height: 100dvh; --air: 0; --lvl: 0; transition: --air .6s ease-out, --lvl .35s ease-out;
+  background:
+    radial-gradient(1200px 520px at calc(12% + 30% * var(--drift)) -12%, rgba(184, 239, 134, calc(.07 + (.06 + .22 * var(--lvl)) * var(--air))), transparent 60%),
+    radial-gradient(900px 480px at calc(100% - 20% * var(--drift)) -10%, rgba(140, 196, 255, calc(.06 + .06 * var(--air))), transparent 60%),
+    radial-gradient(120% 80% at calc(75% - 50% * var(--drift)) 115%, rgba(184, 239, 134, calc((.05 + .25 * var(--lvl)) * var(--air))), transparent 62%),
+    var(--bg); background-attachment: fixed; }
+body.on-air { --air: 1; transition-duration: .25s, .35s; animation: air-drift 7s ease-in-out infinite alternate; }
+@keyframes air-drift { from { --drift: 0; } to { --drift: 1; } }
+@media (prefers-reduced-motion: reduce) { body.on-air { animation: none; } }
 [hidden] { display: none !important; }
 h1 { font-size: var(--fs-2xl); letter-spacing: -.02em; margin: 0; }
 h2 { font-size: var(--fs-lg); margin: 0 0 12px; letter-spacing: -.01em; }

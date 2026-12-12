@@ -8,15 +8,11 @@ import re
 from shared.callsigns import FOLD, basic_normalize, dictionary_address_forms
 from shared.command_completion import restore_repeated_command_codes
 from shared.dictionary_blocks import constrain_dictionary_text
+from shared.service_words import is_service
 
 # ---------- Коми між групами й великі літери позивних ----------
 
 _TIDY_TOKEN = re.compile(r"[^\W\d_]+(?:[’'ʼ`-][^\W\d_]+)*|\d+|[^\w\s]")
-# Слова зворотів пишуться з малої (крім початку передачі): «…, Прийом» -> «…, прийом».
-_LOWER_WORDS = {"прийом", "прийнято", "прийняв", "посилку", "отримав", "я", "на", "до", "як",
-                "та", "і", "чую", "розбираю", "вас", "добре", "роботу", "роботи", "закінчив",
-                "розпочав", "приступив", "повторіть", "голос", "не", "пройшов", "звʼязок", "звʼязку"}
-
 _LEXEME=re.compile(r"[^\W\d_]+(?:[’'ʼ`-][^\W\d_]+)*|\d+")
 _PROTECTED=re.compile(r'\b\d+[:./-]\d+(?:[:./-]\d+)?\b|\bhttps?://|\b(?:19|20)\d\d\s+(?:рік|року|році|роках|р\.)',re.I)
 
@@ -143,7 +139,7 @@ def _tidy_part(part, callsigns, commands):
                 word = word.upper()
             elif f in cs_names or f in cs_forms:
                 word = word[:1].upper() + word[1:].lower()
-            elif basic_normalize(word) in _LOWER_WORDS or f in cmd_names:
+            elif is_service(word) or f in cmd_names:   # службові — з малої: «…, Прийом» → «…, прийом»
                 word = word.lower()
             separator = ", " if (unit_kind != "group" and j and had_comma) else " "
             words.append((separator if j else "") + word)

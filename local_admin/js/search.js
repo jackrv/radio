@@ -25,6 +25,7 @@ const ANCHORS = [
   // Окремі списки «Фільтрів тексту» й словники — одразу потрібний список.
   ...[["blacklist", "Фрази-галюцинації", "чорний список whisper"], ["short_garbage", "Короткий шум", "шум кхм"], ["aliases", "Аліаси тексту", "заміни варіанти"],
     ["callsign_aliases", "Аліаси позивних", "почутий варіант"], ["phrase_patterns", "Шаблони фраз", "передача {п}"], ["role_patterns", "Шаблони ролей", "ролі кому від"],
+    ["service_words", "Службові слова", "прийом службові захищені"],
     ["phrase_templates", "Шаблони зворотів", "обороти м'які"], ["whisper_prompt", "Підказка Whisper", "prompt"]]
     .map(([list, title, keywords]) => ({ title, view: "texts", params: { list }, keywords: `фільтри тексту ${keywords}` })),
   ...[["callsigns", "Словник позивних", "позивні номери"], ["commands", "Словник команд", "команди"], ["telegram", "Telegram /watch", "підписники watch"]]

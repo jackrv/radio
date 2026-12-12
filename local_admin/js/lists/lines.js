@@ -243,7 +243,9 @@ export const PHRASE_SLOTS = [
 ];
 
 // Рядок → частини: { text } або { slot } для відомих місць; невідоме «{…}» лишається текстом.
+// slots = "words": кожне слово між комами — окрема пілюля { word }.
 export function pillParts(raw, slots) {
+  if (slots === "words") return String(raw).split(/[,;]+/).map(w => w.trim()).filter(Boolean).map(word => ({ word }));
   const known = new Map(slots.map(s => [s[0].toLocaleLowerCase("uk"), s]));
   const parts = [];
   let last = 0;

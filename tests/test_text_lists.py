@@ -194,7 +194,7 @@ def test_local_panel_reads_and_saves_lists(tmp_path):
         client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN})
         data = client.get("/api/text-lists").json()
         assert set(data["lists"]) == {"blacklist", "short_garbage", "aliases", "callsign_aliases", "whisper_prompt", "phrase_templates", "phrase_patterns",
-                                  "role_patterns"}
+                                  "role_patterns", "service_words"}
         body = {"entries": [{"raw_line": "субтитри зроблено", "enabled": True}], "expected_revision": data["revision"]}
         assert client.put("/api/text-lists/blacklist", json=body).status_code == 403, "без Origin запис заборонено"
         saved = client.put("/api/text-lists/blacklist", json=body, headers={"Origin": ORIGIN})

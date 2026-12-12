@@ -13,11 +13,9 @@ from collections import defaultdict
 from rapidfuzz import fuzz
 
 from shared.callsigns import FOLD, to_items
+from shared.service_words import is_service
 
-# Службові слова: як алиас вони зламали б пошук у звичайних фразах.
-FUNCTION_WORDS = {"я", "на", "к", "і", "й", "та", "до", "по", "в", "у", "з", "із", "зі", "а", "о", "не",
-                  "и", "с", "за", "от", "від", "це", "то", "так", "ну", "ще", "вже", "прийом", "приём",
-                  "прийнято", "прийняв", "принято"}
+# Короткі й службові слова (список «Службові слова»): як алиас вони зламали б пошук у звичайних фразах.
 MIN_LENGTH = 3
 # Позивний без номера: найсхожіше слово гіпотези, якщо позивного в ній немає.
 STANDALONE_MIN_SIMILARITY = 50
@@ -104,7 +102,7 @@ def collect(records, callsigns, all_names, current_aliases, resolved=None):
             flags.append("dictionary_word")
         elif heard in all_names:
             flags.append("other_dictionary")
-        if len(heard) < MIN_LENGTH or heard in FUNCTION_WORDS:
+        if len(heard) < MIN_LENGTH or is_service(heard):
             flags.append("function_word")
         if len(targets[heard]) > 1:
             flags.append("ambiguous")

@@ -69,6 +69,7 @@ test('пілюлі шаблонів: місця з рядка й вставка 
   const parts = pillParts('{Від}, посилку не отримав, ...', ROLE_SLOTS);
   assert.deepEqual(parts.map(p => p.slot ? p.slot[1] : p.text), ['Від', ', посилку не отримав, ', '…']);
   assert.deepEqual(pillParts('{кому} {Хто}', ROLE_SLOTS).map(p => p.slot ? p.slot[1] : p.text), ['Кому', ' {Хто}']);
+  assert.deepEqual(pillParts('прийом, я ;на,, ', 'words'), [{ word: 'прийом' }, { word: 'я' }, { word: 'на' }]);
   assert.deepEqual(insertSlot('посилку отримав', 0, 0, '{Від}'), { raw: '{Від} посилку отримав', caret: 6 });
   assert.deepEqual(insertSlot('{Від} посилку', 13, 13, '…'), { raw: '{Від} посилку …', caret: 15 });
 });

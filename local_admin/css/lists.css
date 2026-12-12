@@ -48,6 +48,7 @@
 .lr-pill.to { color: var(--info); background: rgba(140, 196, 255, .13); }
 .lr-pill.from { color: var(--ok); background: rgba(127, 216, 164, .13); }
 .lr-pill.num { color: var(--warn); background: rgba(240, 196, 108, .12); }
+.lr-pill.word { font-weight: 600; color: var(--text); }
 .lr-palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .lr-palette .lr-pill { min-height: 26px; padding: 0 10px; cursor: pointer; font: inherit; font-size: var(--fs-sm); font-weight: 700; }
 .lr-palette .lr-pill:hover { border-color: currentColor; }

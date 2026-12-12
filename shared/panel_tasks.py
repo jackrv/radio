@@ -72,7 +72,8 @@ def execute(job, progress):
         from shared.text_lists import parse
         dictionaries, garbage, values = load_setup(root / "events.db")
         before = {"phrases": values.get("phrase_templates", ()), "patterns": values.get("phrase_patterns", ()),
-                  "aliases": (values.get("aliases", {}), values.get("callsign_aliases", {}))}
+                  "aliases": (values.get("aliases", {}), values.get("callsign_aliases", {})),
+                  "service": values.get("service_words")}
         parsed, _ = parse(job["list_type"], [(n, e["raw_line"]) for n, e in enumerate(job["entries"], 1)
                                            if e.get("enabled", True) and e["raw_line"].strip()])
         if job["list_type"] == "role_patterns":
@@ -82,6 +83,8 @@ def execute(job, progress):
         filters = {}
         if job["list_type"] in ("phrase_templates", "phrase_patterns"):
             after["phrases" if job["list_type"] == "phrase_templates" else "patterns"] = parsed
+        elif job["list_type"] == "service_words":
+            after["service"] = parsed
         elif job["list_type"] in ("blacklist", "short_garbage"):
             filters['after_blacklist' if job['list_type']=='blacklist' else 'after_short_garbage'] = parsed
         else:

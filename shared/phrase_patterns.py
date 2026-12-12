@@ -20,13 +20,12 @@ from rapidfuzz import fuzz
 
 import shared.callsigns as callsigns_module
 from shared.callsigns import FOLD, basic_normalize, dictionary_address_forms
+from shared.service_words import is_service
 
 SLOTS = {"п": "P", "ч": "N", "к": "C"}
 FIXED_WORD_MIN = 62          # кожне слово шаблону — щонайменше настільки схоже на почуте
 SLOT_CALLSIGN_MIN = 50       # слово на місці позивного → позивний із дозволеним почутим номером
 SLOT_STANDALONE_MIN = 80     # без номера перевірити нічим: лише майже точний збіг із позивним
-# Службові слова, почуті правильно, не замінюються іншими: «прийом» ≠ «прийнято».
-PROTECTED_WORDS = {"прийом", "прийнято", "прийняв", "прийняла", "так", "ні", "добре", "я"}
 MAX_COST = 0.3               # середня «ціна» відповідності на елемент шаблону
 SKIPPED_WORDS_MAX = 1        # скільки слів шаблону може бракувати в почутому
 
@@ -121,7 +120,8 @@ def _align(elements, tokens, callsigns, names, commands=frozenset()):
     def word_cost(element, token, j):
         kind = element[0]
         if kind == "W":
-            if _fold(token) != _fold(element[1]) and basic_normalize(token) in PROTECTED_WORDS:
+            # Службові слова, почуті правильно, не замінюються іншими: «прийом» ≠ «прийнято».
+            if _fold(token) != _fold(element[1]) and is_service(token):
                 return inf
             score = fuzz.ratio(_fold(token), _fold(element[1]))
             return (100 - score) / 100 if score >= FIXED_WORD_MIN else inf

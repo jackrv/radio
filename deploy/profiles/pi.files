@@ -251,6 +251,7 @@
 /shared/recordings.py
 /shared/role_patterns.py
 /shared/runtime_settings.py
+/shared/service_words.py
 /shared/sqlite_connection.py
 /shared/suggestions.py
 /shared/telegram_common.py

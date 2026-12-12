@@ -30,7 +30,7 @@ const LineRow = memo(function LineRow({ row, number, targeted, spotNote, slots, 
       if (!slots) return field;
       // Поза фокусом місця видно пілюлями поверх поля; клік — звичайне редагування тексту.
       return html`<span class="lr-field">${field}<span class="lr-pills" aria-hidden="true">${pillParts(row.raw, slots)
-        .map(p => (p.slot ? html`<${Pill} slot=${p.slot} />` : html`<span>${p.text}</span>`))}</span></span>`;
+        .map(p => (p.slot ? html`<${Pill} slot=${p.slot} />` : p.word ? html`<span class="lr-pill word">${p.word}</span>` : html`<span>${p.text}</span>`))}</span></span>`;
     })()}
     ${mark && html`<span class=${`lr-badge ${mark[1]}`}>${mark[0]}</span>`}
     <button type="button" class="ghost lr-remove" aria-label=${`Видалити ${name}`} title="Видалити рядок" onClick=${() => onRemove(row.key)}>×</button>
@@ -153,7 +153,7 @@ export function ListEditor({ lead, rows, setRows, baseline, addEnabled = true, a
         ${status && html`<span class=${`small list-status ${status[1]}`} role="status">${status[0]}</span>`}
         <button type="button" class=${`list-save${dirty ? " needs-save" : ""}`} disabled=${!dirty || blank || saving} onClick=${save}>${saveLabel}</button>
       </div>
-      ${slots && html`<div class="lr-palette" aria-label="Вставити місце шаблону">
+      ${Array.isArray(slots) && html`<div class="lr-palette" aria-label="Вставити місце шаблону">
         ${slots.map(s => html`<button type="button" class=${`lr-pill ${s[2]}`} title=${`${s[3]} · вставити ${s[0]}`}
           onMouseDown=${e => e.preventDefault()} onClick=${() => insert(s[0])}>${s[1]}</button>`)}</div>`}
       ${saveError && html`<ul class="list-issues save-error" role="alert">${splitIssues(saveError).map(t => html`<${Issue} text=${t} tone="bad" onRow=${nr => toRow(nr)} />`)}</ul>`}

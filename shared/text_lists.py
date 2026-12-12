@@ -12,7 +12,9 @@
 - phrase_patterns — шаблони цілих фраз («{П}, я {П}, перевірка звʼязку, прийом»):
   фраза, що повністю їм відповідає, пишеться як у шаблоні (shared/phrase_patterns.py);
 - role_patterns — шаблони ролей («{Кому}, {Від№}, …»): хто в передачі «кому»,
-  а хто «від» (shared/role_patterns.py).
+  а хто «від» (shared/role_patterns.py);
+- service_words — службові слова («прийом, я, на»): їх не переписують шаблони й
+  навчені правила, вони з малої й не стають позивними (shared/service_words.py).
 
 Початкові значення беруться з коду (config.py, shared/callsigns.py) один раз — під
 час першого створення таблиць. Далі джерело правди — SQLite; редагування лише
@@ -28,9 +30,9 @@ from shared.callsigns import Callsigns, NUMBER_WORDS, basic_normalize, configure
 from shared.sqlite_connection import get_db
 
 LIST_TYPES = ("blacklist", "short_garbage", "aliases", "callsign_aliases", "whisper_prompt", "phrase_templates",
-              "phrase_patterns", "role_patterns")
+              "phrase_patterns", "role_patterns", "service_words")
 # Списки, що з’явилися пізніше за першу базу: заповнюються початковими значеннями один раз.
-LATER_LISTS = ("phrase_templates", "phrase_patterns", "role_patterns")
+LATER_LISTS = ("phrase_templates", "phrase_patterns", "role_patterns", "service_words")
 MAX_PATTERN_LINE = 200
 MAX_TEMPLATE_WORDS = 6
 DISABLED_PREFIX = "#"
@@ -169,6 +171,19 @@ def parse(list_type, lines):
                 errors.append(f"Рядок {number}: фраза з числом може бути справжнім повідомленням")
             elif value not in result:
                 result.append(value)
+        return result, errors
+
+    if list_type == "service_words":
+        from shared.service_words import words_of
+        result = []
+        for number, line in lines:
+            words = words_of((line,))
+            if not words:
+                errors.append(f"Рядок {number}: порожній рядок — слова через кому")
+            elif _has_number(" ".join(words)):
+                errors.append(f"Рядок {number}: службові слова без чисел")
+            else:
+                result.extend(w for w in words if w not in result)
         return result, errors
 
     if list_type == "role_patterns":
@@ -345,6 +360,10 @@ def check_against_dictionaries(db, list_type, parsed):
             for variant in variants:
                 if variant in names:
                     errors.append(f"«{variant}» — правильне словникове ім’я, його не можна переписувати")
+    elif list_type == "service_words":
+        hit = [word for word in parsed if word in names]
+        if hit:
+            errors.append(f"«{hit[0]}» — назва зі словника: службове слово не стало б позивним чи командою")
     elif list_type == "role_patterns":
         from shared.role_patterns import _fold, parse_role_pattern
         folded = {_fold(name) for name in names}
@@ -504,6 +523,8 @@ def _configure_templates(values):
     configure_patterns(values.get("phrase_patterns", ()))
     from shared.role_patterns import configure_roles
     configure_roles(values.get("role_patterns", ()))
+    from shared.service_words import configure_service_words
+    configure_service_words(values.get("service_words", ()))
 
 
 class LiveTextLists:

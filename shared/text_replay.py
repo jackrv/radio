@@ -68,11 +68,13 @@ def load_setup(db_path, archive=None):
 
 
 @contextmanager
-def templates(phrases=None, patterns=None, aliases=None):
-    """Тимчасово застосувати обороти й шаблони фраз (None — лишити чинні)."""
+def templates(phrases=None, patterns=None, aliases=None, service=None):
+    """Тимчасово застосувати обороти, шаблони фраз і службові слова (None — лишити чинні)."""
     import shared.callsigns as callsigns_module
     import shared.phrase_patterns as pp
+    import shared.service_words as sw
     import shared.template_text as tt
+    saved_words = sw.WORDS
     saved = tt.PHRASES, pp.PATTERNS, dict(callsigns_module.CALLSIGN_ALIASES), {k: list(v) for k, v in callsigns_module.ALIASES.items()}
     try:
         if aliases is not None:
@@ -81,9 +83,12 @@ def templates(phrases=None, patterns=None, aliases=None):
             tt.configure_phrases(phrases)
         if patterns is not None:
             pp.configure_patterns(patterns)
+        if service is not None:
+            sw.configure_service_words(service)
         yield
     finally:
         tt.PHRASES, pp.PATTERNS = saved[0], saved[1]
+        sw.WORDS = saved_words
         callsigns_module.CALLSIGN_ALIASES.clear(); callsigns_module.CALLSIGN_ALIASES.update(saved[2])
         callsigns_module.ALIASES.clear(); callsigns_module.ALIASES.update(saved[3])
 

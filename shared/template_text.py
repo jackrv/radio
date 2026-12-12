@@ -22,7 +22,7 @@ import re
 from rapidfuzz import fuzz
 
 import shared.callsigns as callsigns_module
-from shared import default_text_lists
+from shared import default_text_lists, service_words
 from shared.callsigns import FOLD, NUMBER_WORDS, basic_normalize, dictionary_address_forms
 from shared.diagnostics import runtime
 
@@ -74,11 +74,7 @@ def join_split_callsign(text, callsigns):
             return match.group(0)
         return f"{match.group(1)}{_cased(owners[0], match.group(2))} {number}"
     return _SPLIT.sub(fix, text)
-FUNCTION_WORDS = ("я", "на", "до", "як", "та", "і", "й", "не", "добре", "вас", "з",
-                  # Оцінки якості зв’язку — різні слова, а не написання одного: «четвірку» ≠ «пʼятірку».
-                  "одиницю", "двійку", "трійку", "четвірку", "пʼятірку", "відмінно", "погано", "задовільно",
-                  # Інші форми того самого дієслова — теж почуте слово, не помилка: «як прийняли».
-                  "прийняли", "прийняла", "приймаєш", "приймаєте")
+
 
 # Пороги схожості (rapidfuzz.ratio, 0–100), підібрані на архіві 16.11.
 CALLSIGN_WITH_ITS_NUMBER = 60    # «Берега 56» -> «Береза 56», якщо 56 є в словнику берези
@@ -220,7 +216,7 @@ def template_text(text, callsigns, known_names=()):
     if not tokens:
         return text
     phrases = _phrases()
-    vocabulary = {_fold(w) for words, _ in phrases for w in words} | {_fold(w) for w in FUNCTION_WORDS}
+    vocabulary = {_fold(w) for words, _ in phrases for w in words} | {w.translate(FOLD) for w in service_words.WORDS}
     known = {_fold(n) for n in known_names} | {_fold(n) for n in callsigns.names}
 
     address_forms = dictionary_address_forms((*known_names, *callsigns.names))

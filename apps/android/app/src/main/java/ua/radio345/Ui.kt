@@ -82,6 +82,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -101,6 +102,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -116,6 +120,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -165,18 +170,26 @@ fun RadioRoot(model: RadioModel) {
             )
         }
         val transmitting = model.transmitter.isTransmitting
-        // Інтерфейс злегка світиться, коли в ефірі реально звучить мовлення (червоним — при передачі).
-        val glow by animateFloatAsState(
-            (if (transmitting) max(0.5, model.transmitter.level) else model.glow).toFloat(),
-            tween(if (transmitting) 150 else 250), label = "glow")
-        val glowColor = if (transmitting) RadioColors.bad else RadioColors.lime
+        // Інтерфейс світиться, коли в ефірі реально звучить мовлення, і червоним — при передачі.
+        // Окремі шари: після відпускання PTT червоне згасає саме, без спалаху зеленого.
+        // Рівень мікрофона вже в децибелах і без тихого фону: світіння «дихає» з голосом.
+        // Фон чекає, поки мікрофон піде в ефір; кнопка реагує одразу.
+        val txGlow = smoothed(if (transmitting && model.transmitter.micOpen) (0.15 + 0.85 * model.transmitter.level).toFloat() else 0f,
+            rise = 90, fall = 300)
+        val rxGlow = smoothed(if (transmitting) 0f else model.glow.toFloat(), rise = 250, fall = 700)
+        var rootOffset by remember { mutableStateOf(Offset.Zero) }
         Box(
             Modifier
                 .fillMaxSize()
                 .background(RadioColors.bg)
+                .onGloballyPositioned { rootOffset = it.positionInWindow() }
                 .drawBehind {
-                    drawRect(Brush.radialGradient(listOf(glowColor.copy(alpha = 0.28f * glow), Color.Transparent),
-                        center = center, radius = 520.dp.toPx()))
+                    // Приймання світиться від плеєра, передача — від кнопки PTT; без них — від центру екрана.
+                    fun glow(color: Color, alpha: Float, from: Offset?) = drawRect(Brush.radialGradient(
+                        listOf(color.copy(alpha = alpha), Color.Transparent),
+                        center = from?.minus(rootOffset) ?: center, radius = 600.dp.toPx()))
+                    if (rxGlow > 0.01f) glow(RadioColors.lime, 0.24f * rxGlow, playerCenter.value)
+                    if (txGlow > 0.01f) glow(RadioColors.bad, 0.3f * txGlow, pttCenter.value)
                 }
         ) {
             if (model.settings.isGuest) {
@@ -305,9 +318,62 @@ private fun ListenVisualizer(model: RadioModel) {
     val progress by animateFloatAsState(
         if (model.isListening) 1f else 0f, tween(240, easing = FastOutSlowInEasing), label = "listen",
     )
+    // Поки тримаєте PTT, замість приймання — ваша передача. Приймання лише ховається й тримає місце,
+    // щоб кнопка PTT не стрибала.
+    val tx = model.transmitter.isTransmitting
+    val txShown by animateFloatAsState(if (tx) 1f else 0f, tween(180), label = "txPanel")
+    Box(contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.graphicsLayer { alpha = 1f - txShown }) { ListenPanel(model, progress, context, askNotifications) }
+        if (txShown > 0f) Box(Modifier.graphicsLayer { alpha = txShown }) { TransmitPanel(model.transmitter) }
+    }
+}
+
+/** Під час передачі: червоні смуги голосу й час передачі. */
+@Composable
+private fun TransmitPanel(tx: Transmitter) {
+    var seconds by remember { mutableIntStateOf(0) }
+    // «Вас чути» тримається ще трохи після голосу: паузи між словами не перемикають напис.
+    var voiceAt by remember { mutableStateOf(0L) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    if (tx.level > 0.05) voiceAt = now
+    val heard = now - voiceAt < 650
+    val micOpen = tx.micOpen
+    val started = remember { System.currentTimeMillis() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            seconds = ((now - started) / 1000).toInt()
+            delay(100)
+        }
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+            LevelBars(tx.levels, RadioColors.bad)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(RadioColors.bad))
+                Text("Передача · %d:%02d".format(seconds / 60, seconds % 60), fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium, color = RadioColors.text, fontFamily = FontFamily.Monospace)
+            }
+            Text(when { !micOpen -> "Зачекайте…"; heard -> "Вас чути на рації"; else -> "Говоріть" },
+                fontSize = 13.sp, color = RadioColors.muted)
+        }
+    }
+}
+
+@Composable
+private fun ListenPanel(
+    model: RadioModel,
+    progress: Float,
+    context: android.content.Context,
+    askNotifications: androidx.activity.result.ActivityResultLauncher<String>,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        DisposableEffect(Unit) { onDispose { playerCenter.value = null } }
         Box(
             Modifier.fillMaxWidth().height(120.dp)
+                .onGloballyPositioned { playerCenter.value = it.boundsInWindow().center }
                 .clickable(remember { MutableInteractionSource() }, null) {
                     // Без дозволу медіасповіщення на Android 13+ не видно (служба однаково працює).
                     if (!model.isListening && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
@@ -402,6 +468,22 @@ private fun LevelBars(levels: List<Double>, color: Color, modifier: Modifier = M
  * а кругові смуги й ядро рухаються в такт голосу. Дотик забирає всі події — сторінки не гортаються,
  * поки кнопку тримають.
  */
+/** Центр кнопки PTT у вікні: від нього світиться фон. null — кнопки на екрані немає. */
+private val pttCenter = mutableStateOf<Offset?>(null)
+/** Центр плеєра (смуг рівня) у вікні: від нього світиться приймання. */
+private val playerCenter = mutableStateOf<Offset?>(null)
+
+/** Плавне значення: швидше розгоряється (`rise` мс), повільніше згасає (`fall` мс). */
+@Composable
+private fun smoothed(target: Float, rise: Int, fall: Int): Float {
+    val value = remember { androidx.compose.animation.core.Animatable(target) }
+    LaunchedEffect(target) {
+        value.animateTo(target, tween(if (target > value.value) rise else fall,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    return value.value
+}
+
 @Composable
 private fun PttButton(model: RadioModel) {
     val context = LocalContext.current
@@ -420,40 +502,49 @@ private fun PttButton(model: RadioModel) {
         while (available) withFrameNanos { time = it / 1_000_000_000f }
     }
     val pressScale by animateFloatAsState(if (pressed && !live) 0.94f else 1f, tween(120), label = "press")
+    // Кільця й кнопка йдуть за голосом без згладжування.
+    val txLevel = if (live) tx.level.toFloat() else 0f
+    // Вхідний звук підсвічує кнопку зеленим.
+    val rx = smoothed(if (live) 0f else model.glow.toFloat(), rise = 150, fall = 450)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(290.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val level = tx.level.toFloat()
+                val level = txLevel
                 val core = 88.dp.toPx()
                 if (live) {
                     repeat(4) { i ->
                         val phase = ((time * 0.9f + i / 4f) % 1f)
-                        drawCircle(RadioColors.bad.copy(alpha = (1 - phase) * (0.25f + 0.6f * level)),
+                        drawCircle(RadioColors.bad.copy(alpha = ((1 - phase) * (0.35f + 0.6f * level)).coerceAtMost(1f)),
                             radius = core * (1 + phase * (0.55f + 0.5f * level)),
                             style = Stroke((2 + 8 * (1 - phase)).dp.toPx()))
                     }
                     radialBars(tx.levels, time * 0.35f)
                 } else if (available) {
                     val breath = (sin(time * 1.7f) + 1) / 2
-                    drawCircle(RadioColors.lime.copy(alpha = 0.08f + 0.14f * breath),
-                        radius = (100 + 5 * breath).dp.toPx(), style = Stroke(10.dp.toPx()))
+                    drawCircle(RadioColors.lime.copy(alpha = 0.08f + 0.14f * breath + 0.35f * rx),
+                        radius = (100 + 5 * breath + 6 * rx).dp.toPx(), style = Stroke(10.dp.toPx()))
                     drawCircle(RadioColors.lime.copy(alpha = 0.05f + 0.06f * (1 - breath)),
                         radius = (116 + 7 * breath).dp.toPx(), style = Stroke(1.dp.toPx()))
                 }
             }
-            val coreScale = if (live) 0.95f + 0.1f * tx.level.toFloat() else pressScale
+            val coreScale = if (live) 0.95f + 0.1f * txLevel else pressScale
+            DisposableEffect(Unit) { onDispose { pttCenter.value = null } }
             Box(
-                Modifier.size(176.dp).scale(coreScale)
-                    .shadow(if (live) 30.dp else 18.dp, CircleShape,
+                Modifier.size(176.dp)
+                    .onGloballyPositioned { pttCenter.value = it.boundsInWindow().center }
+                    .scale(coreScale)
+                    .shadow(if (live) 38.dp else 20.dp, CircleShape,
                         ambientColor = if (live) RadioColors.bad else RadioColors.lime,
                         spotColor = if (live) RadioColors.bad else RadioColors.lime)
                     .clip(CircleShape)
                     .background(Brush.radialGradient(
-                        if (live) listOf(Color(0xFFFF736B), Color(0xFFBF2E33)) else listOf(RadioColors.surface2, RadioColors.surface),
+                        if (live) listOf(Color(0xFFFF736B), Color(0xFFBF2E33))
+                        else listOf(androidx.compose.ui.graphics.lerp(RadioColors.surface2, RadioColors.lime, 0.45f * rx),
+                            androidx.compose.ui.graphics.lerp(RadioColors.surface, RadioColors.lime, 0.25f * rx)),
                         center = Offset.Zero, radius = 600f))
                     .border(1.5.dp, if (live) Color.White.copy(alpha = 0.35f)
-                        else if (available) RadioColors.lime.copy(alpha = 0.6f) else RadioColors.border, CircleShape)
+                        else if (available) RadioColors.lime.copy(alpha = 0.6f + 0.4f * rx) else RadioColors.border, CircleShape)
                     .pointerInput(available) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -477,8 +568,9 @@ private fun PttButton(model: RadioModel) {
                                 } while (event.changes.any { it.pressed })
                             } finally {
                                 pressed = false
-                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                // Спершу зупиняємо мікрофон: вібрація відпускання не має потрапити в ефір.
                                 model.endTransmit()
+                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             }
                         }
                     }
@@ -506,7 +598,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.radialBars(levels: 
         val index = (levels.size - 1 - mirrored * levels.size / (count / 2) % levels.size).coerceIn(0, levels.size - 1)
         val level = levels[index].toFloat()
         val angle = i.toFloat() / count * 2 * PI.toFloat() + rotation
-        val length = (3 + 24 * level).dp.toPx()
+        val length = (3 + 30 * level).dp.toPx()
         val dir = Offset(cos(angle), sin(angle))
         drawLine(Color.White.copy(alpha = 0.35f + 0.65f * level), center + dir * inner, center + dir * (inner + length),
             strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)

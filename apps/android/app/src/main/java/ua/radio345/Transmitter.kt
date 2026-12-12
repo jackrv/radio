@@ -29,6 +29,10 @@ class Transmitter(private val client: OkHttpClient) {
     var serverEnabled by mutableStateOf(false)
     var isTransmitting by mutableStateOf(false)
         private set
+    /** Мікрофон уже йде в ефір (минула затримка після натискання). */
+    var micOpen by mutableStateOf(false)
+        private set
+    private val openMic = Runnable { if (isTransmitting) micOpen = true }
     var level by mutableStateOf(0.0)
         private set
     /** Останні рівні голосу для кругових смуг (старі → нові). */
@@ -46,9 +50,13 @@ class Transmitter(private val client: OkHttpClient) {
     @Volatile private var running = false
 
     @SuppressLint("MissingPermission")  // дозвіл перевіряє інтерфейс перед викликом
+    /** Коли почалася передача: перші миті мікрофон чує вібрацію від натискання. */
+    private var beganAt = 0L
+
     fun begin(url: String?) {
         if (!serverEnabled || isTransmitting) return
         lastError = null
+        beganAt = android.os.SystemClock.elapsedRealtime()
         if (url == null) { lastError = "Некоректна адреса приймача"; return }
         val wsUrl = url.replaceFirst(Regex("^http"), "ws")
         val rate = 16000
@@ -63,6 +71,9 @@ class Transmitter(private val client: OkHttpClient) {
             return
         }
         isTransmitting = true  // інтерфейс реагує одразу
+        micOpen = false
+        main.removeCallbacks(openMic)
+        main.postDelayed(openMic, MIC_DELAY_MS)
         // Повідомлення до завершення рукостискання OkHttp ставить у чергу.
         val ws = client.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -92,6 +103,8 @@ class Transmitter(private val client: OkHttpClient) {
         while (running) {
             val n = record.read(samples, 0, samples.size)
             if (n <= 0) continue
+            // Після натискання мікрофон вмикається із затримкою: вібрація не потрапляє в ефір.
+            if (android.os.SystemClock.elapsedRealtime() - beganAt < MIC_DELAY_MS) samples.fill(0, 0, n)
             var sum = 0.0
             for (i in 0 until n) {
                 val s = samples[i].toInt()
@@ -119,12 +132,17 @@ class Transmitter(private val client: OkHttpClient) {
         socket?.close(1000, null)
         socket = null
         isTransmitting = false
+        main.removeCallbacks(openMic)
+        micOpen = false
         level = 0.0
         levels = List(levels.size) { 0.0 }
     }
 
-    private fun push(value: Double) {
+    private fun push(raw: Double) {
         if (!isTransmitting) return
+        // Вібрація від натискання й тихий фон кімнати не мають запалювати екран.
+        val settled = android.os.SystemClock.elapsedRealtime() - beganAt >= MIC_DELAY_MS
+        val value = if (settled) ((raw - NOISE_FLOOR) / (1 - NOISE_FLOOR)).coerceIn(0.0, 1.0) else 0.0
         level = value
         levels = levels.drop(1) + value
     }
@@ -136,6 +154,11 @@ class Transmitter(private val client: OkHttpClient) {
     }
 
     companion object {
+        /** Скільки після натискання в ефір іде тиша й рівень не рахується: вібрація, час підготуватися. */
+        const val MIC_DELAY_MS = 750L
+        /** Рівень тихого фону (≈ −44 дБFS у шкалі −50…−10 дБ): нижче — нуль. */
+        private const val NOISE_FLOOR = 0.15
+
         fun client(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)

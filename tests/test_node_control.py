@@ -74,13 +74,23 @@ def test_panel_settings_reach_the_node_at_start(link):
     target = SimpleNamespace(VAD_LEVEL=2, SILENCE_END_MS=600)
     link.node.apply_startup(target)
     assert (target.VAD_LEVEL, target.SILENCE_END_MS) == (1, 750)
-    assert not hasattr(target, "RADIO_INPUT_DEVICE"), "звук належить машині, а не базі"
+    assert target.RADIO_INPUT_DEVICE == real_config.RADIO_INPUT_DEVICE, "звук теж із бази — через control.json"
+
+
+def test_service_settings_reach_the_node_without_database(link):
+    from shared.runtime_settings import write_runtime_settings
+    write_runtime_settings(link.db, {"RADIO_SIGNALS": False, "RADIO_STREAM_MODE": "all", "RADIO_STREAM_TRANSMIT": False}, 0)
+    link.bridge.step()
+    target = SimpleNamespace()
+    link.node.apply_startup(target)
+    assert (target.RADIO_SIGNALS, target.RADIO_STREAM_MODE, target.RADIO_STREAM_TRANSMIT) == (False, "all", False)
 
 
 def test_startup_rejects_out_of_range_values(link):
     link.folder.mkdir()
     link.node.path.write_text(json.dumps({"VAD_LEVEL": 9, "SILENCE_END_MS": "600", "MAX_SEGMENT_S": True,
-                                          "RADIO_INPUT_DEVICE": "a\nb"}))
+                                          "RADIO_INPUT_DEVICE": "a\nb", "RADIO_SIGNALS": 0, "RADIO_STREAM_MODE": "x",
+                                          "RADIO_STREAM_TRANSMIT": "yes"}))
     target = SimpleNamespace(VAD_LEVEL=2)
     link.node.apply_startup(target)
     assert vars(target) == {"VAD_LEVEL": 2}

@@ -91,7 +91,7 @@ def main():
 
     load_dotenv(config.BASE_DIR / ".env")
     root = Path(config.BASE_DIR)
-    token = bot_token(config.DB_PATH)   # .env важливіший; інакше — збережений майстром у базі
+    token = bot_token(config.DB_PATH)   # із бази (майстер); старий .env — лише до перенесення
     configure_logging(token, starting_message="Бот Telegram.")
     log = logging.getLogger("radio")
     lock = acquire_instance_lock(place(root, "bot.lock"))

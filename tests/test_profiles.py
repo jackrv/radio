@@ -36,7 +36,7 @@ def test_manifest_is_current_and_safe(name):
 def test_profile_is_valid(name):
     data = profiles.load(name)
     assert (profiles.ROOT / data["requirements"]).is_file()
-    assert not {k for k in {**data["env"], **data["required_env"]} if "TOKEN" in k or "SECRET" in k}
+    assert "env" not in data and "required_env" not in data, "налаштування — у базі, не в профілі"
 
 
 def test_every_profile_runs_the_same_stack():

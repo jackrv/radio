@@ -1,28 +1,6 @@
 import numpy as np
 
-from shared.audio import apply_gain, prepare_audio
-
-
-def test_apply_gain_one_preserves_pcm():
-    pcm = np.array([1000, -1000, 2000], dtype=np.int16).tobytes()
-
-    assert apply_gain(pcm, 1.0) == pcm
-
-
-def test_apply_gain_changes_amplitude():
-    pcm = np.array([1000, -1000], dtype=np.int16).tobytes()
-
-    result = np.frombuffer(apply_gain(pcm, 2.0), dtype=np.int16)
-
-    assert result.tolist() == [2000, -2000]
-
-
-def test_apply_gain_clips_int16_overflow():
-    pcm = np.array([20000, -20000], dtype=np.int16).tobytes()
-
-    result = np.frombuffer(apply_gain(pcm, 2.0), dtype=np.int16)
-
-    assert result.tolist() == [32767, -32768]
+from shared.audio import prepare_audio
 
 
 def test_prepare_audio_calculates_rms():

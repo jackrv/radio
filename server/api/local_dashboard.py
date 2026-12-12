@@ -61,6 +61,8 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         max_bytes=config.DIAGNOSTICS_HISTORY_MAX_BYTES,
     )
     from shared.recordings import RecordingStore
+    from shared.runtime_settings import apply_stored
+    apply_stored(db_path, config)   # архів і година кодів доби — з панелі
     experiments_dir = Path(experiments_dir) if experiments_dir else place(ROOT, ".local-experiments")
     recordings = RecordingStore(recordings_dir or place(root_of(db_path), ".local-recordings"),
                                 retention_days=config.RECORDINGS_RETENTION_DAYS,
@@ -258,7 +260,7 @@ def access_url(capability):
 
 
 def tailnet_access():
-    """RADIO345_PANEL_HOST=tailscale: адреса, дозволені імена й перевірка «пристрій власника»."""
+    """Адреса Tailscale, дозволені імена й перевірка «пристрій власника»."""
     from shared.radio_stream import TailnetPeers, _tailscale_status, client_allowed, tailscale_ipv4
     address = tailscale_ipv4()
     if not address:
@@ -296,9 +298,9 @@ def main(argv=None):
     load_dotenv(config.BASE_DIR/".env")
     if not Path(config.DB_PATH).is_file():
         raise SystemExit("Робочу базу не знайдено")
-    hosts = client_ok = None
-    if os.environ.get("RADIO345_PANEL_HOST", "").strip().lower() == "tailscale":
-        hosts, client_ok = tailnet_access()
+    from shared.env_migration import migrate
+    migrate(config.BASE_DIR, config.DB_PATH)   # старий .env → база, один раз
+    hosts, client_ok = tailnet_access()   # панель — лише на адресі Tailscale, для пристроїв власника
     capability = load_capability(rotate=args.rotate_key)
     url = access_url(capability)
     if hosts:

@@ -18,7 +18,7 @@
 | `./r345 restart panel` | перезапустити одну службу (або `asr`, `node`, `api`, `tunnel`) |
 | `.venv/bin/python -m server.api.local_dashboard --open` | відкрити панель |
 
-`./r345 up` без параметрів читає з `.env` `RADIO345_PROFILE` і `RADIO345_ONLY` (що запускати; `tunnel` відкриває Mini App назовні).
+`./r345 up` без параметрів: профіль за системою (Mac — `mac-dev`, Linux — `pi`), набір — `RADIO345_ONLY` у `.env`, якщо задано (`tunnel` відкриває Mini App назовні).
 
 ## Перевірка й обслуговування
 

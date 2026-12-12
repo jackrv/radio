@@ -83,13 +83,11 @@ def register(app, ctx):
 
     @app.post("/api/setup/telegram/token")
     def telegram_save(payload: TokenPayload, admin=Depends(ctx.actor)):
-        from shared.bot_settings import save_token, token_source, valid_token
+        from shared.bot_settings import save_token, valid_token
         token = payload.token.strip()
         if not valid_token(token):
             raise HTTPException(400, "Це не схоже на токен BotFather: число, двокрапка, довгий ключ")
         bot = telegram_get_me(token)
-        if token_source(ctx.db_path) == "env":
-            raise HTTPException(409, "Токен уже задано в .env на Pi, і він важливіший: приберіть рядок TELEGRAM_BOT_TOKEN з .env")
         save_token(ctx.db_path, token)
         return {**bot, "restarted": restart_bot()}
 

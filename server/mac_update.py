@@ -139,11 +139,10 @@ class MacUpdate:
         return present or MODULES.split(",")
 
     def requirements(self):
-        """Залежності профілю папки (RADIO345_PROFILE у .env); типово — повні для розробки."""
+        """Залежності профілю цієї системи (radio345.default_profile); типово — повні для розробки."""
         try:
-            from dotenv import dotenv_values
             import tomllib
-            name = (dotenv_values(self.root / ".env").get("RADIO345_PROFILE") or "").strip()
+            name = "pi" if sys.platform.startswith("linux") else "mac-dev"
             with open(self.root / "deploy" / "profiles" / f"{name}.toml", "rb") as f:
                 wanted = tomllib.load(f).get("requirements")
             if wanted and (self.root / wanted).is_file():

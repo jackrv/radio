@@ -36,7 +36,7 @@ def main():
     if not row or row[0] == 0:
         raise SystemExit(
             "Немає активного адміністратора. "
-            "Спочатку виконайте bootstrap_admin."
+            "Додайте його в панелі: Налаштування → Майстер → Telegram."
         )
 
     app = create_app(db_path, token)

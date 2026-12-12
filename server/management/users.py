@@ -3,7 +3,7 @@ import re
 import subprocess
 
 from shared.android_enrollment import denied_listeners, linked_users, set_listener_access
-from shared.radio_access import TAG, configured_listener_logins
+from shared.radio_access import TAG
 from shared.sqlite_connection import get_db
 from shared.user_store import (_require_permission, _valid_id,
                                ensure_archived_users, ensure_tailscale_listener_table,
@@ -179,7 +179,6 @@ def list_tailscale_users(db_path, actor_id):
     identities = {**{uid: row[:2] for uid, row in links.items()},
                   **{uid: row[:2] for uid, row in listeners.items()},
                   **{uid: row[:2] for uid, row in visible.items()}}
-    legacy = configured_listener_logins()
     items = []
     for uid, (login, name) in sorted(identities.items(), key=lambda item: item[1][0].casefold()):
         linked = links.get(uid)
@@ -190,7 +189,7 @@ def list_tailscale_users(db_path, actor_id):
                       "user_id": str(target) if target is not None else None,
                       "version": version((uid, *linked)) if linked else None,
                       "archived": uid in archived,
-                      "owner": owner, "listen": owner or (listener[2] if listener else login in legacy),
+                      "owner": owner, "listen": owner or (listener[2] if listener else False),
                       "listen_version": version((uid, *listener)) if listener else None})
     return {"available": profiles is not None, "items": items}
 

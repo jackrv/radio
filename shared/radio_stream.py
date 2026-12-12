@@ -30,7 +30,7 @@ from shared.paths import place
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from shared.radio_access import RadioAccessClient, TAG, TOKEN, configuration, configured_listener_logins, socket_path
+from shared.radio_access import RadioAccessClient, TAG, TOKEN, socket_path
 
 CHUNK_S = 0.1
 MAX_PENDING_S = 120.0       # непрогране понад це відкидається з найстаріших
@@ -275,9 +275,8 @@ class TailnetPeers:
     LISTENER_TTL_S = 3.0
     MISS_REFRESH_S = 2.0
 
-    def __init__(self, status_fn=None, *, listener_logins=(), listener_snapshot_fn=None, rights_snapshot_fn=None):
+    def __init__(self, status_fn=None, *, listener_snapshot_fn=None, rights_snapshot_fn=None):
         self.status_fn = status_fn or _tailscale_status
-        self.listener_logins = frozenset(listener_logins)
         self.listener_snapshot_fn = listener_snapshot_fn
         self.rights_snapshot_fn = rights_snapshot_fn
         self._rights, self._rights_at = None, float("-inf")
@@ -313,7 +312,7 @@ class TailnetPeers:
         return bool(peer and peer["local"])
 
     def is_listener(self, address):
-        if not client_allowed(address) or not (self.listener_logins or self.listener_snapshot_fn is not None):
+        if not client_allowed(address) or self.listener_snapshot_fn is None:
             return False
         peer = self._get(str(_ip(address)), self.LISTENER_TTL_S, refresh_missing=True)
         if not peer or not (peer.get("android") or peer.get("login")):
@@ -331,7 +330,7 @@ class TailnetPeers:
         overrides, android_nodes = snapshot
         if node := peer.get("android"):
             return node in android_nodes
-        return overrides.get(peer["user_id"], peer["login"] in self.listener_logins)
+        return overrides.get(peer["user_id"], False)
 
     def android_node(self, address):
         if not client_allowed(address):
@@ -1062,18 +1061,13 @@ def _handler_for(stream):
     return Handler
 
 
-def start_radio_stream(config, log, force=False):
-    """Запускає потік, якщо його ввімкнено; інакше чи при помилці — None."""
-    env = os.environ.get("RADIO_STREAM", "").strip().lower()
-    enabled = env in ("1", "true", "yes", "on") or (
-        env == "" and getattr(config, "RADIO_STREAM_ENABLED", False))
-    if not (enabled or force):
-        return None
-    mode = os.environ.get("RADIO_STREAM_MODE", "").strip() or config.RADIO_STREAM_MODE
+def start_radio_stream(config, log):
+    """Запускає потік на адресі Tailscale; при помилці — None."""
+    mode = config.RADIO_STREAM_MODE
     if not shutil.which("ffmpeg"):
         log.warning("Потік для iPhone вимкнено: немає ffmpeg")
         return None
-    host = getattr(config, "RADIO_STREAM_HOST", "") or tailscale_ipv4()
+    host = tailscale_ipv4()
     if not host:
         log.warning("Потік для iPhone не запущено: Tailscale не активний (немає адреси 100.x)")
         return None
@@ -1104,10 +1098,9 @@ def start_radio_stream(config, log, force=False):
             ptt_key=key,
             ptt_lead_s=getattr(config, "RADIO_PTT_LEAD_MS", 0) / 1000,
             ptt_tail_s=getattr(config, "RADIO_PTT_TAIL_MS", 0) / 1000,
-            peers=TailnetPeers(listener_logins=configured_listener_logins(),
-                               listener_snapshot_fn=access.snapshot if access else None,
+            peers=TailnetPeers(listener_snapshot_fn=access.snapshot if access else None,
                                rights_snapshot_fn=access.rights if access else None),
-            android_bind=access.bind if access and configuration() is not None else None,
+            android_bind=access.bind if access else None,   # служба доступу сама відмовить без налаштувань Android
             android_apk=place(root, ".local-android-apk", allow_legacy=False) if root is not None else None,
         ).start()
     except (OSError, ValueError, ImportError) as e:

@@ -1,9 +1,7 @@
-import os
 import re
 import sqlite3
 import time
 import threading
-from server.audio_debug import save_debug_audio
 from shared.audio import prepare_audio
 from shared.analyzer import is_low_confidence_short, looks_like_garbage
 from shared.callsigns import normalize
@@ -54,8 +52,6 @@ class Transcriber:
         self.min_rms = min_rms
         self.normalize_audio = normalize_audio
         self.debug_rms = debug_rms
-        self.debug_audio = os.getenv("RADIO_DEBUG_AUDIO") == "1"
-        self.debug_audio_count = 0
         self.blacklist = {
             self._blacklist_key(item)
             for item in blacklist
@@ -167,22 +163,6 @@ class Transcriber:
             runtime.observe("asr.low_rms_level", rms)
             return
         runtime.observe("asr.accepted_rms_level", rms)
-
-        if self.debug_audio and self.debug_audio_count < 12:
-            try:
-                paths = save_debug_audio(
-                    pcm, audio, self.sample_rate,
-                    self.debug_audio_count + 1,
-                )
-            except Exception:
-                self.debug_audio = False
-                self.log.exception('Помилка збереження діагностичного аудіо')
-            else:
-                self.debug_audio_count += 1
-                self.log.info(
-                    'Аудио #%d: %s | RMS=%.4f',
-                    self.debug_audio_count, paths[0], rms,
-                )
 
         self._whisper_called = True
         try:

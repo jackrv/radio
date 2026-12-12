@@ -5,7 +5,7 @@ import threading
 import time
 import uuid
 
-from server.node_control import STATES, VAD_KEYS, read_json, write_json
+from server.node_control import NODE_KEYS, STATES, VAD_KEYS, read_json, write_json
 from shared.receiver_control import ensure_table
 from server.receiver_status import init_receiver_db, record_heartbeat
 from shared.diagnostics import runtime
@@ -31,7 +31,9 @@ class NodeBridge:
         from server.management.settings import read_settings
         vad = read_settings(self.db_path)["values"]
         from shared.runtime_settings import read_runtime_settings
-        return {**{k: vad[k] for k in VAD_KEYS}, "LIVE_MIN_RMS": read_runtime_settings(self.db_path)["values"]["LIVE_MIN_RMS"]}
+        values = read_runtime_settings(self.db_path)["values"]
+        return {**{k: vad[k] for k in VAD_KEYS}, "LIVE_MIN_RMS": values["LIVE_MIN_RMS"],
+                **{k: values[k] for k in NODE_KEYS}}
 
     def step(self):
         now = time.monotonic()
@@ -69,3 +71,11 @@ class NodeBridge:
         thread = threading.Thread(target=self.run, args=(stop,), name="node-bridge", daemon=True)
         thread.start()
         return thread
+
+
+def push_settings(db_path, folder, config):
+    """Одразу після збереження звуку в панелі: control.json уже з новими значеннями,
+    щоб перезапуск ефіру, натиснутий услід, їх підхопив (міст оновлює раз на 5 с)."""
+    bridge = NodeBridge(db_path, folder, config)
+    data = {**(read_json(folder / "control.json") or {}), **bridge._startup()}
+    write_json(folder / "control.json", data)

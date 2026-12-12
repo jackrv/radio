@@ -29,7 +29,6 @@ def signal_factory(config):
 
 def build_node(config, log, *, segment_sink=None, stream_starter=None, supervisor_cls=None, control=None):
     """Збирає вузол; повертає (supervisor, stream) або (None, None), якщо потік не стартував."""
-    from shared.audio import apply_gain
     from server.bounded_queue import DropOldestQueue
     from server.segment_timing import capture_frame
     from shared.audio_devices import configured, input_stream_factory
@@ -40,8 +39,7 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
     if supervisor_cls is None:
         from server.supervisor import ApplicationSupervisor as supervisor_cls
 
-    # Для вузла потік — головна функція: вмикається незалежно від RADIO_STREAM.
-    stream = (stream_starter or start_radio_stream)(config, log, force=True)
+    stream = (stream_starter or start_radio_stream)(config, log)
     if stream is None:
         return None, None
 
@@ -62,10 +60,10 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
     def on_audio(indata, frame_count, time_info, status):
         if status:
             log.warning("Стан аудіопотоку: %s", status)
-        frame = capture_frame(apply_gain(indata, config.GAIN), frame_count, config.SR, time_info)
+        frame = capture_frame(bytes(indata), frame_count, config.SR, time_info)
         unfiltered = getattr(indata, "unfiltered", None)
         if unfiltered is not None:   # зріз гулу: детектор сигналів рації дивиться на звук до нього
-            frame.unfiltered = apply_gain(unfiltered, config.GAIN)
+            frame.unfiltered = bytes(unfiltered)
         frames.put(frame)
         meter.add(frame)
 
@@ -129,30 +127,26 @@ def main():
     load_dotenv(config.BASE_DIR / ".env")
     configure_logging("", starting_message="Радіовузол без розпізнавання; чекаємо аудіовхід (USB-карта).")
     log = logging.getLogger("radio.node")
-    sink = None
-    if os.environ.get("RADIO_SPOOL", "").strip() in ("1", "true", "yes", "on"):
-        from server.segment_spool import SegmentSpool
-        spool = SegmentSpool(os.environ.get("RADIO_SPOOL_DIR", "").strip() or place(config.BASE_DIR, ".local-segment-spool"))
-        from shared.audio_devices import configured, current_input
-        profile = configured("RADIO_CAPTURE_PROFILE", config)
-        def source():
-            # Зріз гулу змінює звук: записи несуть позначку, щоб аналіз їх розрізняв.
-            data = {"device": current_input(), "profile": profile}
-            if getattr(config, "RADIO_HIGHPASS", False):
-                from shared.highpass import CUTOFF_HZ
-                data["highpass_hz"] = CUTOFF_HZ
-                from shared.highpass import NOTCH_HZ, notch_sections
-                if notch_sections(config.SR) is not None:
-                    data["notch_hz"] = list(NOTCH_HZ)
-            return data
-        sink = lambda item: spool.put(item, config.SR, source())
     from server.node_control import NodeControl, directory
     from server.phrase_feed import PhraseInbox, feed_dir
     control = NodeControl(directory(config))
-    control.apply_startup(config)
-    from shared import audio_choice
-    audio_choice.apply(config.BASE_DIR, config)
-    config.RADIO_HIGHPASS = audio_choice.highpass(config.BASE_DIR)
+    control.apply_startup(config)   # звук і служби з панелі — до всього, що їх читає
+    # Готові сегменти — у спул на диску; розпізнавання (radio345-asr) забирає їх звідти.
+    from server.segment_spool import SegmentSpool
+    spool = SegmentSpool(os.environ.get("RADIO_SPOOL_DIR", "").strip() or place(config.BASE_DIR, ".local-segment-spool"))
+    from shared.audio_devices import configured, current_input
+    profile = configured("RADIO_CAPTURE_PROFILE", config)
+    def source():
+        # Зріз гулу змінює звук: записи несуть позначку, щоб аналіз їх розрізняв.
+        data = {"device": current_input(), "profile": profile}
+        if getattr(config, "RADIO_HIGHPASS", False):
+            from shared.highpass import CUTOFF_HZ
+            data["highpass_hz"] = CUTOFF_HZ
+            from shared.highpass import NOTCH_HZ, notch_sections
+            if notch_sections(config.SR) is not None:
+                data["notch_hz"] = list(NOTCH_HZ)
+        return data
+    sink = lambda item: spool.put(item, config.SR, source())
     if config.RADIO_HIGHPASS:
         from shared.highpass import NOTCH_HZ, notch_sections
         notches = "вирізи " + "/".join(map(str, NOTCH_HZ)) + " Гц" if notch_sections(config.SR) is not None \

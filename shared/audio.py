@@ -1,16 +1,6 @@
 import numpy as np
 
 
-def apply_gain(indata, gain: float) -> bytes:
-    """Применяет программное усиление к входящему PCM int16."""
-
-    if gain == 1.0:
-        return bytes(indata)
-
-    audio = np.frombuffer(indata, dtype=np.int16).astype(np.float32) * gain
-    return np.clip(audio, -32768, 32767).astype(np.int16).tobytes()
-
-
 def prepare_audio(pcm, min_rms: float, normalize: bool):
     """Преобразует PCM int16 в float32 и подготавливает звук для Whisper."""
 

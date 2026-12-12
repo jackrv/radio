@@ -49,7 +49,7 @@ def has_admin(db_path=None) -> bool:
 
 
 def env_token(root=ROOT, db_path=None) -> str:
-    """Токен бота як у служб: .env/середовище важливіші, інакше — з бази (майстер)."""
+    """Токен бота як у служб: із бази (майстер); старий .env — лише до перенесення."""
     import os
     from shared.bot_settings import bot_token
     env = {}

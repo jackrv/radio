@@ -12,9 +12,7 @@ case "${1:-}" in
     --miniapp)
         units="radio345-api radio345-tunnel"
         [ -s "$root/events.db" ] || { echo "Немає бази events.db"; exit 1; }
-        for key in TELEGRAM_BOT_TOKEN RADIO345_NGROK_URL; do
-            grep -q "^$key=..*" "$root/.env" 2>/dev/null || { echo "У .env бракує $key"; exit 1; }
-        done
+        (cd "$root" && sudo -u "$user" -H .venv/bin/python -m server.miniapp_tunnel --check) || exit 1
         command -v ngrok >/dev/null || { echo "Не знайдено ngrok"; exit 1; }
         sudo -u "$user" -H ngrok config check >/dev/null 2>&1 || { echo "ngrok не налаштовано: ngrok config add-authtoken …"; exit 1; } ;;
     --wifi) units="radio345-wifi" ;;   # лише точка доступу для налаштування Wi-Fi

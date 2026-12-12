@@ -38,6 +38,12 @@ from shared.paths import place, root_of
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = place(ROOT, ".local-recordings")
 OUTPUT = place(ROOT, ".local-experiments")
+# Лише лабораторія (MLX на Mac): еталон large-v3 і Qwen для порівнянь; розпізнає Whisper tiny (config.TINY_MODEL_DIR).
+# Qwen прибрано з ланцюжка 11.12.2026: з 17.11 вимкнений — на 277 записах 0 покращень, +1,6 с на сегмент.
+MODEL_REPO = "mlx-community/whisper-large-v3-mlx"
+LLM_REPO = "mlx-community/Qwen2.5-3B-Instruct-4bit"
+# Заморожена вибірка для офлайн-експериментів (python -m lab.asr_lab queue).
+REVIEW_QUEUE_PATH = OUTPUT / "review-queue.json"
 
 # Короткий контекст із підтверджених оператором оборотів (docs/recognition.md).
 # Без номерів і без підписів на кшталт «Позивні:» — вони самі потрапляли в галюцинації.
@@ -365,7 +371,7 @@ class Lab:
                            "combined": f"{phrases} {dictionary_prompt}".strip()}[args.prompt]
         self.dictionary_prompt = "" if args.prompt == "receiver-no-dictionary" else dictionary_prompt
         self.language = None if args.language == "auto" else args.language
-        self.model = args.model or config.MODEL_REPO
+        self.model = args.model or MODEL_REPO
         self.sample_rate = config.SR
         from shared.recognition import WhisperRecognizer
         self.temperature = tuple(float(t) for t in getattr(args, "temperature", "0,0.2,0.4").split(","))
@@ -387,7 +393,7 @@ class Lab:
         if args.variant in ("qwen", "pipeline") and getattr(args, "llm", "on") == "on":
             from shared.correction import build_llm_corrector
             callsigns, commands, _ = self.dictionaries
-            self.llm = build_llm_corrector(True, config.LLM_REPO, callsigns, commands, self.log)
+            self.llm = build_llm_corrector(True, LLM_REPO, callsigns, commands, self.log)
 
     def params(self):
         import config
@@ -396,7 +402,7 @@ class Lab:
                 "runtime_settings": self.runtime_values, "runtime_settings_revision": self.runtime_revision,
                 "not_replayed": ["cooldown", "recipient_modes", "telegram_delivery"],
                 "llm": getattr(self.args, "llm", "on") if self.args.variant in ("qwen", "pipeline") else None,
-                "llm_repo": config.LLM_REPO if self.llm else None, "temperature": list(self.temperature), "model": self.model, "language": self.language or "auto",
+                "llm_repo": LLM_REPO if self.llm else None, "temperature": list(self.temperature), "model": self.model, "language": self.language or "auto",
                 "prompt": self.args.prompt, "prompt_chars": len(self.prompt), "prompt_text": self.prompt,
                 "daily_codes": getattr(self.args, "daily_codes", "off"), "whisper_phrases": self.whisper_phrases,
                 "retry": getattr(self.args, "retry", "off"), "names_file": getattr(self.args, "names", None),
@@ -406,7 +412,7 @@ class Lab:
                 "dictionary_fingerprint": dictionary_fingerprint_of(self.db_path),
                 "versions": runtime_versions(self.model),
                 "normalize": self.args.normalize == "on",
-                "min_rms_gate": self.args.min_rms, "llm_repo": config.LLM_REPO if self.llm else None,
+                "min_rms_gate": self.args.min_rms, "llm_repo": LLM_REPO if self.llm else None,
                 "whisper_options": {"temperature": list(self.temperature), "condition_on_previous_text": False,
                                     "no_speech_threshold": 0.6, "logprob_threshold": -1.0,
                                     "compression_ratio_threshold": 2.4, **self.whisper_options},
@@ -798,7 +804,7 @@ def build_queue(records, *, seed=345, sizes=(None, 15, 10, 20)):
 def write_queue(args):
     import config
     queue = build_queue(load_records(args.archive), seed=args.seed)
-    path = Path(args.output or config.REVIEW_QUEUE_PATH)
+    path = Path(args.output or REVIEW_QUEUE_PATH)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(queue, ensure_ascii=False, indent=1))
@@ -816,7 +822,7 @@ def main(argv=None):
     sub.add_parser("inventory")
     qp = sub.add_parser("queue", help="зафіксувати вибірку записів для офлайн-порівнянь")
     qp.add_argument("--seed", type=int, default=345)
-    qp.add_argument("--output", help="типово config.REVIEW_QUEUE_PATH")
+    qp.add_argument("--output", help="типово REVIEW_QUEUE_PATH")
     r = sub.add_parser("run")
     r.add_argument("--name", required=True)
     r.add_argument("--resume", help="продовжити незавершений прогін (тека або її назва) з місця зупинки")

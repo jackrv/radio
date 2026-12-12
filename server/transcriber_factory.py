@@ -95,8 +95,8 @@ def build_transcriber(
         event_processor=event_processor,
         sample_rate=config.SR,
         min_rms=config.MIN_RMS,
-        normalize_audio=config.NORMALIZE,
-        debug_rms=config.DEBUG_RMS,
+        normalize_audio=True,
+        debug_rms=False,
         blacklist=(),
         text_lists=text_lists,
         log=log,
@@ -152,6 +152,12 @@ def build_transcriber(
         template_text.JOIN_NUMBERS = values["TEXT_FIX_JOIN_NUMBERS"]
         template_text.I_BEFORE_CALLSIGN = values["TEXT_FIX_I_BEFORE_CALLSIGN"]
         worker.signal_texts = {"ptt": values["SIGNAL_PTT_TEXT"], "alert": values["SIGNAL_ALERT_TEXT"]}
+        # Служби: година кодів доби — тут же; строк і обсяг архіву — для наступного очищення.
+        from shared.runtime_settings import apply_config
+        apply_config(values, config)
+        if recorder is not None:
+            recorder.store.retention_days = values["RECORDINGS_RETENTION_DAYS"]
+            recorder.store.max_bytes = config.RECORDINGS_MAX_BYTES
 
     live_settings = LiveRuntimeSettings(config.DB_PATH, apply_settings, log)
     live_settings.refresh(force=True)

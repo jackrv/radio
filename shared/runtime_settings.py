@@ -8,6 +8,7 @@ config.py діє для всього, чого оператор не чіпав.
 """
 
 import json
+import re
 import sqlite3
 import time
 
@@ -39,16 +40,53 @@ FIELDS = {
     # Вільний текст (str без варіантів): (str, None, макс. довжина).
     "SIGNAL_PTT_TEXT": (str, None, 60),
     "SIGNAL_ALERT_TEXT": (str, None, 60),
+    # Служби: архів, коди доби, сигнали, iPhone і Mini App (не розпізнавання).
+    "RECORDINGS_RETENTION_DAYS": (int, 1, 365),
+    "RECORDINGS_MAX_GB": (float, 0.25, 2048.0),
+    "DAILY_CODES_CHANGE_HOUR": (int, 0, 23),
+    "RADIO_SIGNALS": (bool, None, None),
+    "RADIO_STREAM_MODE": (str, ("all", "watch", "commands"), None),
+    "RADIO_STREAM_TRANSMIT": (bool, None, None),
+    "RADIO345_NGROK_URL": (str, None, 255),
+    # Звук цього пристрою (панель: Служби → Стан → «Звук»); PTT — ключ передачі з телефону.
+    "RADIO_INPUT_DEVICE": (str, None, 200),
+    "RADIO_OUTPUT_DEVICE": (str, None, 200),
+    "RADIO_CAPTURE_PROFILE": (str, None, 60),
+    "RADIO_HIGHPASS": (bool, None, None),
+    "RADIO_PTT": (str, None, 80),
+    "RADIO_PTT_LEAD_MS": (int, 0, 2000),
+    "RADIO_PTT_TAIL_MS": (int, 0, 2000),
+    # Android: вхід через Google і підпис застосунку (docs/android-radio.md).
+    "RADIO345_ANDROID_URL": (str, None, 255),
+    "RADIO345_ANDROID_CERT_SHA256": (str, None, 95),
+    "RADIO345_ANDROID_OAUTH_ID": (str, None, 200),
+    "RADIO345_ANDROID_OAUTH_SECRET": (str, None, 200),
 }
+# Діють після перезапуску служби (значення: служба); решта — за кілька секунд.
+RESTART = {"RADIO_SIGNALS": "node", "RADIO_STREAM_MODE": "node", "RADIO_STREAM_TRANSMIT": "node",
+           "RADIO345_NGROK_URL": "tunnel", "RADIO_INPUT_DEVICE": "node", "RADIO_OUTPUT_DEVICE": "node",
+           "RADIO_CAPTURE_PROFILE": "node", "RADIO_HIGHPASS": "node", "RADIO_PTT": "node",
+           "RADIO_PTT_LEAD_MS": "node", "RADIO_PTT_TAIL_MS": "node", "RADIO345_ANDROID_URL": "api",
+           "RADIO345_ANDROID_CERT_SHA256": "api", "RADIO345_ANDROID_OAUTH_ID": "api", "RADIO345_ANDROID_OAUTH_SECRET": "api"}
+# Назви пристроїв — як є (пробіли значущі для збігу), без стискання пробілів.
+EXACT_TEXT = {"RADIO_INPUT_DEVICE", "RADIO_OUTPUT_DEVICE"}
+# Панель не показує значення, лише «задано»; змінити можна, прочитати — ні.
+SECRET = {"RADIO345_ANDROID_OAUTH_SECRET"}
+PTT_SPEC = re.compile(r"none|gpio!?:(?:[A-Za-z0-9_-]+:)?\d{1,3}|serial!?:/dev/[A-Za-z0-9_./-]+:(?:rts|dtr)")
+FINGERPRINT = re.compile(r"(?:[A-F0-9]{2}:){31}[A-F0-9]{2}")
 
 
-class RuntimeSettingsConflict(Exception):
+class RuntimeSettingsConflict(RuntimeError):
     pass
+
+
+# Значення config.py до того, як процес переписав їх збереженими (apply_config): «типово» не дрейфує.
+_PRISTINE = {}
 
 
 def defaults():
     import config
-    return {key: kind(getattr(config, key)) for key, (kind, _, _) in FIELDS.items()}
+    return {key: kind(_PRISTINE.get(key, getattr(config, key))) for key, (kind, _, _) in FIELDS.items()}
 
 
 def validate(values):
@@ -58,9 +96,11 @@ def validate(values):
     for key, value in values.items():
         kind, low, high = FIELDS[key]
         if kind is str and low is None:
-            if type(value) is not str or len(value.strip()) > high or any(c in value for c in "\r\n\t"):
+            if type(value) is not str or len(value.strip()) > high or any(ord(c) < 32 for c in value):
                 raise ValueError(f"{key}: текст в один рядок, до {high} символів")
-            clean[key] = " ".join(value.split())
+            clean[key] = value.strip() if key in EXACT_TEXT else " ".join(value.split())
+            if clean[key]:
+                clean[key] = _special(key, clean[key])
             continue
         if kind is str:
             if value not in low:
@@ -83,6 +123,58 @@ def validate(values):
     return clean
 
 
+def _special(key, value):
+    if key in ("RADIO345_NGROK_URL", "RADIO345_ANDROID_URL"):
+        return _https_domain(value, key)
+    if key == "RADIO_PTT" and not PTT_SPEC.fullmatch(value):
+        raise ValueError("RADIO_PTT: none, gpio:17, gpio:gpiochip0:17 чи serial:/dev/ttyUSB0:rts")
+    if key == "RADIO345_ANDROID_CERT_SHA256":
+        value = value.upper()
+        if not FINGERPRINT.fullmatch(value):
+            raise ValueError("Відбиток підпису — SHA-256: 32 пари шістнадцяткових цифр через двокрапку")
+    return value
+
+
+def _https_domain(url, key="RADIO345_NGROK_URL"):
+    from urllib.parse import urlsplit
+    import re
+    parsed = urlsplit(url)
+    labels = (parsed.hostname or "").split(".")
+    if (parsed.scheme != "https" or len(labels) < 2
+            or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+            or parsed.username or parsed.password or parsed.port is not None
+            or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+        raise ValueError(f"{key}: потрібна адреса https://домен без шляху")
+    return f"https://{parsed.hostname}"
+
+
+def apply_config(values, target):
+    """Значення служб — в атрибути config процесу."""
+    import config
+    for key in FIELDS:
+        if key in values:
+            if target is config and key not in _PRISTINE:
+                _PRISTINE[key] = getattr(config, key)
+            setattr(target, key, values[key])
+    if "RECORDINGS_MAX_GB" in values:
+        target.RECORDINGS_MAX_BYTES = max_bytes(values)
+
+
+def max_bytes(values):
+    return int(values["RECORDINGS_MAX_GB"] * 1024 ** 3)
+
+
+def apply_stored(db_path, target):
+    """Старт процесу: збережене в панелі → config. Збій бази — лишаються значення config.py."""
+    try:
+        with get_db(db_path) as db:
+            values, _ = _read(db)
+    except (sqlite3.Error, ValueError):
+        return False
+    apply_config(values, target)
+    return True
+
+
 def _ensure(db):
     db.execute("""CREATE TABLE IF NOT EXISTS runtime_settings (
         id INTEGER PRIMARY KEY CHECK(id = 1), values_json TEXT NOT NULL,
@@ -102,10 +194,23 @@ def _read(db):
     return values, revision
 
 
-def read_runtime_settings(db_path):
+def stored_keys(db_path):
+    """Ключі, збережені в базі (змінені в панелі відносно config.py)."""
+    with get_db(db_path) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='runtime_settings'").fetchone():
+            return []
+        row = db.execute("SELECT values_json FROM runtime_settings WHERE id = 1").fetchone()
+    return sorted(json.loads(row[0])) if row else []
+
+
+def read_runtime_settings(db_path, *, reveal=True):
+    """``reveal=False`` — для панелі: секрети замінено на «задано»/порожньо."""
     with get_db(db_path) as db:
         values, revision = _read(db)
-    return {"values": values, "revision": revision, "defaults": defaults(),
+    if not reveal:
+        values = {k: ("задано" if v else "") if k in SECRET else v for k, v in values.items()}
+    return {"values": values, "secret": sorted(SECRET), "revision": revision, "defaults": defaults(),
+            "restart": RESTART,
             "limits": {k: ({"type": "text", "max": high} if kind is str and low is None else
                            {"type": "str", "choices": list(low)} if kind is str else
                            {"min": low, "max": high, "type": kind.__name__})

@@ -11,10 +11,11 @@ import { CHOICES, ELSEWHERE, FILTER_OF, HELP, SECTIONS, SLIDERS, fieldId, labelO
 const RUNTIME = "/api/runtime-settings", SUMMARY = "/api/summary", STATS = "/api/filter-stats";
 const VERDICT = { off: ["bad", "вимкнути"], relax: ["warn", "послабити"], keep: ["ok", "працює"], label: ["", "мало розмітки"], info: ["warn", "втрачене мовлення"] };
 const decimals = step => (String(step).split(".")[1] || "").length;
-const show = (value, limits) => (limits.type === "text" ? `«${value}»` : limits.type === "str" ? CHOICES[value] || value
+const show = (value, limits) => (limits.type === "text" ? (value ? `«${value}»` : "порожньо") : limits.type === "str" ? CHOICES[value] || value
   : limits.type === "bool" ? (value ? "так" : "ні") : String(value).replace(".", ","));
 // Значення поля для збереження: числа з рядка введення, решта як є.
 const parse = (value, limits) => (limits.type === "int" ? parseInt(value, 10) : limits.type === "float" ? Number(value) : value);
+const AFTER = { node: "вузла", tunnel: "тунелю", api: "API" };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function FilterChip({ stats, status }) {
@@ -54,6 +55,7 @@ function Field({ spec, value, dirty, set, reset, stats }) {
       <span class="setting-name" title=${HELP[key] || key}>${spec.label}</span>
       <span class="setting-hint">
         ${source === "restart" && html`<span class="restart-mark" title="Діє лише після перезапуску приймача">⟳ після перезапуску</span>`}
+        ${spec.after && html`<span class="restart-mark" title=${`Діє після перезапуску служби ${AFTER[spec.after] || spec.after}`}>⟳ після перезапуску ${AFTER[spec.after] || spec.after}</span>`}
         ${fallback !== undefined && html`<span>${changed ? "змінено · " : ""}типово ${show(fallback, limits)}</span>`}
         ${fallback !== undefined && !same(parse(value, limits), fallback) && html`<button type="button" class="link-button small reset"
           title="Повернути значення з config.py" onClick=${reset}>↺ типове</button>`}
@@ -82,7 +84,7 @@ export default function Settings({ params = {} }) {
     if (!runtime || !restart) return [];
     const spec = (source, key) => {
       if (source === "runtime") return key in runtime.values ? { source, key, saved: runtime.values[key], fallback: runtime.defaults[key],
-        limits: runtime.limits[key], label: labelOf(source, key) } : null;
+        limits: runtime.limits[key], label: labelOf(source, key), after: runtime.restart?.[key] } : null;
       if (!(key in restart.values)) return null;
       const saved = restart.values[key];
       return { source, key, saved, fallback: restart.defaults?.[key], label: labelOf(source, key),

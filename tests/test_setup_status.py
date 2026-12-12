@@ -84,8 +84,8 @@ def test_sources_hide_secrets(tmp_path):
     db = tmp_path / "events.db"
     make_db(db)
     result = s.sources(tmp_path, db, env)
-    assert {"key": "TELEGRAM_BOT_TOKEN", "value": "задано"} in result["env"]
-    assert {"key": "RADIO_PTT", "value": "none"} in result["env"]
+    assert {"key": "TELEGRAM_BOT_TOKEN", "value": "задано", "moved": False} in result["env"]
+    assert {"key": "RADIO_PTT", "value": "none", "moved": False} in result["env"]
     assert "secret" not in repr(result)
     assert result["env_other"] == ["SOMETHING_ELSE"]
     assert result["database"] == []

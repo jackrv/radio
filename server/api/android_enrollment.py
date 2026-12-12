@@ -39,7 +39,7 @@ def mint_key(client_id, secret):
 
 
 def register(app, db_path):
-    configuration = enrollment.configuration()
+    configuration = enrollment.configuration(db_path)
     if configuration is None:
         return
     _, fingerprint, client_id, secret = configuration

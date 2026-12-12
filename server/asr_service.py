@@ -102,7 +102,7 @@ def main():
 
     load_dotenv(config.BASE_DIR / ".env")
     from shared.bot_settings import bot_token
-    token = bot_token(config.DB_PATH)   # .env важливіший; інакше — збережений майстром у базі
+    token = bot_token(config.DB_PATH)   # із бази (майстер); старий .env — лише до перенесення
     from server.tiny_recognizer import model_label, tiny_model
     tiny = tiny_model(config)
     configure_logging(token, starting_message="Розпізнавання: Whisper tiny.")
@@ -117,6 +117,10 @@ def main():
                       max_sessions=config.DIAGNOSTICS_HISTORY_MAX_SESSIONS, max_history_bytes=config.DIAGNOSTICS_HISTORY_MAX_BYTES)
     init_db(config.DB_PATH)
     apply_startup_settings(config.DB_PATH, config)
+    from shared.env_migration import migrate
+    from shared.runtime_settings import apply_stored
+    migrate(config.BASE_DIR, config.DB_PATH, log)   # старий .env → база, один раз
+    apply_stored(config.DB_PATH, config)   # архів, коди доби, режим потоку — з панелі
     store = RecordingStore(config.RECORDINGS_DIR, retention_days=config.RECORDINGS_RETENTION_DAYS,
                            max_bytes=config.RECORDINGS_MAX_BYTES,
                            low_rms_retention_seconds=config.RECORDINGS_LOW_RMS_RETENTION_SECONDS)
@@ -188,7 +192,7 @@ def phrase_outbox(config, recorder, log):
     """Тексти для телефону; збій тут не зупиняє розпізнавання."""
     from server.node_control import directory
     from server.phrase_feed import PhraseOutbox, feed_dir
-    mode = os.environ.get("RADIO_STREAM_MODE", "").strip() or config.RADIO_STREAM_MODE
+    mode = config.RADIO_STREAM_MODE
     try:
         return PhraseOutbox(feed_dir(directory(config)), mode=mode, sample_rate=config.SR,
                             current=lambda: (recorder.record_id, recorder.captured_at))

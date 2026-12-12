@@ -6,11 +6,20 @@ import secrets
 import time
 from contextlib import closing
 
-from shared.radio_access import TAG, TOKEN, configuration
+from shared.radio_access import TAG, TOKEN, android_values
 from shared.sqlite_connection import get_db, read_only
 
 LIFETIME = 900
 UNCLAIMED = "digest=? AND expires>? AND claimed=0"
+
+
+def configuration(db_path):
+    """Налаштування Android із бази (панель: Налаштування → Пороги → «Android») або None."""
+    from shared.runtime_settings import read_runtime_settings
+    try:
+        return android_values(read_runtime_settings(db_path)["values"])
+    except Exception:
+        return None
 
 
 def _digest(token):

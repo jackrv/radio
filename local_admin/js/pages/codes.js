@@ -66,7 +66,7 @@ export default function Codes({ active }) {
           ${current !== today && html`<button type="button" class="link-button small" onClick=${() => setDay(null)}>сьогодні</button>`}
         </span>
       <//>
-      <p class="muted small codes-period" title=${`Межа доби — ${hour}:00 за місцевим часом (DAILY_CODES_CHANGE_HOUR у config.py)`}>
+      <p class="muted small codes-period" title=${`Межа доби — ${hour}:00 за місцевим часом (змінюється в Налаштування → Пороги → «Архів, коди й телефони»)`}>
         Діють з ${short(shift(current, -1))} ${hour}:00 до ${short(current)} ${hour}:00</p>
       ${error && html`<p class="bad-text small" role="alert">${error}</p>`}
       ${data.items.length ? html`<div class="code-days" aria-label="Останні дні">

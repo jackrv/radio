@@ -9,8 +9,8 @@ import stat
 import threading
 from contextlib import contextmanager
 
-from shared.android_enrollment import active_nodes, bind
-from shared.radio_access import TOKEN, configuration
+from shared.android_enrollment import active_nodes, bind, configuration
+from shared.radio_access import TOKEN
 from shared.user_store import read_tailscale_listener_overrides
 from shared.user_radio_permissions import rights_snapshot
 
@@ -25,7 +25,7 @@ def _handle(db_path, request):
         return overrides, sorted(active_nodes(db_path))
     if op == "rights":
         return rights_snapshot(db_path)
-    if op == "bind" and configuration() is not None:
+    if op == "bind" and configuration(db_path) is not None:
         token, node = request.get("token"), request.get("node")
         if (isinstance(token, str) and TOKEN.fullmatch(token)
                 and isinstance(node, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", node)):

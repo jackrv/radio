@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -170,12 +171,28 @@ class _Cached:
     def save_audio(self, device, values, revision):
         from shared import audio_choice
         self._own(device)
-        return audio_choice.write(self.root, values, revision)
+        result = audio_choice.write(self.root, values, revision)
+        self._push()
+        return result
 
     def save_highpass(self, device, enabled):
         from shared import audio_choice
         self._own(device)
-        return audio_choice.set_highpass(self.root, enabled)
+        result = audio_choice.set_highpass(self.root, enabled)
+        self._push()
+        return result
+
+    def _push(self):
+        """Вузол бази не читає: нове значення — одразу в його control.json, до перезапуску ефіру."""
+        from types import SimpleNamespace
+        import config
+        from server.node_bridge import push_settings
+        from server.node_control import directory
+        from shared.paths import place
+        try:
+            push_settings(place(Path(self.root), "events.db"), directory(SimpleNamespace(BASE_DIR=self.root)), config)
+        except (OSError, ValueError, sqlite3.Error):
+            pass   # міст розпізнавання все одно перешле за кілька секунд
 
 
 class ThisPi(_Cached):

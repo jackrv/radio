@@ -42,14 +42,13 @@ def test_only_loopback_and_tailnet_clients(address, allowed):
     assert rs.client_allowed(address) is allowed
 
 
-def test_start_refuses_unspecified_host_and_disabled(tmp_path, monkeypatch):
-    monkeypatch.delenv("RADIO_STREAM", raising=False)
+def test_start_refuses_without_tailscale_or_with_unspecified_host(tmp_path, monkeypatch):
     log = Mock()
-    cfg = SimpleNamespace(RADIO_STREAM_ENABLED=False, RADIO_STREAM_HOST="0.0.0.0", RADIO_STREAM_PORT=0,
-                          RADIO_STREAM_MODE="watch", SR=SR)
-    assert rs.start_radio_stream(cfg, log) is None
-    monkeypatch.setenv("RADIO_STREAM", "1")
+    cfg = SimpleNamespace(RADIO_STREAM_PORT=0, RADIO_STREAM_MODE="watch", SR=SR)
     monkeypatch.setattr(rs.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(rs, "tailscale_ipv4", lambda: "")
+    assert rs.start_radio_stream(cfg, log) is None and log.warning.called
+    monkeypatch.setattr(rs, "tailscale_ipv4", lambda: "0.0.0.0")
     assert rs.start_radio_stream(cfg, log) is None
     assert log.error.called
     assert not (tmp_path / "t").exists()
@@ -252,13 +251,14 @@ def test_tailnet_listeners_require_explicit_login_and_current_peer():
     status = _status()
     status["User"] = {"9": {"LoginName": "listener@example.invalid"}}
     status["Peer"]["c"]["InNetworkMap"] = True
-    peers = rs.TailnetPeers(lambda: status, listener_logins=("listener@example.invalid",))
+    snapshot = lambda: ({"9": True}, ())
+    peers = rs.TailnetPeers(lambda: status, listener_snapshot_fn=snapshot)
     assert peers.is_listener("100.64.0.4")
     assert not peers.is_owner("100.64.0.4")
     assert not peers.is_listener("100.64.0.2")
     assert not rs.TailnetPeers(lambda: status).is_listener("100.64.0.4")
     status["Peer"]["c"]["InNetworkMap"] = False
-    peers = rs.TailnetPeers(lambda: status, listener_logins=("listener@example.invalid",))
+    peers = rs.TailnetPeers(lambda: status, listener_snapshot_fn=snapshot)
     assert not peers.is_listener("100.64.0.4")
 
 
@@ -384,16 +384,15 @@ def test_null_output_transmits_into_nothing_and_never_presses_key(monkeypatch):
     monkeypatch.setattr(rs.shutil, "which", lambda name: f"/usr/bin/{name}")
     original = ptt_key.make_key
     monkeypatch.setattr(ptt_key, "make_key", lambda spec: (specs.append(spec), original("none"))[1])
-    monkeypatch.setenv("RADIO_OUTPUT_DEVICE", "null")
-    monkeypatch.setenv("RADIO_PTT", "gpio:17")
-    config = SimpleNamespace(SR=16000, RADIO_STREAM_MODE="watch", RADIO_STREAM_HOST="127.0.0.1", RADIO_STREAM_PORT=0,
-                             RADIO_STREAM_TRANSMIT=True, RADIO_STREAM_ENABLED=True)
-    assert rs.start_radio_stream(config, logging.getLogger("t"), force=True) is not None
+    config = SimpleNamespace(SR=16000, RADIO_STREAM_MODE="watch", RADIO_STREAM_PORT=0, RADIO_STREAM_TRANSMIT=True,
+                             RADIO_OUTPUT_DEVICE="null", RADIO_PTT="gpio:17")
+    monkeypatch.setattr(rs, "tailscale_ipv4", lambda: "127.0.0.1")
+    assert rs.start_radio_stream(config, logging.getLogger("t")) is not None
     assert isinstance(made["player_factory"], rs.NullOutput) and specs == ["none"]
     with made["player_factory"](16000) as play:
         assert play(b"\0\0" * 320) is None
-    monkeypatch.setenv("RADIO_OUTPUT_DEVICE", "Synthetic")
-    rs.start_radio_stream(config, logging.getLogger("t"), force=True)
+    config.RADIO_OUTPUT_DEVICE = "Synthetic"
+    rs.start_radio_stream(config, logging.getLogger("t"))
     assert isinstance(made["player_factory"], rs.SharedSpeaker) and specs[-1] == "gpio:17"
 
 

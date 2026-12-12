@@ -1,6 +1,6 @@
 """Один запуск на будь-якому пристрої: профіль → окремі процеси під наглядом. Команда — ./r345.
 
-    ./r345 up                                      # RADIO345_PROFILE і RADIO345_ONLY з .env; дім на іншому пристрої — лише потрібне
+    ./r345 up                                      # профіль за системою (Pi/Mac), RADIO345_ONLY з .env; дім на іншому пристрої — лише потрібне
     ./r345 up --profile mac-dev --only panel       # явно
     ./r345 status | stop                           # стан; зупинити все
     ./r345 restart [panel …]                       # перезапустити всі або вибрані процеси
@@ -51,12 +51,17 @@ def load_profile(name):
         return tomllib.load(f)
 
 
-def base_environment(profile, environ=None, dotenv=None):
-    """Пріоритет: оточення → .env → типові значення профілю."""
+def base_environment(environ=None, dotenv=None):
+    """Пріоритет: оточення → .env (технічні перемикачі; налаштування — у базі)."""
     if dotenv is None:
         from dotenv import dotenv_values
         dotenv = {k: v for k, v in dotenv_values(ROOT / ".env").items() if v is not None}
-    return {**profile.get("env", {}), **dotenv, **(os.environ if environ is None else environ)}
+    return {**dotenv, **(os.environ if environ is None else environ)}
+
+
+def default_profile(platform=sys.platform):
+    """Профіль за системою: Linux — Raspberry Pi, macOS — Mac із лабораторією."""
+    return "pi" if platform.startswith("linux") else "mac-dev"
 
 
 def selected(profile, only=()):
@@ -72,14 +77,8 @@ def selected(profile, only=()):
 
 def default_processes(profile, root=None, environ=None):
     """`up` без параметрів: RADIO345_ONLY з .env."""
-    wanted = (base_environment({}) if environ is None else environ).get("RADIO345_ONLY", "").split()
+    wanted = (base_environment() if environ is None else environ).get("RADIO345_ONLY", "").split()
     return selected(profile, wanted)
-
-
-def missing_env(profile, env, names=()):
-    if names and "asr" not in names:
-        return []
-    return sorted(k for k in profile.get("required_env", {}) if not env.get(k, "").strip())
 
 
 def blocked_text():
@@ -406,7 +405,7 @@ def update(updater=None):
 HELP = """Radio 345
 
 Щодня
-  ./r345 up                 запустити; що саме — RADIO345_PROFILE і RADIO345_ONLY у .env
+  ./r345 up                 запустити; профіль — за системою (pi на Linux, mac-dev на Mac), набір — RADIO345_ONLY у .env
   ./r345 stop               зупинити все (або Ctrl+C)
   ./r345 status             що працює
   ./r345 restart [служба]   перезапустити: node, asr, api, panel, tunnel
@@ -432,7 +431,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     for name, text in (("up", "запустити"), ("check", "що запуститься й чого бракує")):
         one = sub.add_parser(name, help=text)
-        one.add_argument("--profile", help="типово RADIO345_PROFILE з .env")
+        one.add_argument("--profile", help="типово за системою: pi на Linux, mac-dev на Mac")
         one.add_argument("--only", nargs="+", default=(), metavar="НАБІР|ПРОЦЕС")
     sub.add_parser("status", help="стан процесів")
     sub.add_parser("stop", help="зупинити все")
@@ -467,24 +466,17 @@ def main(argv=None):
         return stop_all(control)
     if args.action == "restart":
         return restart(control, args.names)
-    name = args.profile or base_environment({}).get("RADIO345_PROFILE", "").strip()
-    if not name:
-        raise SystemExit("Не задано профіль: RADIO345_PROFILE у .env або --profile")
+    name = args.profile or default_profile()
     profile = load_profile(name)
     names = selected(profile, args.only) if args.only or args.profile else default_processes(profile)
-    env = base_environment(profile)
-    missing = missing_env(profile, env, names)
+    env = base_environment()
     if args.action == "check":
         print(f"{name}: {profile['description']}")
         for process in names:
             print(f"  {process}: python {' '.join(COMMANDS[process])}")
         for key, processes in profile.get("sets", {}).items():
             print(f"  набір {key}: {' '.join(processes)}")
-        for key in missing:
-            print(f"  бракує в .env: {key} — {profile['required_env'][key]}")
-        return 1 if missing else 0
-    if missing:
-        raise SystemExit("Бракує в .env: " + ", ".join(missing))
+        return 0
     if any(state in ("active", "activating") for state in systemd_units().values()):
         raise SystemExit("Службами керує systemd: спершу sudo systemctl stop " + " ".join(systemd_units()))
     control.acquire()

@@ -10,16 +10,13 @@
   (shared/runtime_settings.py).
 - Після перезапуску приймача («Розпізнавання»): VAD_LEVEL, SILENCE_END_MS,
   MIN_SPEECH_MS, MAX_SEGMENT_S (server/management/settings.py).
-- Решта — лише тут, діє після перезапуску. Секрети й адреси — у .env.
+- Служби, звук, Android, Mini App — теж у панелі (shared/runtime_settings.py); у .env нічого не потрібно.
+- Решта — лише тут, діє після перезапуску.
 """
 from pathlib import Path
 
 # ---------- Моделі й обробка ----------
 
-# Лише лабораторія (MLX на Mac): еталон large-v3 і Qwen для порівнянь. Розпізнає Whisper tiny (TINY_MODEL_DIR).
-# Qwen прибрано з ланцюжка 11.12.2026: з 17.11 вимкнений — на 277 записах 0 покращень, +1,6 с на сегмент.
-MODEL_REPO = "mlx-community/whisper-large-v3-mlx"
-LLM_REPO = "mlx-community/Qwen2.5-3B-Instruct-4bit"
 LANGUAGE = "uk"
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -35,7 +32,6 @@ DICTIONARIES_PATH = BASE_DIR / "dictionaries.txt"
 LOG_PATH = place(BASE_DIR, "radio.log")
 DIAGNOSTICS_PATH = place(BASE_DIR, "diagnostics.json")
 (BASE_DIR / DATA).mkdir(mode=0o700, exist_ok=True)
-DEBUG_AUDIO_DIR = BASE_DIR / "debug_audio"
 # Приватні знімки кожної сесії: до 14 днів, 100 сесій і 50 МіБ.
 DIAGNOSTICS_HISTORY_DAYS = 14
 DIAGNOSTICS_HISTORY_MAX_SESSIONS = 100
@@ -46,27 +42,32 @@ TELEGRAM_AUTO_DELETE_HOURS = 0
 # локальній панелі («Налаштування → Обробка без перезапуску»).
 COOLDOWN_S = 3.0
 LOG_CALLSIGNS_ONLY = True
-# Прослуховування відібраних фраз на iPhone: Safari через Tailscale (docs/iphone-radio.md).
-# Вмикається тут або RADIO_STREAM=1 у .env; режим — як особисті режими Telegram
-# (all / watch / commands), RADIO_STREAM_MODE у .env має пріоритет.
-RADIO_STREAM_ENABLED = False
-RADIO_STREAM_HOST = ""  # порожньо — IPv4 Tailscale цього Mac; 0.0.0.0 заборонено
+# «Наживо» на телефоні через Tailscale (docs/iphone-radio.md): вузол слухає свою адресу 100.x.
+# Режим — як особисті режими Telegram (all / watch / commands); змінюється в панелі.
 RADIO_STREAM_PORT = 8346
 RADIO_STREAM_MODE = "watch"
 # PTT з iPhone. Поки передавача немає — звук грає на динаміках Mac (перевірка);
 # на час передачі приймач не слухає мікрофон (напівдуплекс), див. docs/iphone-radio.md.
 RADIO_STREAM_TRANSMIT = True
-# Звукові пристрої за частиною назви (USB-карта рації); порожньо — системні.
-# Список: .venv/bin/python -m shared.audio_devices. .env має пріоритет.
-RADIO_INPUT_DEVICE = ""
+# Постійний домен ngrok для Mini App (https://…); задається в панелі.
+RADIO345_NGROK_URL = ""
+# Звук — у панелі (Служби → Стан → «Звук»), зберігається в базі. Пристрої — за частиною назви;
+# порожньо — системні. Список: .venv/bin/python -m shared.audio_devices.
+RADIO_INPUT_DEVICE = "USB"
 # Профіль каналу запису в архіві (напр. pi-webcam, pi-cable): межа між різним звуком
-# для статистики й навчання. Порожньо — назва вхідного пристрою. .env має пріоритет.
+# для статистики й навчання. Порожньо — назва вхідного пристрою.
 RADIO_CAPTURE_PROFILE = ""
 RADIO_OUTPUT_DEVICE = ""
+RADIO_HIGHPASS = False   # зріз гулу нижче 200 Гц і вирізи 250–550 Гц (shared/highpass.py)
 # Ключ PTT: none | gpio:17 | gpio:gpiochip0:17 | serial:/dev/ttyUSB0:rts (див. shared/ptt_key.py).
 RADIO_PTT = "none"
 RADIO_PTT_LEAD_MS = 150   # від натискання ключа до звуку
 RADIO_PTT_TAIL_MS = 200   # ключ ще тримається після останнього звуку
+# Android (docs/android-radio.md): публічна адреса API, відбиток підпису застосунку, OAuth Google.
+RADIO345_ANDROID_URL = ""
+RADIO345_ANDROID_CERT_SHA256 = ""
+RADIO345_ANDROID_OAUTH_ID = ""
+RADIO345_ANDROID_OAUTH_SECRET = ""
 # Довга фраза — сміття Whisper, якщо слів ≥ MIN_WORDS і (унікальних < RATIO або
 # слів більше ніж тривалість × MAX_WORDS_PER_S + EXTRA_WORDS).
 GARBAGE_MIN_WORDS = 12
@@ -97,15 +98,11 @@ PHRASE_FRESH_S = 300
 # як неможливі для tiny: повна підказка (список «Підказка Whisper», код доби, назви словників), другий шанс
 # без підказки й відсів переліку назв із підказки. Для large-v3 вони лишилися в лабораторії (lab/asr_lab).
 
-# Чувствительность аудио
-GAIN = 1.0
 # Коди доби (shared/daily_codes.py) змінюються о цій годині місцевого часу:
 # коди «17.11» діють з 16.11 20:00 до 17.11 20:00.
 DAILY_CODES_CHANGE_HOUR = 20
 MIN_RMS = 0.02
 LIVE_MIN_RMS = 0.0   # «Наживо» на iPhone: тихіше не передавати (server/live_gate.py); 0 — вимкнено
-NORMALIZE = True
-DEBUG_RMS = False
 
 # Нарезка фраз и VAD
 SR = 16000
@@ -127,14 +124,8 @@ SIGNAL_ALERT_TEXT = "Повідомлення"
 # редагуються в панелі; початкові значення для нової бази — shared/default_text_lists.txt.
 
 # Локальний перевірочний корпус: WAV + тексти + метрики, без Telegram.
-RECORD_AUDIO = True
 RECORDINGS_DIR = place(BASE_DIR, ".local-recordings")
 RECORDINGS_RETENTION_DAYS = 7
 RECORDINGS_LOW_RMS_RETENTION_SECONDS = 60 * 60
-RECORDINGS_MAX_BYTES = 5 * 1024 * 1024 * 1024
-# Короткі фрагменти, відкинуті VAD (переважно клавіатура й клацання), не зберігаються:
-# вони займали майже половину архіву й майже не потрібні для розмітки.
-RECORDINGS_SAVE_VAD_SHORT = False
-# Frozen sample for offline experiments (python -m lab.asr_lab queue).
-# The audio archive UI uses live queues from SQLite, independently of this file.
-REVIEW_QUEUE_PATH = place(BASE_DIR, ".local-experiments") / "review-queue.json"
+RECORDINGS_MAX_GB = 5   # обсяг аудіоархіву; змінюється в панелі
+RECORDINGS_MAX_BYTES = int(RECORDINGS_MAX_GB * 1024 ** 3)

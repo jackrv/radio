@@ -127,8 +127,6 @@ def test_tailscale_listener_grant_changes_running_peer_permissions(local, monkey
     assert peers.is_listener("100.64.0.4") and not peers.is_owner("100.64.0.4")
     assert client.put(route, headers=origin, json=payload).status_code == 409
 
-    peers.listener_logins = {login}
-    monkeypatch.setenv("RADIO_STREAM_LISTENER_LOGINS", login)
     status["BackendState"] = "Stopped"
     items = client.get("/api/users/tailscale").json()["items"]
     assert items[0]["listen"] and items[0]["user_id"] is None
@@ -186,7 +184,7 @@ def test_archive_revokes_linked_access_and_preserves_user(local, monkeypatch):
     assert not restored["enabled"]
 
 
-def test_unlinked_tailscale_archive_revokes_legacy_grant(local, monkeypatch):
+def test_unlinked_tailscale_archive_revokes_listen_grant(local, monkeypatch):
     from server.management import users
     from shared.user_store import read_tailscale_listener_overrides
 
@@ -194,13 +192,13 @@ def test_unlinked_tailscale_archive_revokes_legacy_grant(local, monkeypatch):
     login = "listener@example.invalid"
     profiles = {"9": (login, "Слухач", False), "1": ("owner@example.invalid", "Власник", True)}
     monkeypatch.setattr(users, "_tailnet_profiles", lambda: profiles or None)
-    monkeypatch.setenv("RADIO_STREAM_LISTENER_LOGINS", login)
     origin = {"Origin": ORIGIN}
     base = "/api/users/tailscale"
     route = base + "/9/archive"
     payload = {"archived": True, "expected_version": None}
     assert client.put(route, json=payload).status_code == 403
     assert client.put(base + "/1/archive", headers=origin, json=payload).status_code == 422
+    assert client.put(base + "/9/listen", headers=origin, json={"enabled": True, "expected_version": None}).status_code == 200
     linked = client.put(base + "/9", headers=origin, json={"user_id": "2002", "expected_version": None})
     assert linked.status_code == 200
     assert client.put(route, headers=origin, json=payload).status_code == 409
@@ -210,7 +208,8 @@ def test_unlinked_tailscale_archive_revokes_legacy_grant(local, monkeypatch):
     assert client.put(base + "/9", headers=origin, json={
         "user_id": None, "expected_version": profile["version"],
     }).status_code == 200
-    assert client.put(route, headers=origin, json=payload).status_code == 200
+    profile = next(p for p in client.get(base).json()["items"] if p["tailscale_id"] == "9")
+    assert client.put(route, headers=origin, json={"archived": True, "expected_version": profile["listen_version"]}).status_code == 200
     assert read_tailscale_listener_overrides(db)["9"] is False
     profile = next(p for p in client.get(base).json()["items"] if p["tailscale_id"] == "9")
     assert profile["archived"] and not profile["listen"]
@@ -1027,25 +1026,6 @@ def test_lab_queue_is_managed_from_the_panel(setup, tmp_path, monkeypatch):
         assert client.post("/api/lab/queue/stop", json={"now": False}, headers=h).json()["runner"]["stop"] is True
 
 
-def test_lab_queue_requires_audio_recording_for_capture_mode(setup, tmp_path, monkeypatch):
-    _, path = setup
-    import config
-    from shared import lab_queue
-    started = []
-    monkeypatch.setattr(config, "RECORD_AUDIO", False)
-    monkeypatch.setattr(lab_queue, "start", lambda *args, **kwargs: started.append(True))
-    runs = tmp_path / "runs"
-    app = create_dashboard(path, KEY, recordings_dir=tmp_path / "recordings", experiments_dir=runs)
-    with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 12345)) as client:
-        assert client.post("/session", json={"token": KEY}, headers={"Origin": ORIGIN}).status_code == 204
-        h = {"Origin": ORIGIN}
-        client.post("/api/lab/queue", json={"preset": "base"}, headers=h)
-        response = client.post("/api/lab/queue/start", json={}, headers=h)
-        assert response.status_code == 409
-        assert "архів аудіо" in response.json()["detail"]
-        assert started == []
-
-
 def test_reference_checks_catch_doubled_words_self_role_and_digits(local):
     client, path, tmp = local
     import sqlite3
@@ -1140,10 +1120,7 @@ def test_audio_choice_belongs_to_the_machine(local, monkeypatch):
     assert client.put(url, headers=h, json={"values": values, "expected_revision": 0}).json()["revision"] == 1
     assert client.put(url, headers=h, json={"values": values, "expected_revision": 0}).status_code == 409
     assert client.put(url, headers=h, json={"values": {**values, "RADIO_INPUT_DEVICE": "a\nb"}, "expected_revision": 1}).status_code == 422
-    target = SimpleNamespace()
-    audio_choice.apply(path.parent, target)
-    assert target.RADIO_INPUT_DEVICE == "Synthetic USB Codec"
-    assert (place(path.parent, audio_choice.NAME)).stat().st_mode & 0o777 == 0o600
+    assert audio_choice.read(path.parent)["values"]["RADIO_INPUT_DEVICE"] == "Synthetic USB Codec"
     assert client.get("/api/devices/pi/audio").status_code == 409, "Pi не налаштовано"
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stdout=""))
     data = client.get(url).json()
@@ -1153,7 +1130,7 @@ def test_audio_choice_belongs_to_the_machine(local, monkeypatch):
     assert data["highpass"] is False and data["mixer"]["controls"] == []
     assert client.put(hp, headers=h, json={"enabled": True}).json() == {"highpass": True}
     assert client.put(hp, headers=h, json={"enabled": "yes"}).status_code == 422
-    assert client.get(url).json()["highpass"] is True and audio_choice.read(path.parent)["revision"] == 1
+    assert client.get(url).json()["highpass"] is True and audio_choice.read(path.parent)["revision"] == 2
     assert client.put("/api/devices/mac/mixer", headers=h, json={"name": "Capture", "value": 5}).status_code in (404, 405)
 
 

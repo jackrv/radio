@@ -16,6 +16,21 @@ from shared.diagnostics import runtime
 from shared.paths import place
 
 VAD_KEYS = {"VAD_LEVEL": (0, 3), "SILENCE_END_MS": (100, 5000), "MIN_SPEECH_MS": (50, 5000), "MAX_SEGMENT_S": (1, 60)}
+def _text(limit):
+    return lambda v: type(v) is str and len(v) <= limit and not any(ord(c) < 32 for c in v)
+
+
+def _flag(v):
+    return type(v) is bool
+
+
+# Звук і служби з панелі, що діють після перезапуску вузла: перевірка значення з control.json.
+NODE_KEYS = {"RADIO_SIGNALS": _flag, "RADIO_STREAM_TRANSMIT": _flag, "RADIO_HIGHPASS": _flag,
+             "RADIO_STREAM_MODE": lambda v: v in ("all", "watch", "commands"),
+             "RADIO_INPUT_DEVICE": _text(200), "RADIO_OUTPUT_DEVICE": _text(200),
+             "RADIO_CAPTURE_PROFILE": _text(60), "RADIO_PTT": _text(80),
+             "RADIO_PTT_LEAD_MS": lambda v: type(v) is int and 0 <= v <= 2000,
+             "RADIO_PTT_TAIL_MS": lambda v: type(v) is int and 0 <= v <= 2000}
 STATES = ("listening", "paused", "stopped")
 
 
@@ -72,12 +87,15 @@ class NodeControl:
         return float(value) if type(value) in (int, float) and 0 <= value <= 0.2 else 0.0
 
     def apply_startup(self, target):
-        """VAD з панелі → config, з перевіркою меж. Пристрої звуку — shared/audio_choice.py."""
+        """VAD, звук і служби з панелі → config, з перевіркою меж."""
         data = read_json(self.path) or {}
         for key, (low, high) in VAD_KEYS.items():
             value = data.get(key)
             if type(value) is int and low <= value <= high:
                 setattr(target, key, value)
+        for key, valid in NODE_KEYS.items():
+            if key in data and valid(data[key]):
+                setattr(target, key, data[key])
 
     # runtime_state для ApplicationSupervisor
     def set(self, state):

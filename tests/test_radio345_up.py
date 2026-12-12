@@ -103,9 +103,13 @@ def test_empty_token_is_not_restored_from_dotenv(tmp_path, monkeypatch):
 
 
 def test_environment_priority():
-    profile = {"env": {"A": "профіль", "B": "профіль", "C": "профіль"}}
-    env = radio345.base_environment(profile, {"A": "оточення"}, {"A": "env", "B": "env"})
-    assert (env["A"], env["B"], env["C"]) == ("оточення", "env", "профіль")
+    env = radio345.base_environment({"A": "оточення"}, {"A": "env", "B": "env"})
+    assert (env["A"], env["B"]) == ("оточення", "env")
+
+
+def test_profile_follows_the_system():
+    assert radio345.default_profile("linux") == "pi"
+    assert radio345.default_profile("darwin") == "mac-dev"
 
 
 @pytest.mark.parametrize("name", profiles.names())
@@ -122,11 +126,6 @@ def test_unknown_profile_process_and_missing_env():
         radio345.load_profile("немає")
     with pytest.raises(SystemExit):
         radio345.selected(radio345.load_profile("pi"), ["worker"])
-    pi = radio345.load_profile("pi")
-    assert radio345.missing_env(pi, {}) == []   # tiny на Pi: адреса Mac не обов'язкова
-    fake = {"required_env": {"RADIO_X": "опис"}}
-    assert radio345.missing_env(fake, {}) == ["RADIO_X"]
-    assert radio345.missing_env(fake, {}, ["panel"]) == []
 
 
 def test_model_and_owner_locks_are_independent(tmp_path):
@@ -213,8 +212,7 @@ def test_status_restart_and_stop_of_real_supervisor(tmp_path, monkeypatch):
     for name in ("radio_node", "asr_service", "miniapp_tunnel"):
         (tmp_path / f"server/{name}.py").write_text("import time\ntime.sleep(300)\n")
     (tmp_path / "deploy/profiles").mkdir(parents=True)
-    (tmp_path / "deploy/profiles/t.toml").write_text('description="t"\nprocesses=["node","asr","tunnel"]\nmanual=["tunnel"]\n[env]\n')
-    (tmp_path / ".env").write_text("RADIO345_PROFILE=t\n")
+    (tmp_path / "deploy/profiles/t.toml").write_text('description="t"\nprocesses=["node","asr","tunnel"]\nmanual=["tunnel"]\n')
     env = {k: v for k, v in os.environ.items() if not k.startswith("RADIO")}
 
     def r345(*args):
@@ -222,11 +220,11 @@ def test_status_restart_and_stop_of_real_supervisor(tmp_path, monkeypatch):
                               text=True, timeout=60)
 
     assert r345("status").returncode == 3
-    up = subprocess.Popen([sys.executable, "-m", "radio345", "up"], cwd=tmp_path, env=env,
+    up = subprocess.Popen([sys.executable, "-m", "radio345", "up", "--profile", "t"], cwd=tmp_path, env=env,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         assert wait(lambda: r345("status").returncode == 0, 20)
-        second = r345("up")
+        second = r345("up", "--profile", "t")
         assert second.returncode != 0 and "уже запущено" in second.stderr
         control = radio345.Control(place(tmp_path, ".radio345-launcher"))
         before = control.read()["processes"]

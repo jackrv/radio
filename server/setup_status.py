@@ -17,12 +17,16 @@ from pathlib import Path
 DONE, TODO, SKIP, UNKNOWN = "done", "todo", "skip", "unknown"
 
 # Ключі .env, які мають переїхати в базу чи панель (секрети показуємо лише як «задано»).
-ENV_KEYS = {
-    "TELEGRAM_BOT_TOKEN": True, "TELEGRAM_CHAT_ID": False,
-    "RADIO_INPUT_DEVICE": False, "RADIO_OUTPUT_DEVICE": False, "RADIO_CAPTURE_PROFILE": False,
-    "RADIO_PTT": False, "RADIO345_NGROK_URL": False, "RADIO_STREAM_MODE": False,
-    "RADIO_STREAM_LISTENER_LOGINS": False,
-}
+# Ключі .env, які служби переносять у базу (shared/env_migration.py); True — секрет, значення не показуємо.
+# Застарілі (більше не читаються) — щоб майстер підказав їх видалити.
+SECRET_ENV = {"TELEGRAM_BOT_TOKEN", "RADIO345_ANDROID_OAUTH_SECRET"}
+OBSOLETE_ENV = ("TELEGRAM_CHAT_ID", "RADIO_STREAM_LISTENER_LOGINS", "RADIO345_PROFILE", "RADIO345_PANEL_HOST",
+                "RADIO_SPOOL", "RADIO_STREAM", "RADIO_DEBUG_AUDIO", "RADIO345_AUTO_PUBLISH_PAGES")
+
+
+def _env_keys():
+    from shared.env_migration import KEYS
+    return {**{key: key in SECRET_ENV for key in KEYS}, **{key: False for key in OBSOLETE_ENV}}
 
 
 def _run(args, run=subprocess.run, timeout=5):
@@ -135,9 +139,16 @@ def sources(root, db_path, env_file=None):
         env = dotenv_values(env_file or Path(root) / ".env")
     except ImportError:
         env = {}
-    in_env = [{"key": key, "value": "задано" if secret else (env[key] or "")}
-              for key, secret in ENV_KEYS.items() if env.get(key)]
-    other = sorted(key for key, value in env.items() if value and key not in ENV_KEYS)
+    try:
+        from shared.env_migration import in_database
+        moved = in_database(db_path)
+    except Exception:
+        moved = set()
+    keys = _env_keys()
+    in_env = [{"key": key, "value": "задано" if secret else (env[key] or ""),
+               "moved": key in moved or key in OBSOLETE_ENV}
+              for key, secret in keys.items() if env.get(key)]
+    other = sorted(key for key, value in env.items() if value and key not in keys)
     try:
         current = read_runtime_settings(db_path)
         changed = sorted(k for k, v in current["values"].items() if v != current["defaults"].get(k))

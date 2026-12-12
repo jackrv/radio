@@ -3,7 +3,7 @@
 [← Вікі](README.md)
 
 Головне робоче місце оператора. На Mac — http://127.0.0.1:8766, на Pi — `http://<Pi>:8766` лише через Tailscale
-(`RADIO345_PANEL_HOST=tailscale`). Відкрити на Mac:
+(панель слухає тільки адресу Tailscale). Відкрити на Mac:
 
 ```bash
 .venv/bin/python -m server.api.local_dashboard --open

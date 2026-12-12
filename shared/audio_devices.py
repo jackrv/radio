@@ -29,12 +29,9 @@ class DeviceNotFound(RuntimeError):
     pass
 
 
-def configured(name, config, env=None):
-    env = os.environ if env is None else env
-    value = env.get(name)
-    if value is None:
-        value = getattr(config, name, "")
-    return (value or "").strip()
+def configured(name, config):
+    """Звук із панелі (база → config при старті вузла)."""
+    return (getattr(config, name, "") or "").strip()
 
 
 def find_device(name, kind, devices=None):

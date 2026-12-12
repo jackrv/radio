@@ -6,11 +6,3 @@ processes = ["node", "asr", "bot", "panel", "api", "lab", "tunnel"]
 manual = ["api", "tunnel"]
 requirements = "deploy/requirements/dev.txt"
 full_checkout = true
-
-[env]
-RADIO_INPUT_DEVICE = "USB"
-RADIO_PTT = "none"
-RADIO_SPOOL = "1"
-RADIO345_PANEL_HOST = "tailscale"
-
-[required_env]

@@ -122,8 +122,7 @@ def test_event_processor_accepts_outbox(tmp_path):
 def test_outbox_failure_does_not_stop_recognition(tmp_path, monkeypatch):
     from server.asr_service import phrase_outbox
     monkeypatch.setenv("RADIO_NODE_DIR", str(tmp_path))
-    monkeypatch.setenv("RADIO_STREAM_MODE", "невідомий")
-    cfg = SimpleNamespace(BASE_DIR=tmp_path, RADIO_STREAM_MODE="watch", SR=16000)
+    cfg = SimpleNamespace(BASE_DIR=tmp_path, RADIO_STREAM_MODE="невідомий", SR=16000)
     assert phrase_outbox(cfg, SimpleNamespace(), LOG) is None
-    monkeypatch.delenv("RADIO_STREAM_MODE")
+    cfg.RADIO_STREAM_MODE = "watch"
     assert phrase_outbox(cfg, SimpleNamespace(record_id=None, captured_at=None), LOG).mode == "watch"

@@ -6,7 +6,6 @@ import numpy as np
 
 import config
 from shared.paths import place
-import server.audio_debug as audio_debug
 import server.log_security as log_security
 import server.transcriber_factory as factory
 
@@ -19,7 +18,6 @@ def test_project_paths_independent_of_cwd(tmp_path, monkeypatch):
     assert config.BASE_DIR == root
     assert config.DB_PATH == str(place(root, "events.db"))
     assert config.LOG_PATH == place(root, "radio.log")
-    assert config.DEBUG_AUDIO_DIR == root / "debug_audio"
     assert Path(config.DB_PATH).is_absolute()
 
 
@@ -53,35 +51,6 @@ def test_logging_uses_project_path(tmp_path, monkeypatch):
 
     assert handler.namer is log_security.archive_log_name
 
-
-
-def test_debug_audio_uses_configured_directory(
-    tmp_path, monkeypatch
-):
-    folder = tmp_path / "project" / "debug_audio"
-
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(
-        audio_debug,
-        "DEBUG_AUDIO_DIR",
-        folder,
-    )
-
-    pcm = np.full(
-        16000, 1000, dtype=np.int16
-    ).tobytes()
-
-    audio = np.full(
-        16000, 0.1, dtype=np.float32
-    )
-
-    paths = audio_debug.save_debug_audio(
-        pcm, audio, 16000, 1
-    )
-
-    assert len(paths) == 3
-    assert all(p.parent == folder for p in paths)
-    assert all(p.is_file() for p in paths)
 
 
 def test_factory_uses_configured_db_for_word_corrections(

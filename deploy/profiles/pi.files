@@ -109,14 +109,12 @@
 /radio345.py
 /server/__init__.py
 /server/access_requests.py
-/server/admin_setup.py
 /server/api/__init__.py
 /server/api/android_connect.css
 /server/api/android_connect.html
 /server/api/android_connect.js
 /server/api/android_enrollment.py
 /server/api/app.py
-/server/api/bootstrap_admin.py
 /server/api/local_dashboard.py
 /server/api/local_server.py
 /server/api/management.py
@@ -134,7 +132,6 @@
 /server/api/panel/system.py
 /server/asr_alerts.py
 /server/asr_service.py
-/server/audio_debug.py
 /server/bot_service.py
 /server/bounded_queue.py
 /server/console.py
@@ -218,6 +215,7 @@
 /shared/dictionary_loader.py
 /shared/dictionary_number_evidence.py
 /shared/dictionary_store.py
+/shared/env_migration.py
 /shared/error_analysis.py
 /shared/event_store.py
 /shared/experiments.py

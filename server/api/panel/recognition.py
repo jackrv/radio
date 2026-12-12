@@ -40,7 +40,7 @@ def register(app, ctx):
     @app.get("/api/runtime-settings")
     def runtime_settings(admin=Depends(actor)):
         from shared.runtime_settings import read_runtime_settings
-        result = read_runtime_settings(db_path)
+        result = read_runtime_settings(db_path, reveal=False)
         try:
             diagnostics = read_diagnostics(diagnostics_path)
         except ValueError:
@@ -52,13 +52,24 @@ def register(app, ctx):
 
     @app.put("/api/runtime-settings")
     def runtime_settings_update(payload: RuntimeSettingsUpdate, admin=Depends(actor)):
-        from shared.runtime_settings import RuntimeSettingsConflict, write_runtime_settings
+        from shared.runtime_settings import SECRET, RuntimeSettingsConflict, write_runtime_settings
+        # Форма шле всі значення; секрет вона бачила лише як «задано» — його не чіпаємо.
+        values = {k: v for k, v in payload.values.items() if not (k in SECRET and v in ("задано", ""))}
         try:
-            return write_runtime_settings(db_path, payload.values, payload.expected_revision)
+            saved = write_runtime_settings(db_path, values, payload.expected_revision)
         except RuntimeSettingsConflict as exc:
             raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
+        # Цей процес (година кодів доби, строк архіву в «Сховищі») — одразу, без перезапуску.
+        import config
+        from shared.runtime_settings import apply_config
+        apply_config(saved["values"], config)
+        if recordings is not None:
+            recordings.retention_days = saved["values"]["RECORDINGS_RETENTION_DAYS"]
+            recordings.max_bytes = config.RECORDINGS_MAX_BYTES
+        saved["values"] = {k: ("задано" if v else "") if k in SECRET else v for k, v in saved["values"].items()}
+        return saved
 
     @app.get("/api/text-lists")
     def text_lists(admin=Depends(actor)):

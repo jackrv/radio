@@ -21,7 +21,7 @@ from shared.user_notify_store import apply_telegram_user_mode, save_user_mode
 class AccessMixin:
     def _access_markup(self, user_id):
         markup = self._miniapp_markup()
-        settings = android_enrollment.configuration()
+        settings = android_enrollment.configuration(self.db_path)
         if settings is None:
             return markup
         try:

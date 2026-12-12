@@ -7,19 +7,15 @@ Mac на Apple Silicon (16 ГБ), Python 3.12, `ffmpeg`, Tailscale. Pi — [ок
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r deploy/requirements/dev.txt
-cp deploy/templates/env.example .env
 cp deploy/templates/dictionaries.example.txt dictionaries.txt      # позивні, команди, список спостереження
 .venv/bin/python -m tools.manage_database init --delete-source
-.venv/bin/python -m server.api.bootstrap_admin    # перший адміністратор: TELEGRAM_CHAT_ID у .env
 ```
 
-| `.env` | Навіщо |
-| --- | --- |
-| `TELEGRAM_BOT_TOKEN` | бот; лише на одному пристрої |
-| `TELEGRAM_CHAT_ID` | реєстрація першого адміністратора |
-| `RADIO345_PROFILE` | `mac-dev` або `pi` — стек той самий |
-| `RADIO345_NGROK_URL` | домен тунелю Mini App |
 
+`.env` не потрібен: усі налаштування — у панелі й зберігаються в базі. Токен бота й перший адміністратор —
+Налаштування → Майстер → Telegram; звук — Служби → Стан → «Звук»; домен ngrok, Android, PTT — Налаштування → Пороги.
+Профіль `r345` — за системою (Mac — `mac-dev`, Linux — `pi`). Старий `.env` і `.local-audio.json` служби один раз
+переносять у базу; майстер показує рядки `.env`, які можна видалити. Бот — лише на одному пристрої.
 Дайте терміналу доступ до мікрофона. Далі — [запуск](launcher.md).
 
 ## Формат словників

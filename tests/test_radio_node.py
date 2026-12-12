@@ -56,11 +56,11 @@ def test_rechunk_only_on_linux():
     assert not ad.rechunk_on_this_platform("darwin")
 
 
-def test_configured_env_overrides_config():
-    cfg = SimpleNamespace(RADIO_OUTPUT_DEVICE="Speakers")
-    assert ad.configured("RADIO_OUTPUT_DEVICE", cfg, env={}) == "Speakers"
-    assert ad.configured("RADIO_OUTPUT_DEVICE", cfg, env={"RADIO_OUTPUT_DEVICE": " USB "}) == "USB"
-    assert ad.configured("RADIO_PTT", cfg, env={}) == ""
+def test_configured_reads_config_only(monkeypatch):
+    cfg = SimpleNamespace(RADIO_OUTPUT_DEVICE=" Speakers ")
+    monkeypatch.setenv("RADIO_OUTPUT_DEVICE", "USB")
+    assert ad.configured("RADIO_OUTPUT_DEVICE", cfg) == "Speakers"
+    assert ad.configured("RADIO_PTT", cfg) == ""
 
 
 def test_make_key_parses_specs(monkeypatch):

@@ -1,7 +1,7 @@
 """Публічна HTTPS-адреса API для Mini App: ngrok з постійним доменом, окремий процес.
 
 Нічого не комітить, не пушить і не змінює apps/miniapp/: якщо адреса в сторінці інша — лише попереджає.
-Запуск: ``./r345 up --only api tunnel`` (потрібні ngrok і RADIO345_NGROK_URL у .env).
+Запуск: ``./r345 up --only api tunnel`` (потрібні ngrok і домен у панелі).
 """
 import json
 import os
@@ -137,13 +137,35 @@ def run(desired, executable, stop, say, *, reachable=api_reachable, urls=public_
                 process.wait(5)
 
 
-def main():
+def configured_url():
+    """Домен ngrok — з бази (панель: «Архів, коди й телефони»)."""
+    import config
+    from shared.runtime_settings import read_runtime_settings
+    try:
+        return read_runtime_settings(config.DB_PATH)["values"]["RADIO345_NGROK_URL"]
+    except Exception:
+        return ""
+
+
+def main(argv=None):
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
+    argv = sys.argv[1:] if argv is None else argv
+    import config
+    from shared.env_migration import migrate
+    migrate(ROOT, config.DB_PATH)   # старий .env → база, один раз
+    url = configured_url()
+    if "--check" in argv:   # для install.sh --miniapp: чи все задано (у .env чи в панелі)
+        import config
+        from shared.bot_settings import bot_token
+        missing = [name for name, value in (("токен бота", bot_token(config.DB_PATH)), ("домен ngrok", url)) if not value]
+        if missing:
+            raise SystemExit("Бракує: " + ", ".join(missing) + " — задайте в панелі (токен — Майстер, домен — Пороги)")
+        return 0
     try:
-        desired = valid_https_endpoint(os.environ.get("RADIO345_NGROK_URL", "").strip())
+        desired = valid_https_endpoint(url)
     except ValueError:
-        raise SystemExit("RADIO345_NGROK_URL у .env має бути https://постійний-домен") from None
+        raise SystemExit("Домен ngrok має бути https://постійний-домен (панель → Налаштування → Пороги)") from None
     executable = shutil.which("ngrok")
     if not executable:
         raise SystemExit("Не знайдено ngrok")

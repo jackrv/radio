@@ -9,7 +9,7 @@ Pi — дім системи: ефір і передача для iPhone, роз
 ## Що потрапляє на Pi
 
 Лише файли зі списку [deploy/profiles/pi.files](../deploy/profiles/pi.files); його будує `.venv/bin/python -m tools.profiles --write`
-за імпортами процесів, повноту перевіряє `pytest`. Приватне (`.env`, база, зразки сигналів) копіюється окремо.
+за імпортами процесів, повноту перевіряє `pytest`. Приватне (база, зразки сигналів) копіюється окремо.
 
 ## Система
 
@@ -76,8 +76,8 @@ sudo sh deploy/hub/install.sh            # і після оновлення ко
 ```
 
 Модель розпізнавання — `.local-data/models/whisper-tiny` (файли CTranslate2 і `VERSION`, не в git; копія — з Mac).
-`.env` на Pi: `RADIO_INPUT_DEVICE=USB`,
-`RADIO_CAPTURE_PROFILE` ([канал запису](data.md#канал-запису-профіль), зараз `pi-usb-audio`), `RADIO_PTT`, токен бота. Бот має працювати
+Налаштування — у панелі (база): вхід — «Служби → Стан → Звук», профіль каналу запису
+([канал запису](data.md#канал-запису-профіль), зараз `pi-usb-audio`) і PTT — «Налаштування → Пороги», токен бота — майстер. Бот має працювати
 лише на одному пристрої. Бази з Mac — `deploy/hub/import.sh`.
 Стан: `systemctl is-active radio345-node radio345-panel radio345-asr radio345-bot`, журнал: `journalctl -u radio345-asr -f` (бот — `-u radio345-bot`).
 Доступ і Tailscale (не ставте Pi тег) — [безпека](iphone-radio.md#безпека).
@@ -151,8 +151,8 @@ Tailscale в домашню мережу не відкривається. Спр
 S16_LE, моно, 48 кГц; MIC Capture 89 % (+25,5 дБ), AGC вимкнено ([заміри](reports/2026-12-09-dm4600e-rx-idle.md)).
 Того ж дня розмічено 186 записів ефіру з цієї карти ([WER](reports/2026-12-09-usb-audio-day-wer.md)).
 
-Пробний ефір без карти: `sudo modprobe snd-aloop`, у `.env` `RADIO_INPUT_DEVICE=hw:2,1`
-(номер — з `shared.audio_devices`), перезапуск служби, `aplay -D plughw:2,0 запис.wav`.
+Пробний ефір без карти: `sudo modprobe snd-aloop`, у панелі вхід `hw:2,1`
+(номер — з `shared.audio_devices`), перезапуск ефіру, `aplay -D plughw:2,0 запис.wav`.
 
 ## Ще не перевірено на Pi
 
@@ -163,12 +163,12 @@ S16_LE, моно, 48 кГц; MIC Capture 89 % (+25,5 дБ), AGC вимкнено
 
 ## Mini App на Pi
 
-API слухає лише `127.0.0.1:8765`; назовні його відкриває ngrok на домені з `RADIO345_NGROK_URL`. Панель і ефір не публікуються.
+API слухає лише `127.0.0.1:8765`; назовні його відкриває ngrok на домені з панелі. Панель і ефір не публікуються.
 Домен той самий, що на Mac, тож сторінка й бот не змінюються, але **одночасно тунель працює лише на одному пристрої**:
 спершу зупиніть `r345` із тунелем на Mac.
 
 1. Установити ngrok (Linux arm64, [ngrok.com/download](https://ngrok.com/download)), під звичайним користувачем `ngrok config add-authtoken …`.
-2. Додати в `.env` на Pi `RADIO345_NGROK_URL=https://…`.
+2. Указати домен у панелі (Налаштування → Пороги → «Архів, коди й телефони»).
 3. `sudo sh deploy/hub/install.sh --miniapp`; закрити — `sudo sh deploy/hub/install.sh --no-miniapp`.
 
 Без `--miniapp` служби API й тунелю не встановлюються. Mini App показує базу **цього** пристрою: бази Mac і Pi не синхронізуються.

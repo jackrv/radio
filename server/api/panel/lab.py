@@ -102,20 +102,14 @@ def register(app, ctx):
 
     @app.post("/api/lab/queue/start")
     def queue_start(payload: QueueStart, admin=Depends(actor)):
-        import config
         if lab_queue.runner_active(lab_queue.read(root)):
             raise HTTPException(409, "Черга вже працює. Спершу зупиніть її, щоб змінити розклад.")
-        if not config.RECORD_AUDIO:
-            raise HTTPException(409, "Для режиму «лише запис» потрібно ввімкнути архів аудіо")
         if not any(j["status"] == "queued" for j in lab_queue.read(root)["jobs"]):
             raise HTTPException(422, "Черга порожня — додайте тест")
         _start(payload.windows or [], payload.start_at)
         return state()
 
     def _start(windows, start_at):
-        import config
-        if not config.RECORD_AUDIO:
-            raise HTTPException(409, "Для режиму «лише запис» потрібно ввімкнути архів аудіо")
         if not (ROOT / "lab").is_dir():
             raise HTTPException(409, "Лабораторія працює лише на Mac")
         windows = validated_windows(windows, time.time())

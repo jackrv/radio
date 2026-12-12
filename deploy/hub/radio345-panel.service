@@ -8,7 +8,6 @@ StartLimitIntervalSec=0
 [Service]
 User=@USER@
 WorkingDirectory=@ROOT@
-Environment=RADIO345_PANEL_HOST=tailscale
 ExecStart=@ROOT@/.venv/bin/python -m server.api.local_dashboard
 Restart=always
 RestartSec=10

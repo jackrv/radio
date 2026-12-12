@@ -30,10 +30,10 @@ def setup_users(path):
 def test_claim_then_bind_then_revoke(tmp_path, monkeypatch, request):
     db_path = tmp_path / "events.db"
     setup_users(db_path)
-    monkeypatch.setenv("RADIO345_ANDROID_URL", "https://radio.example")
-    monkeypatch.setenv("RADIO345_ANDROID_CERT_SHA256", ":".join(["A0"] * 32))
-    monkeypatch.setenv("RADIO345_ANDROID_OAUTH_ID", "client")
-    monkeypatch.setenv("RADIO345_ANDROID_OAUTH_SECRET", "secret")
+    from shared.runtime_settings import write_runtime_settings
+    write_runtime_settings(db_path, {"RADIO345_ANDROID_URL": "https://radio.example",
+                                     "RADIO345_ANDROID_CERT_SHA256": ":".join(["A0"] * 32),
+                                     "RADIO345_ANDROID_OAUTH_ID": "client", "RADIO345_ANDROID_OAUTH_SECRET": "secret"}, 0)
     keys = []
 
     def mint(client_id, secret):

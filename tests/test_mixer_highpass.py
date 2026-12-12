@@ -34,7 +34,7 @@ def test_card_comes_from_hw_or_plughw_name():
 def test_highpass_flag_survives_device_save(tmp_path):
     assert a.highpass(tmp_path) is False
     a.set_highpass(tmp_path, True)
-    a.write(tmp_path, {"RADIO_INPUT_DEVICE": "", "RADIO_OUTPUT_DEVICE": ""}, 0)
+    a.write(tmp_path, {"RADIO_INPUT_DEVICE": "", "RADIO_OUTPUT_DEVICE": ""}, a.read(tmp_path)["revision"])
     assert a.highpass(tmp_path) is True
     with pytest.raises(ValueError):
         a.set_highpass(tmp_path, "yes")

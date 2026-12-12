@@ -162,7 +162,7 @@ function Sources({ sources }) {
     <p class="muted small">Мета — усе в базі й панелі, без ручних файлів. Тут видно, що ще лежить у <code>.env</code>.</p>
     <div class="rows compact">
       <${Row} tone=${sources.env.length ? "warn" : "ok"} title="У .env — перенести в майстер чи панель"
-        text=${sources.env.map(e => e.value === "задано" ? `${e.key}: задано` : e.key).join(" · ") || "нічого"} />
+        text=${sources.env.map(e => (e.value === "задано" ? `${e.key}: задано` : e.key) + (e.moved ? " (уже в базі — рядок можна видалити)" : "")).join(" · ") || "нічого"} />
       <${Row} title="Інше в .env" text="технічне або ще не розібране">${keys(sources.env_other)}<//>
       <${Row} tone="ok" title="Змінено в панелі (база)" text=${`${sources.database.length} відрізняються від типових`} />
     </div>

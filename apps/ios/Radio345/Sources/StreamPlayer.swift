@@ -170,6 +170,8 @@ final class StreamPlayer: NSObject, URLSessionDataDelegate {
             var sum: Float = 0
             for i in 0..<Int(buffer.frameLength) { sum += data[i] * data[i] }
             let rms = sqrt(sum / Float(buffer.frameLength))
+            // Битий кадр після перепідключення дає NaN: він пройшов би крізь max/min і зсунув би кнопку PTT.
+            guard rms.isFinite else { return }
             let db = 20 * log10(max(rms, 1e-6))
             let level = Double(min(max((db + 50) / 40, 0), 1))  // −50…−10 дБ → 0…1
             DispatchQueue.main.async { if !self.isStopped { self.onLevel?(level) } }

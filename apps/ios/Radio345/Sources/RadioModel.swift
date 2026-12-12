@@ -607,7 +607,8 @@ final class RadioModel {
     var glow: Double {
         guard isListening, !atHome, state == .playing else { return 0 }
         let recent = levels.suffix(4)
-        return recent.reduce(0, +) / Double(recent.count)
+        let glow = recent.reduce(0, +) / Double(max(recent.count, 1))
+        return glow.isFinite ? glow : 0
     }
 
     // MARK: Передача

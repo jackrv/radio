@@ -16,7 +16,8 @@ internal class LevelSmoother(private val clock: () -> Long = SystemClock::elapse
 
     /** Новий рівень смуги, коли настав час зсунути ряд; інакше null. */
     fun add(level: Double): Double? {
-        pending = max(pending, level)
+        // NaN/∞ лишився б у value назавжди (кнопка PTT на iPhone від цього стрибала в кут).
+        if (level.isFinite()) pending = max(pending, level.coerceIn(0.0, 1.0))
         val now = clock()
         val last = lastAt
         if (last != null && now - last < COLUMN_MS) return null

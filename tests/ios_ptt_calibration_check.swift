@@ -34,5 +34,10 @@ import Foundation
         precondition(smoother.add(0, now: 0.096)! > 0.8)
         let down = smoother.add(0, now: 0.192)!
         precondition(down > 0.4 && down < 0.6)
+
+        // Битий кадр (NaN) не застряє в рівні: інакше розмір кілець PTT стає NaN.
+        var broken = LevelSmoother()
+        _ = broken.add(.nan, now: 0)
+        precondition(broken.add(.nan, now: 0.1) == 0 && broken.add(.infinity, now: 0.2) == 0)
     }
 }

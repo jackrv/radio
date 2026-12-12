@@ -19,4 +19,12 @@ class LevelSmootherTest {
         val down = smoother.add(0.0)!!
         assertTrue("крок униз $down", down in 0.4..0.6)  // спад повільніший
     }
+
+    @Test fun brokenLevelsDoNotStick() {
+        var now = 0L
+        val smoother = LevelSmoother { now }
+        smoother.add(Double.NaN)
+        now += 100
+        assertEquals(0.0, smoother.add(Double.POSITIVE_INFINITY)!!, 1e-9)
+    }
 }

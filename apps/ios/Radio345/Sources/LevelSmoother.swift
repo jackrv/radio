@@ -13,7 +13,8 @@ struct LevelSmoother {
 
     /// Новий рівень смуги, коли настав час зсунути ряд; інакше nil.
     mutating func add(_ level: Double, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double? {
-        pending = max(pending, level)
+        // NaN/∞ лишився б у value назавжди, а розмір кілець PTT із NaN кидає кнопку в кут екрана.
+        if level.isFinite { pending = max(pending, min(max(level, 0), 1)) }
         if let lastAt, (now - lastAt) * 1000 < Self.columnMs { return nil }
         let step = min(lastAt.map { (now - $0) * 1000 } ?? Self.columnMs, 300)
         lastAt = now

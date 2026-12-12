@@ -74,7 +74,7 @@
 .ov-live { margin: 0; display: flex; flex-direction: column; min-height: 0; }
 .ov-live .panel-head { margin-bottom: 4px; }
 .ov-live-list { display: grid; overflow-y: auto; scrollbar-width: thin; margin: 0 -8px; }
-@media (min-width: 1001px) { .ov-live { max-height: calc(100dvh - 290px); min-height: 300px; } }
+@media (min-width: 1001px) { .ov-live { max-height: calc(100dvh - 244px); min-height: 300px; } }
 .ov-live-row { display: grid; grid-template-columns: 30px 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 8px;
   border-radius: var(--r-sm); border-left: 3px solid transparent; }
 .ov-live-row:hover { background: rgba(255, 255, 255, .03); }
@@ -116,6 +116,10 @@
 .ov-q-tile.has { background: linear-gradient(160deg, rgba(240, 196, 108, .16), rgba(240, 196, 108, .03) 70%), var(--surface); border-color: rgba(240, 196, 108, .4); }
 .ov-q-tile.has::before { background: var(--warn); }
 .ov-q-tile.has b { color: var(--warn); }
+/* Помилки програми за добу — не завдання: спокійний тон замість жовтого. */
+.ov-q-tile.err { background: var(--surface); border-color: var(--tile-border); }
+.ov-q-tile.err::before { background: rgba(140, 196, 255, .45); }
+.ov-q-tile.err b { color: #b9d7f7; }
 .ov-q-tile:hover { border-color: rgba(184, 239, 134, .4); filter: none; }
 .ov-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; height: 88px; }
 .ov-week-day { display: grid; grid-template-rows: 16px 1fr 16px; justify-items: center; gap: 3px; min-width: 0; }
@@ -131,7 +135,11 @@
 @media (prefers-reduced-motion: reduce) { .live-beacon, .ov-live-row.fresh { animation: none; } }
 
 /* Розмітка · без правок · коди доби — один ряд */
-.ov-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, .75fr) minmax(0, 1.5fr) auto;   /* коди — за шириною цифр */ gap: 10px; }
+/* Дві половини з тими самими колонками, що й панелі нижче, — краї плиток збігаються з краями панелей. */
+.ov-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; }
+.ov-hero-half { display: grid; gap: 10px; min-width: 0; }
+.ov-hero-half:first-child { grid-template-columns: minmax(0, 1fr) minmax(150px, .75fr); }
+.ov-hero-half:last-child { grid-template-columns: minmax(0, 1fr) auto;   /* коди — за шириною цифр */ }
 .ov-hero.loading { min-height: 96px; }
 .ov-card { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 14px; border-radius: var(--r-lg); border: 1px solid var(--border);
   background: var(--surface); color: var(--text); font-weight: 400; text-align: left; justify-items: start; justify-content: stretch; }
@@ -187,6 +195,7 @@ button.ov-codes:hover { border-color: rgba(140, 196, 255, .6); }
   .ov-live { order: -1; }
   .ov-live-list { max-height: 420px; }
   .ov-hero { grid-template-columns: 1fr 1fr; }
+  .ov-hero-half { display: contents; }
   .ov-label, .ov-queues { grid-column: 1 / -1; }
   .ov-queues { grid-template-rows: none; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ov-queues .ov-q-tile { min-height: 40px; }

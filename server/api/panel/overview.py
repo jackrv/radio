@@ -169,8 +169,10 @@ def register(app, ctx):
         with get_db(db_path) as db:
             codes = daily_codes.read_day(db, day)
         counts, fresh = recordings.view_counts(), recordings.view_counts(time.time() - 86400)
-        return {"queue": {"radio_24h": fresh["radio"], "no_roles": counts["no_roles"], "false_text": counts["false_text"],
-                          "missed": counts["missed"], "unclear": counts["unclear"]},
+        # Без ролей — задача на весь архів; хибний текст і пропущене — помилки програми, лише за добу:
+        # за весь час вони б тільки росли, бо текст програми в записі не змінюється.
+        return {"queue": {"radio_24h": fresh["radio"], "no_roles": counts["no_roles"], "false_text": fresh["false_text"],
+                          "missed": fresh["missed"], "unclear": counts["unclear"]},
                 "quality": recordings.quality_by_day(7),
                 "codes": {"day": day, "period": daily_codes.period(day), "codes": codes}}
 

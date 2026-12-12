@@ -109,8 +109,11 @@ function Attention() {
 }
 
 // ---------- Розмітка, якість, коди доби ----------
-const QUEUES = [["no_roles", "Без ролей", "Розмічене мовлення без «Кому / Від»"], ["false_text", "Хибний текст", "Програма дала текст там, де мовлення немає"],
-  ["missed", "Пропущене", "Мовлення, з якого тексту не вийшло"]];
+// [ключ, назва, підказка, за добу]: без ролей — задача на весь архів; хибний текст і пропущене —
+// помилки програми за 24 години (не завдання, тому без жовтого).
+const QUEUES = [["no_roles", "Без ролей", "Розмічене мовлення без «Кому / Від»", false],
+  ["false_text", "Хибний текст", "Помилки програми за 24 год: текст там, де мовлення немає", true],
+  ["missed", "Пропущене", "Помилки програми за 24 год: мовлення, з якого тексту не вийшло", true]];
 // Кільце частки «без правок»: заповнення — частка, колір — як у плитці.
 function Ring({ value }) {
   const r = 22, c = 2 * Math.PI * r, part = value == null ? 0 : Math.max(0, Math.min(1, value));
@@ -127,7 +130,7 @@ function Desk({ events }) {
   const day = w.codes?.day || "", codes = w.codes?.codes || [];
   const delta = today?.no_edits_share != null && yesterday?.no_edits_share != null ? Math.round((today.no_edits_share - yesterday.no_edits_share) * 100) : null;
   const total = events?.counts ? events.counts.reduce((a, b) => a + b, 0) : null;
-  return html`<div class="ov-hero">
+  return html`<div class="ov-hero"><div class="ov-hero-half">
     <button type="button" class=${`ov-card ov-label${waiting ? " has" : ""}`} title=${waiting ? "Записи з позивним чи подією за добу, ще не розмічені. Клік — розмітити" : "Клік — «Розмітка»"}
       onClick=${() => openRecordings(waiting ? { view: "radio", period: "24" } : {})}>
       <span class="stat-label">Ефір за добу</span>
@@ -135,7 +138,7 @@ function Desk({ events }) {
         : html`<span class="ov-label-main"><b class="ov-done">✓ Усе розмічено</b></span>`}
       <span class="stat-extra">${total != null && html`<span class="muted">${num(total)} подій</span>`}${total != null && waiting ? " · " : ""}${waiting ? html`<span class="ov-go">Розмітити →</span>` : ""}</span>
     </button>
-    <${Queues} />
+    <${Queues} /></div><div class="ov-hero-half">
     <button type="button" class="ov-card ov-quality" title="Фрази, де текст збігся з еталоном слово в слово. Клік — аналіз якості" onClick=${() => navigate("quality")}>
       <span class="stat-label">Без правок сьогодні</span>
       <span class="ov-q-row"><b class="ov-big">${share(today?.no_edits_share)}</b>
@@ -151,7 +154,7 @@ function Desk({ events }) {
       ${codes.length ? html`<b class="ov-codes-list">${codes.map(code => html`<span key=${code}>${code}</span>`)}</b><span class="ov-codes-until">до ${w.codes.period?.[1] || ""}</span>`
         : html`<b class="ov-codes-missing">Не внесено</b><span class="stat-extra">Внести →</span>`}
     </button>
-  </div>`;
+  </div></div>`;
 }
 
 // ---------- Стан: лише проблеми (той самий список, що в шапці; health.js) ----------
@@ -257,8 +260,8 @@ function Queues() {
   const w = useResource("/api/workdesk", 60000).data.value;
   if (!w) return null;
   const q = w.queue || {};
-  return html`<div class="ov-queues">${QUEUES.map(([key, label, title]) => html`<button type="button" key=${key} title=${`${title}. Клік — відкрити в «Розмітці»`}
-    class=${`ov-q-tile${q[key] ? " has" : ""}`} onClick=${() => openRecordings({ view: key })}>
+  return html`<div class="ov-queues">${QUEUES.map(([key, label, title, day]) => html`<button type="button" key=${key} title=${`${title}. Клік — відкрити в «Розмітці»`}
+    class=${`ov-q-tile${q[key] ? (day ? " err" : " has") : ""}`} onClick=${() => openRecordings({ view: key, period: day ? "24" : "" })}>
     <span class="stat-label">${label}</span><b>${q[key] ? num(q[key]) : "✓ 0"}</b></button>`)}</div>`;
 }
 function Week() {

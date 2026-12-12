@@ -66,6 +66,10 @@ class RadioModel(private val context: Context) {
     private val prefs = context.getSharedPreferences("radio345", Context.MODE_PRIVATE)
     private val http = Transmitter.client()
     private var androidSlot = prefs.getInt("radio345.androidListenerSlot", 0)
+
+    /** Запасний код із Telegram потрібен лише новому телефону гостя: ще не підключеному й без входу в Tailscale. */
+    val needsActivationCode: Boolean
+        get() = androidSlot == 0 && settings.useEmbeddedTailscale && tailnet.signInUrl != null
     val settings = ConnectionSettings(prefs).apply { isGuest = androidSlot != 0 && useEmbeddedTailscale }
     val transmitter = Transmitter(http)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

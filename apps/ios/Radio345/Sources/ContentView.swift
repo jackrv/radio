@@ -499,83 +499,67 @@ struct SettingsView: View {
     @Environment(RadioModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var isSheet = false
-    @State private var guestHost = ""
-    @State private var guestHostInvalid = false
 
     var body: some View {
-        @Bindable var settings = model.settings
         @Bindable var bindable = model
-        Form {
-            Section("Tailscale") {
-                Toggle("Вбудований Tailscale", isOn: Binding(
-                    get: { settings.useEmbeddedTailscale }, set: { model.setEmbeddedTailscale($0) }
-                ))
-                if settings.useEmbeddedTailscale {
-                    Text(model.tailnet.status)
-                        .foregroundStyle(Color.radioMuted)
-                    if let url = model.tailnet.signInURL {
-                        Link("Увійти в Tailscale", destination: url)
-                    }
-                }
-            }
-            Section("Гостьовий доступ") {
-                TextField("Повне ім’я вузла (.ts.net)", text: $guestHost)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                if guestHostInvalid {
-                    Text("Введіть повне ім’я вузла з консолі Tailscale.")
-                        .foregroundStyle(Color.radioBad)
-                }
-                Button("Зберегти адресу") {
-                    guestHostInvalid = !model.setGuestHost(guestHost)
-                    if !guestHostInvalid { guestHost = settings.guestHost }
-                }
-                .disabled(guestHost == settings.guestHost)
-            }
-            if isSheet && !settings.isGuest {
-                Section {
-                    NavigationLink { HomeSettingsView() } label: {
-                        LabeledContent("Вдома", value: homeSummary)
-                    }
-                }
-                Section {
-                    Toggle("Сповіщення з текстом фрази", isOn: $bindable.notifyInBackground)
-                } footer: {
-                    Text("Працює, поки застосунок слухає ефір у фоні.")
-                }
-            }
-
+        let settings = model.settings
+        Group {
             if isSheet {
-                Section {
-                    Toggle("Сповіщати про повідомлення на рації", isOn: $bindable.notifyRadioMessages)
-                } footer: {
-                    Text("Працює у відкритому застосунку або під час прослуховування у фоні. У режимі «Вдома» — без звуку.")
+                Form {
+                    if !settings.isGuest {
+                        Section("Звук") {
+                            NavigationLink { HomeSettingsView() } label: {
+                                LabeledContent("Вдома", value: homeSummary)
+                            }
+                        }
+                    }
+                    Section("Сповіщення") {
+                        if !settings.isGuest {
+                            Toggle(isOn: $bindable.notifyInBackground) {
+                                SettingLabel("Текст фраз", hint: "Коли слухаєте у фоні")
+                            }
+                        }
+                        Toggle(isOn: $bindable.notifyRadioMessages) {
+                            SettingLabel("Повідомлення на рації", hint: "Вдома — без звуку")
+                        }
+                    }
+                    Section("Інше") {
+                        if !settings.isGuest {
+                            NavigationLink { PhrasesSettingsView() } label: {
+                                LabeledContent("Фрази для вибірки", value: phrasesSummary)
+                            }
+                        }
+                        NavigationLink { ConnectionSettingsView() } label: {
+                            LabeledContent("Підключення", value: connectionSummary)
+                        }
+                    }
                 }
+                .scrollContentBackground(.hidden)
+                .background(Color.radioBg.ignoresSafeArea())
+            } else {
+                ConnectionSettingsView()
             }
-            if !settings.isGuest {
-                Section {
-                    TextEditor(text: $settings.selectionTerms)
-                        .frame(minHeight: 80)
-                        .autocorrectionDisabled()
-                } header: {
-                    Text("Фрази для вибірки")
-                } footer: {
-                    Text("До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази; регістр і розділові знаки не важливі. Сторінка — свайп праворуч від рації.")
-                }
-            }
-
         }
-        .scrollContentBackground(.hidden)
-        .background(Color.radioBg.ignoresSafeArea())
         .navigationTitle(isSheet ? "Налаштування" : "Підключення")
-        .onAppear { guestHost = settings.guestHost }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button(isSheet ? "Готово" : "Зберегти") {
                 if isSheet { dismiss() }
             }
         }
+    }
+
+    private var phrasesSummary: String {
+        let count = model.settings.selectionTerms.split(whereSeparator: { $0 == "," || $0 == "\n" })
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+        return count == 0 ? "не задано" : "\(count)"
+    }
+
+    private var connectionSummary: String {
+        let settings = model.settings
+        if settings.isGuest { return "гість" }
+        if !settings.useEmbeddedTailscale { return "застосунок Tailscale" }
+        return model.tailnet.signInURL != nil ? "потрібен вхід" : "вбудований Tailscale"
     }
 
     private var homeSummary: String {
@@ -588,6 +572,77 @@ struct SettingsView: View {
     }
 }
 
+
+/// Назва перемикача з коротким поясненням під нею.
+private struct SettingLabel: View {
+    let title: String
+    let hint: String
+    init(_ title: String, hint: String) { self.title = title; self.hint = hint }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(hint).font(.caption).foregroundStyle(Color.radioMuted)
+        }
+    }
+}
+
+private struct PhrasesSettingsView: View {
+    @Environment(RadioModel.self) private var model
+
+    var body: some View {
+        @Bindable var settings = model.settings
+        Form {
+            Section {
+                TextEditor(text: $settings.selectionTerms)
+                    .frame(minHeight: 120)
+                    .autocorrectionDisabled()
+            } footer: {
+                Text("Кожна фраза — з нового рядка або через кому. На сторінці вибірки (свайп праворуч від рації) видно лише фрази з ними.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.radioBg.ignoresSafeArea())
+        .navigationTitle("Фрази для вибірки")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Tailscale і гостьова адреса.
+private struct ConnectionSettingsView: View {
+    @Environment(RadioModel.self) private var model
+    var body: some View {
+        let settings = model.settings
+        Form {
+            Section {
+                Toggle("Вбудований Tailscale", isOn: Binding(
+                    get: { settings.useEmbeddedTailscale }, set: { model.setEmbeddedTailscale($0) }
+                ))
+                if settings.useEmbeddedTailscale {
+                    Text(model.tailnet.status)
+                        .foregroundStyle(Color.radioMuted)
+                    if let url = model.tailnet.signInURL {
+                        Link("Увійти в Tailscale", destination: url)
+                    }
+                }
+            } footer: {
+                Text("Вимкніть, якщо на iPhone уже працює застосунок Tailscale.")
+            }
+            // Поле гостьової адреси прибрано 12.12: лишається лише скидання збереженої раніше.
+            if settings.isGuest {
+                Section {
+                    LabeledContent("Вузол", value: settings.guestHost)
+                    Button("Повернутися до свого вузла", role: .destructive) { _ = model.setGuestHost("") }
+                } header: {
+                    Text("Гість")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.radioBg.ignoresSafeArea())
+        .navigationTitle("Підключення")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 private struct HomeSettingsView: View {
     @Environment(RadioModel.self) private var model
@@ -621,10 +676,12 @@ private struct HomeSettingsView: View {
         let beaconReady = settings.homeByBeacon && !settings.homeBeaconID.isEmpty
         Form {
             Section {
-                Toggle("За маячком Pi", isOn: Binding(get: { settings.homeByBeacon }, set: { model.setHomeByBeacon($0) }))
-                Toggle("За мережею приймача", isOn: Binding(get: { settings.homeByNetwork }, set: { model.setHomeByNetwork($0) }))
+                Toggle("Біля маячка Pi", isOn: Binding(get: { settings.homeByBeacon }, set: { model.setHomeByBeacon($0) }))
+                Toggle("У домашній мережі", isOn: Binding(get: { settings.homeByNetwork }, set: { model.setHomeByNetwork($0) }))
+            } header: {
+                Text("Вмикати самостійно")
             } footer: {
-                Text("Звук вимикається, щоб мікрофон приймача не чув телефон. Кнопка з будиночком діє вручну до наступної зміни.")
+                Text("Вдома звук вимкнено, щоб рація не чула телефон. Кнопкою з будиночком можна перемкнути вручну.")
             }
             if settings.homeByBeacon {
                 Section {
@@ -638,13 +695,13 @@ private struct HomeSettingsView: View {
                                     .accessibilityLabel("Рівень сигналу")
                             }
                         }
-                        Toggle("Поріг сигналу", isOn: Binding(
+                        Toggle("Лише ближче до маячка", isOn: Binding(
                             get: { settings.homeBeaconThreshold != nil },
                             set: { model.setHomeBeaconThreshold($0 ? Int(threshold) : nil) }
                         ))
                         if settings.homeBeaconThreshold != nil {
                             HStack {
-                                Text("Вхід від \(Int(threshold)) дБм").foregroundStyle(Color.radioMuted)
+                                Text("Поріг \(Int(threshold)) дБм").foregroundStyle(Color.radioMuted)
                                 Spacer()
                                 Button("Узяти поточний") {
                                     guard let signal else { return }
@@ -669,7 +726,7 @@ private struct HomeSettingsView: View {
                 } header: {
                     Text("Маячок")
                 } footer: {
-                    Text("Станьте на межі зони й порівняйте сигнал по обидва боки. Поріг діє одразу.")
+                    Text("Щоб зменшити зону, станьте на її межі й натисніть «Узяти поточний».")
                 }
             }
         }

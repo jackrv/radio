@@ -582,8 +582,7 @@ private fun HistoryRow(model: RadioModel, clip: Clip) {
 private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> Unit) {
     val settings = model.settings
     val focus = LocalFocusManager.current
-    val uriHandler = LocalUriHandler.current
-    var showHome by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf<String?>(null) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.notifyInBackground = granted
     }
@@ -591,80 +590,108 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
         model.setRadioMessageNotifications(granted)
     }
 
-    if (showHome) {
-        HomeSettingsScreen(model) { showHome = false }
+    // Перший запуск: лише підключення.
+    if (!isSheet) {
+        SubPage("Підключення", onClose = onClose, closeText = "Готово", back = false) { ConnectionContent(model) }
         return
     }
-
-    fun close() { focus.clearFocus(); onClose() }
-    if (isSheet) BackHandler { close() }
-
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (isSheet) "Налаштування" else "Підключення", fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
-                color = RadioColors.text, modifier = Modifier.padding(start = 12.dp).weight(1f))
-            TextButton(onClick = ::close) { Text("Готово", fontWeight = FontWeight.SemiBold) }
+    when (page) {
+        "home" -> return HomeSettingsScreen(model) { page = null }
+        "phrases" -> return SubPage("Фрази для вибірки", onClose = { focus.clearFocus(); page = null }) {
+            Section(footer = "Кожна фраза — з нового рядка або через кому. На сторінці вибірки (свайп праворуч від рації) видно лише фрази з ними.") {
+                androidx.compose.material3.OutlinedTextField(value = settings.selectionTerms,
+                    onValueChange = { settings.selectionTerms = it }, label = { Text("Фрази") },
+                    minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth())
+            }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Section(header = "Tailscale") {
-                ToggleRow("Вбудований Tailscale", settings.useEmbeddedTailscale, model::setEmbeddedTailscale)
-                if (settings.useEmbeddedTailscale) {
-                    Label(model.tailnet.status)
-                    model.tailnet.signInUrl?.let { url ->
-                        TextButton(onClick = { uriHandler.openUri(url) }) { Text("Увійти в Tailscale") }
-                    }
-                }
-            }
-            if (BuildConfig.ANDROID_ENROLLMENT_HOST.isNotEmpty()) {
-                var code by remember { mutableStateOf("") }
-                Section(header = "Підключення через Telegram") {
-                    androidx.compose.material3.OutlinedTextField(
-                        value = code,
-                        onValueChange = { code = it.take(65) },
-                        label = { Text("Код підключення") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(enabled = enrollmentToken.matches(code.trim()) && !model.activatingAndroid,
-                        onClick = { model.activateAndroid(code.trim()); code = ""; focus.clearFocus() }) {
-                        Text("Підключити Android")
-                    }
-                }
-            }
-            if (isSheet && !settings.isGuest) {
-                Section {
-                    NavRow("Вдома", homeSummary(model)) { focus.clearFocus(); showHome = true }
-                }
-                Section(footer = "Працює, поки застосунок слухає ефір у фоні.") {
-                    ToggleRow("Сповіщення з текстом фрази", model.notifyInBackground) { on ->
-                        if (on && !model.canNotify() && Build.VERSION.SDK_INT >= 33) {
-                            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else model.notifyInBackground = on
-                    }
-                }
-            }
-            if (isSheet) {
-                Section(footer = "«Наживо»: у тиші звук не завантажується. З початком фрази застосунок підключається сам і грає її від початку, із затримкою на підключення. Менше трафіку й заряду.") {
-                    ToggleRow("Чекати ефір", settings.waitForAir, model::setWaitForAir)
-                }
-                Section(footer = "Працює у відкритому застосунку або під час прослуховування у фоні. У режимі «Вдома» — без звуку.") {
-                    ToggleRow("Сповіщати про повідомлення на рації", model.notifyRadioMessages) { on ->
-                        if (on && !model.canNotify() && Build.VERSION.SDK_INT >= 33) {
-                            askRadioNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else model.setRadioMessageNotifications(on)
-                    }
-                }
-            }
+        "connection" -> return SubPage("Підключення", onClose = { focus.clearFocus(); page = null }) { ConnectionContent(model) }
+    }
+
+    SubPage("Налаштування", onClose = { focus.clearFocus(); onClose() }, closeText = "Готово", back = false) {
+        Section(header = "Звук") {
+            if (!settings.isGuest) NavRow("Вдома", homeSummary(model)) { page = "home" }
+            ToggleRow("Чекати ефір", settings.waitForAir, hint = "Звук вмикається, лише коли говорять",
+                onChange = model::setWaitForAir)
+        }
+        Section(header = "Сповіщення") {
             if (!settings.isGuest) {
-                Section(header = "Фрази для вибірки", footer = "До 30 фраз через кому або з нового рядка, до 100 символів кожна. Збіг будь-якої фрази. Сторінка — свайп праворуч від рації.") {
-                    androidx.compose.material3.OutlinedTextField(value = settings.selectionTerms,
-                        onValueChange = { settings.selectionTerms = it }, label = { Text("Фрази") },
-                        minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                ToggleRow("Текст фраз", model.notifyInBackground, hint = "Коли слухаєте у фоні") { on ->
+                    if (on && !model.canNotify() && Build.VERSION.SDK_INT >= 33) {
+                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else model.notifyInBackground = on
                 }
+            }
+            ToggleRow("Повідомлення на рації", model.notifyRadioMessages, hint = "Вдома — без звуку") { on ->
+                if (on && !model.canNotify() && Build.VERSION.SDK_INT >= 33) {
+                    askRadioNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else model.setRadioMessageNotifications(on)
+            }
+        }
+        Section(header = "Інше") {
+            if (!settings.isGuest) NavRow("Фрази для вибірки", phrasesSummary(settings.selectionTerms)) { page = "phrases" }
+            NavRow("Підключення", connectionSummary(model)) { page = "connection" }
+        }
+    }
+}
+
+/** Tailscale і підключення через Telegram. */
+@Composable
+private fun ConnectionContent(model: RadioModel) {
+    val settings = model.settings
+    val focus = LocalFocusManager.current
+    val uriHandler = LocalUriHandler.current
+    Section(footer = "Вимкніть, якщо на телефоні вже працює застосунок Tailscale.") {
+        ToggleRow("Вбудований Tailscale", settings.useEmbeddedTailscale, onChange = model::setEmbeddedTailscale)
+        if (settings.useEmbeddedTailscale) {
+            Label(model.tailnet.status)
+            model.tailnet.signInUrl?.let { url ->
+                TextButton(onClick = { uriHandler.openUri(url) }) { Text("Увійти в Tailscale") }
             }
         }
     }
+    if (BuildConfig.ANDROID_ENROLLMENT_HOST.isNotEmpty() && model.needsActivationCode) {
+        var code by remember { mutableStateOf("") }
+        Section(header = "Код із Telegram", footer = "Лише якщо посилання з Telegram не відкрило застосунок.") {
+            androidx.compose.material3.OutlinedTextField(
+                value = code,
+                onValueChange = { code = it.take(65) },
+                label = { Text("Код підключення") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(enabled = enrollmentToken.matches(code.trim()) && !model.activatingAndroid,
+                onClick = { model.activateAndroid(code.trim()); code = ""; focus.clearFocus() }) {
+                Text("Підключити")
+            }
+        }
+    }
+}
+
+/** Сторінка налаштувань: заголовок, кнопка повернення й прокрутка. */
+@Composable
+private fun SubPage(title: String, onClose: () -> Unit, closeText: String = "Назад", back: Boolean = true,
+                    content: @Composable () -> Unit) {
+    BackHandler(enabled = back, onBack = onClose)
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = RadioColors.text,
+                modifier = Modifier.padding(start = 12.dp).weight(1f))
+            TextButton(onClick = onClose) { Text(closeText, fontWeight = FontWeight.SemiBold) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)) { content() }
+    }
+}
+
+private fun phrasesSummary(terms: String): String {
+    val count = terms.split(',', '\n').count { it.isNotBlank() }
+    return if (count == 0) "не задано" else "$count"
+}
+
+private fun connectionSummary(model: RadioModel): String = when {
+    !model.settings.useEmbeddedTailscale -> "застосунок Tailscale"
+    model.tailnet.signInUrl != null -> "потрібен вхід"
+    else -> "вбудований Tailscale"
 }
 
 private fun homeSummary(model: RadioModel): String {
@@ -703,7 +730,6 @@ private fun HomeSettingsScreen(model: RadioModel, onClose: () -> Unit) {
     }
     val beaconReady = settings.homeByBeacon && settings.homeBeaconID.isNotEmpty()
 
-    BackHandler(onBack = onClose)
     DisposableEffect(model) {
         model.setHomeBeaconCalibration(true)
         onDispose { model.setHomeBeaconCalibration(false) }
@@ -711,20 +737,13 @@ private fun HomeSettingsScreen(model: RadioModel, onClose: () -> Unit) {
     LaunchedEffect(beaconReady) {
         if (beaconReady && model.homeBeaconStatus == BeaconStatus.NO_PERMISSION) askBeacon.launch(HomeBeacon.permissions())
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Вдома", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = RadioColors.text,
-                modifier = Modifier.padding(start = 12.dp).weight(1f))
-            TextButton(onClick = onClose) { Text("Назад", fontWeight = FontWeight.SemiBold) }
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Section(footer = "Звук вимикається, щоб мікрофон приймача не чув телефон. Кнопка з будиночком діє вручну до наступної зміни.") {
-                ToggleRow("За маячком Pi", settings.homeByBeacon, model::setHomeByBeacon)
-                ToggleRow("За мережею приймача", settings.homeByNetwork, model::setHomeByNetwork)
+    SubPage("Вдома", onClose = onClose) {
+            Section(header = "Вмикати самостійно", footer = "Вдома звук вимкнено, щоб рація не чула телефон. Кнопкою з будиночком можна перемкнути вручну.") {
+                ToggleRow("Біля маячка Pi", settings.homeByBeacon, onChange = model::setHomeByBeacon)
+                ToggleRow("У домашній мережі", settings.homeByNetwork, onChange = model::setHomeByNetwork)
             }
             if (settings.homeByBeacon) {
-                Section(header = "Маячок", footer = "Станьте на межі зони й порівняйте сигнал по обидва боки. Поріг діє одразу.") {
+                Section(header = "Маячок", footer = "Щоб зменшити зону, станьте на її межі й натисніть «Узяти поточний».") {
                     Label(beaconStatusText(model))
                     if (beaconReady) {
                         if (signal != null) {
@@ -737,12 +756,12 @@ private fun HomeSettingsScreen(model: RadioModel, onClose: () -> Unit) {
                                 )
                             }
                         }
-                        ToggleRow("Поріг сигналу", settings.homeBeaconThreshold != null) { on ->
+                        ToggleRow("Лише ближче до маячка", settings.homeBeaconThreshold != null) { on ->
                             model.setHomeBeaconThreshold(if (on) threshold.toInt() else null)
                         }
                         if (settings.homeBeaconThreshold != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Label("Вхід від ${threshold.toInt()} дБм")
+                                Label("Поріг ${threshold.toInt()} дБм")
                                 Spacer(Modifier.weight(1f))
                                 TextButton(enabled = signal != null, onClick = {
                                     signal?.let {
@@ -756,7 +775,7 @@ private fun HomeSettingsScreen(model: RadioModel, onClose: () -> Unit) {
                                 valueRange = -100f..-35f)
                         }
                         if (model.homeBeaconStatus == BeaconStatus.NO_PERMISSION || !model.homeBeaconBackgroundAllowed()) {
-                            Label("Для фонового прослуховування дозвольте геопозицію «Завжди».")
+                            Label("Дозвольте геопозицію «Завжди», щоб це працювало у фоні.")
                             TextButton(onClick = {
                                 context.startActivity(android.content.Intent(
                                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -767,7 +786,6 @@ private fun HomeSettingsScreen(model: RadioModel, onClose: () -> Unit) {
                     }
                 }
             }
-        }
     }
 }
 
@@ -795,9 +813,12 @@ private fun Section(header: String? = null, footer: String? = null, content: @Co
 private fun Label(text: String) = Text(text, fontSize = 14.sp, color = RadioColors.muted)
 
 @Composable
-private fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(title: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = RadioColors.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = RadioColors.text, fontSize = 15.sp)
+            hint?.let { Text(it, color = RadioColors.muted, fontSize = 12.sp) }
+        }
         Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = RadioColors.lime,
             checkedThumbColor = Color.Black))
     }

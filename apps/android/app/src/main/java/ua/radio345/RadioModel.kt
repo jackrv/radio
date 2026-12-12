@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.Request
 import java.io.File
+import java.util.UUID
 
 sealed interface PlayerState {
     data object Idle : PlayerState
@@ -95,21 +96,119 @@ class RadioModel(private val context: Context) {
     val isSoundActive: Boolean get() = isListening && (levels.takeLast(5).maxOrNull() ?: 0.0) > 0.12
 
     /**
-     * Ручний режим «Вдома»: звук вимкнено, щоб мікрофон Mac не чув телефон (петля).
-     * Сам знімається, коли телефон виходить із мережі Mac; вмикається сам при поверненні, якщо так налаштовано.
+     * «Вдома»: звук вимкнено, щоб мікрофон приймача не чув телефон (петля).
+     * Автоматично — за маячком Pi і/або за мережею приймача; кнопка діє вручну до наступної зміни.
      */
-    private var _atHome by mutableStateOf(prefs.getBoolean("radio345.atHome", false))
-    var atHome: Boolean
-        get() = _atHome
-        set(v) {
-            _atHome = v
-            prefs.edit().putBoolean("radio345.atHome", v).apply()
-            streamPlayer?.muted = atHome || transmitter.isTransmitting
-            updateNowPlaying()
-        }
-    /** Що бачить Mac: телефон у тій самій мережі (Tailscale напряму, приватна адреса). */
-    private var inMacNetwork: Boolean? = null
+    private var manualHome by mutableStateOf(prefs.getBoolean("radio345.manualHome", false))
+    private var beaconPresent by mutableStateOf(false)
+    private var networkHome by mutableStateOf(false)
     private var awayPolls = 0
+    private var homeOverride by mutableStateOf<Boolean?>(null)
+    private var lastAutoHome = false
+    private var calibratingHomeBeacon = false
+    var homeBeaconRSSI by mutableStateOf<Int?>(null)
+        private set
+    var homeBeaconStatus by mutableStateOf(BeaconStatus.OFF)
+        private set
+    private val homeBeacon = HomeBeacon(context, scope, onPresence = { present ->
+        beaconPresent = present
+        autoHomeChanged()
+    }, onSignal = { homeBeaconRSSI = it }, onStatus = { homeBeaconStatus = it })
+
+    private val beaconActive get() = !settings.isGuest && settings.homeByBeacon && settings.homeBeaconID.isNotEmpty()
+    private val networkActive get() = !settings.isGuest && settings.homeByNetwork
+    val usesAutoHome get() = beaconActive || networkActive
+    private val autoHome get() = (beaconActive && beaconPresent) || (networkActive && networkHome)
+
+    var atHome: Boolean
+        get() = if (usesAutoHome) homeOverride ?: autoHome else manualHome
+        set(value) {
+            if (usesAutoHome) {
+                homeOverride = value.takeIf { it != autoHome }
+            } else {
+                manualHome = value
+                prefs.edit().putBoolean("radio345.manualHome", value).apply()
+            }
+            refreshHomeSound()
+        }
+
+    /** Чому зараз «Вдома»: для рядка стану. */
+    val homeReason: String? get() = when {
+        !atHome -> null
+        !usesAutoHome || homeOverride != null -> "вручну"
+        beaconActive && beaconPresent -> "маячок"
+        else -> "мережа"
+    }
+
+    /** Нова зміна автоматики скасовує ручне перемикання. */
+    private fun autoHomeChanged() {
+        val now = autoHome
+        if (now != lastAutoHome) {
+            lastAutoHome = now
+            homeOverride = null
+        }
+        refreshHomeSound()
+    }
+
+    private fun refreshHomeSound() {
+        streamPlayer?.muted = atHome || transmitter.isTransmitting
+        updateNowPlaying()
+    }
+
+    fun setHomeByBeacon(enabled: Boolean) {
+        settings.homeByBeacon = enabled
+        refreshHomeBeacon()
+        autoHomeChanged()
+    }
+
+    fun setHomeByNetwork(enabled: Boolean) {
+        settings.homeByNetwork = enabled
+        autoHomeChanged()
+    }
+
+    fun homeBeaconBackgroundAllowed() = homeBeacon.canScanInBackground()
+
+    private fun updateNetworkHome(home: Boolean?) {
+        if (home == null) return
+        if (home) {
+            awayPolls = 0
+            networkHome = true
+        } else {
+            // Дві відповіді поспіль: коротке перемикання Tailscale на ретранслятор не знімає режим.
+            awayPolls++
+            if (awayPolls >= 2) networkHome = false
+        }
+        autoHomeChanged()
+    }
+
+    private fun acceptHomeBeaconID(receivedID: String?) {
+        val value = receivedID?.let(::parseBeaconID)?.toString() ?: return
+        if (settings.homeBeaconID == value) return
+        settings.homeBeaconID = value
+        settings.homeBeaconThreshold = null
+        beaconPresent = false
+        refreshHomeBeacon()
+        autoHomeChanged()
+    }
+
+    private fun parseBeaconID(text: String): UUID? =
+        runCatching { UUID.fromString(text) }.getOrNull()?.takeIf { it.toString().equals(text, ignoreCase = true) }
+
+    fun refreshHomeBeacon() {
+        val uuid = if (beaconActive) parseBeaconID(settings.homeBeaconID) else null
+        homeBeacon.configure(uuid, isForeground, isListening, settings.homeBeaconThreshold, calibratingHomeBeacon)
+    }
+
+    fun setHomeBeaconCalibration(enabled: Boolean) {
+        calibratingHomeBeacon = enabled
+        homeBeaconRSSI = null
+        refreshHomeBeacon()
+    }
+
+    fun setHomeBeaconThreshold(threshold: Int?) {
+        settings.homeBeaconThreshold = threshold
+        refreshHomeBeacon()
+    }
 
     private var _notify by mutableStateOf(prefs.getBoolean("radio345.notify", false))
     /** Перед увімкненням інтерфейс запитує дозвіл на сповіщення (Android 13+). */
@@ -151,6 +250,7 @@ class RadioModel(private val context: Context) {
         if (settings.useEmbeddedTailscale) configureTailnet()
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) startPolling()
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) refreshHomeBeacon()
         })
     }
 
@@ -165,6 +265,7 @@ class RadioModel(private val context: Context) {
         }
         if (!isListening) levels = List(levels.size) { 0.0 }
         isListening = true
+        refreshHomeBeacon()
         retries = 0
         session.isActive = true
         ContextCompat.startForegroundService(context, Intent(context, RadioService::class.java))
@@ -175,6 +276,7 @@ class RadioModel(private val context: Context) {
 
     fun stop() {
         isListening = false
+        refreshHomeBeacon()
         retryJob?.cancel()
         retryJob = null
         streamPlayer?.stop()
@@ -349,6 +451,7 @@ class RadioModel(private val context: Context) {
         if (settings.isGuest != response.listenerOnly) {
             val previousChannel = settings.activeChannel
             settings.isGuest = response.listenerOnly
+            refreshHomeBeacon()
             resetFeed()
             if (settings.isGuest) stopRestrictedPlayback()
             if (previousChannel != settings.activeChannel) settingsChanged()
@@ -361,7 +464,8 @@ class RadioModel(private val context: Context) {
             reconnectNow()
             return
         }
-        updateHome(response.atHome)
+        acceptHomeBeaconID(response.homeBeaconID)
+        updateNetworkHome(response.atHome)
         acceptRadioMessages(response.radioMessages)
         transmitter.serverEnabled = response.transmit ?: false
         if (settings.streamReceiver == source) reconnectNow()
@@ -436,6 +540,7 @@ class RadioModel(private val context: Context) {
         if (activatingAndroid || enabled == settings.useEmbeddedTailscale) return
         settings.setEmbeddedTailscale(enabled)
         if (androidSlot != 0) settings.isGuest = enabled
+        refreshHomeBeacon()
         configureTailnet()
         tailnetRouteChanged()
     }
@@ -469,6 +574,7 @@ class RadioModel(private val context: Context) {
                     prefs.edit().putInt("radio345.androidListenerSlot", slot).apply()
                     settings.setEmbeddedTailscale(true)
                     settings.isGuest = true
+                    refreshHomeBeacon()
                     activationStatus = "Телефон підключено. Доступний прямий ефір."
                 } else {
                     activationStatus = "Не вдалося підключити телефон. Надішліть /start у Telegram для нового посилання."
@@ -511,8 +617,9 @@ class RadioModel(private val context: Context) {
         resetFeed()
         airState = SourceState.UNKNOWN
         textState = SourceState.UNKNOWN
-        inMacNetwork = null
+        networkHome = false
         awayPolls = 0
+        autoHomeChanged()
         transmitter.serverEnabled = false
         settingsChanged()
         startPolling()
@@ -543,20 +650,6 @@ class RadioModel(private val context: Context) {
     /** Перезапуск потоку після зміни налаштувань (фільтр сигналів). */
     fun settingsChanged() {
         if (isListening) { retries = 0; connect() }
-    }
-
-    private fun updateHome(home: Boolean?) {
-        if (home == null) return
-        val previous = inMacNetwork
-        inMacNetwork = home
-        if (home) {
-            awayPolls = 0
-            if (previous == false && settings.autoHome) atHome = true
-        } else {
-            // Дві відповіді поспіль: коротке перемикання Tailscale на ретранслятор не знімає режим.
-            awayPolls++
-            if (awayPolls >= 2 && atHome) atHome = false
-        }
     }
 
     // Екран блокування й сповіщення

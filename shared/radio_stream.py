@@ -23,6 +23,7 @@ import time
 import select
 import socket
 
+from shared.home_beacon import published_path, read_uuid
 from shared.listener_sessions import ListenerSessions
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -802,8 +803,10 @@ def _handler_for(stream):
                     after = int((query.get("after") or ["0"])[0])
                 except ValueError:
                     after = 0
+                beacon_id = read_uuid(published_path())
                 body = json.dumps({
                     "clips": stream.history(after),
+                    **({"home_beacon_id": str(beacon_id)} if beacon_id is not None else {}),
                     "radio_messages": radio_messages,
                     "session": stream.session,
                     "listeners": stream.listeners,

@@ -43,19 +43,119 @@ final class RadioModel {
     private(set) var levels: [Double] = Array(repeating: 0, count: 36)
     /// Зараз реально звучить передача (а не тиша між фразами).
     var isSoundActive: Bool { (levels.suffix(5).max() ?? 0) > 0.12 }
-    /// Ручний режим «Вдома»: звук вимкнено, щоб мікрофон Mac не чув телефон (петля).
-    /// Сам знімається, коли iPhone виходить із мережі Mac; вмикається сам при поверненні,
-    /// якщо так налаштовано.
-    var atHome = UserDefaults.standard.bool(forKey: "radio345.atHome") {
-        didSet {
-            UserDefaults.standard.set(atHome, forKey: "radio345.atHome")
-            streamPlayer?.muted = atHome || transmitter.isTransmitting
-            updateNowPlaying()
+    /// «Вдома»: звук вимкнено, щоб мікрофон приймача не чув телефон (петля).
+    /// Автоматично — за маячком Pi і/або за мережею приймача; кнопка діє вручну до наступної зміни.
+    private var manualHome = UserDefaults.standard.bool(forKey: "radio345.manualHome")
+    private var beaconPresent = false
+    private var networkHome = false
+    @ObservationIgnored private var awayPolls = 0
+    private var homeOverride: Bool?
+    @ObservationIgnored private var lastAutoHome = false
+    private(set) var homeBeaconRSSI: Int?
+    private(set) var homeBeaconStatus = HomeBeaconStatus.off
+    @ObservationIgnored private lazy var homeBeacon = HomeBeacon(onPresence: { [weak self] present in
+        guard let self else { return }
+        self.beaconPresent = present
+        self.autoHomeChanged()
+    }, onSignal: { [weak self] signal in
+        self?.homeBeaconRSSI = signal
+    }, onStatus: { [weak self] status in
+        self?.homeBeaconStatus = status
+    })
+
+    private var beaconActive: Bool { !settings.isGuest && settings.homeByBeacon && !settings.homeBeaconID.isEmpty }
+    private var networkActive: Bool { !settings.isGuest && settings.homeByNetwork }
+    var usesAutoHome: Bool { beaconActive || networkActive }
+    private var autoHome: Bool { (beaconActive && beaconPresent) || (networkActive && networkHome) }
+
+    var atHome: Bool {
+        get { usesAutoHome ? (homeOverride ?? autoHome) : manualHome }
+        set {
+            if usesAutoHome {
+                homeOverride = newValue == autoHome ? nil : newValue
+            } else {
+                manualHome = newValue
+                UserDefaults.standard.set(newValue, forKey: "radio345.manualHome")
+            }
+            refreshHomeSound()
         }
     }
-    /// Що бачить Mac: iPhone у тій самій мережі (Tailscale напряму, приватна адреса).
-    private(set) var inMacNetwork: Bool?
-    private var awayPolls = 0
+
+    /// Чому зараз «Вдома»: для рядка стану.
+    var homeReason: String? {
+        guard atHome else { return nil }
+        if !usesAutoHome || homeOverride != nil { return "вручну" }
+        return beaconActive && beaconPresent ? "маячок" : "мережа"
+    }
+
+    /// Нова зміна автоматики скасовує ручне перемикання.
+    private func autoHomeChanged() {
+        let now = autoHome
+        if now != lastAutoHome {
+            lastAutoHome = now
+            homeOverride = nil
+        }
+        refreshHomeSound()
+    }
+
+    private func refreshHomeSound() {
+        streamPlayer?.muted = atHome || transmitter.isTransmitting
+        updateNowPlaying()
+    }
+
+    func setHomeByBeacon(_ enabled: Bool) {
+        settings.homeByBeacon = enabled
+        refreshHomeBeacon(requestPermission: enabled)
+        autoHomeChanged()
+    }
+
+    func setHomeByNetwork(_ enabled: Bool) {
+        settings.homeByNetwork = enabled
+        autoHomeChanged()
+    }
+
+    private func updateNetworkHome(_ home: Bool?) {
+        guard let home else { return }
+        if home {
+            awayPolls = 0
+            networkHome = true
+        } else {
+            // Дві відповіді поспіль: коротке перемикання Tailscale на ретранслятор не знімає режим.
+            awayPolls += 1
+            if awayPolls >= 2 { networkHome = false }
+        }
+        autoHomeChanged()
+    }
+
+    private func acceptHomeBeaconID(_ value: String?) {
+        guard let value, let uuid = UUID(uuidString: value),
+              uuid.uuidString != settings.homeBeaconID else { return }
+        settings.homeBeaconID = uuid.uuidString
+        settings.homeBeaconThreshold = nil
+        beaconPresent = false
+        refreshHomeBeacon()
+        autoHomeChanged()
+    }
+
+    private func refreshHomeBeacon(requestPermission: Bool = false) {
+        let uuid = beaconActive ? UUID(uuidString: settings.homeBeaconID) : nil
+        homeBeacon.configure(uuid, threshold: settings.homeBeaconThreshold,
+                             foreground: UIApplication.shared.applicationState != .background,
+                             listening: isListening, requestPermission: requestPermission)
+    }
+
+    func setHomeBeaconCalibration(_ enabled: Bool) {
+        homeBeaconRSSI = nil
+        homeBeacon.setCalibration(enabled)
+        if enabled { refreshHomeBeacon(requestPermission: settings.homeByBeacon) }
+    }
+
+    func setHomeBeaconThreshold(_ threshold: Int?) {
+        settings.homeBeaconThreshold = threshold
+        refreshHomeBeacon()
+    }
+
+
     var notifyInBackground = UserDefaults.standard.bool(forKey: "radio345.notify") {
         didSet {
             UserDefaults.standard.set(notifyInBackground, forKey: "radio345.notify")
@@ -91,8 +191,16 @@ final class RadioModel {
             Task { @MainActor in self?.resumeAfterInterruption() }
         }
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.startPolling() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.refreshHomeBeacon()
+                self.startPolling()
+            }
         }
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshHomeBeacon() }
+        }
+        refreshHomeBeacon()
         setupRemoteCommands()
         if settings.useEmbeddedTailscale { configureTailnet() }
         startPolling()
@@ -114,6 +222,7 @@ final class RadioModel {
             return
         }
         isListening = true
+        refreshHomeBeacon()
         retries = 0
         connect()
         startPolling()
@@ -122,6 +231,7 @@ final class RadioModel {
 
     func stop() {
         isListening = false
+        refreshHomeBeacon()
         retryTask?.cancel()
         retryTask = nil
         streamPlayer?.stop()
@@ -308,7 +418,8 @@ final class RadioModel {
             transmitter.serverEnabled = response.transmit ?? false
             return
         }
-        updateHome(response.at_home)
+        acceptHomeBeaconID(response.home_beacon_id)
+        updateNetworkHome(response.at_home)
         acceptRadioMessages(response.radio_messages ?? [])
         transmitter.serverEnabled = response.transmit ?? false
         if settings.streamReceiver == source { reconnectNow() }
@@ -383,6 +494,8 @@ final class RadioModel {
         guard let host = ConnectionSettings.normalizeGuestHost(input) else { return false }
         if host != settings.guestHost {
             settings.guestHost = host
+            refreshHomeBeacon()
+            autoHomeChanged()
             configureTailnet()
             tailnetRouteChanged()
             updateNowPlaying()
@@ -431,8 +544,9 @@ final class RadioModel {
         savedIds = clips.map(\.id)
         airState = .unknown
         textState = .unknown
-        inMacNetwork = nil
+        networkHome = false
         awayPolls = 0
+        autoHomeChanged()
         transmitter.serverEnabled = false
         settingsChanged()
         startPolling()
@@ -460,20 +574,6 @@ final class RadioModel {
     /// Перезапуск потоку після зміни налаштувань (фільтр сигналів).
     func settingsChanged() {
         if isListening { retries = 0; connect() }
-    }
-
-    private func updateHome(_ home: Bool?) {
-        guard let home else { return }
-        let previous = inMacNetwork
-        inMacNetwork = home
-        if home {
-            awayPolls = 0
-            if previous == false, settings.autoHome { atHome = true }
-        } else {
-            // Дві відповіді поспіль: коротке перемикання Tailscale на ретранслятор не знімає режим.
-            awayPolls += 1
-            if awayPolls >= 2, atHome { atHome = false }
-        }
     }
 
     // MARK: Екран блокування й сповіщення

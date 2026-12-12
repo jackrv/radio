@@ -68,6 +68,7 @@ data class EventsResponse(
     val session: String?,
     val listenerOnly: Boolean,
     val radioMessages: List<String>,
+    val homeBeaconID: String?,
 ) {
     data class Item(val id: Int, val at: Double, val caption: String, val durationS: Double)
 
@@ -90,6 +91,7 @@ data class EventsResponse(
                 json.optJSONArray("radio_messages")?.let { messages ->
                     (0 until messages.length()).mapNotNull { messages.opt(it) as? String }
                 }.orEmpty(),
+                json.optStringOrNull("home_beacon_id"),
             )
         } catch (e: Exception) {
             null

@@ -65,6 +65,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -75,6 +77,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -365,7 +368,7 @@ private fun statusText(model: RadioModel): String {
     val state = model.state
     if (state is PlayerState.Retrying && model.lastError.isNotEmpty()) return "${state.text} · ${model.lastError}"
     if (state != PlayerState.Playing) return state.text
-    if (model.atHome) return if (model.isSoundActive) "Передача · вдома без звуку" else "Вдома · звук вимкнено"
+    if (model.atHome) return if (model.isSoundActive) "Передача · вдома без звуку" else "Вдома (${model.homeReason}) · звук вимкнено"
     return if (model.isSoundActive) "Передача" else "Тиша в ефірі"
 }
 
@@ -579,11 +582,17 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
     val settings = model.settings
     val focus = LocalFocusManager.current
     val uriHandler = LocalUriHandler.current
+    var showHome by remember { mutableStateOf(false) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.notifyInBackground = granted
     }
     val askRadioNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.setRadioMessageNotifications(granted)
+    }
+
+    if (showHome) {
+        HomeSettingsScreen(model) { showHome = false }
+        return
     }
 
     fun close() { focus.clearFocus(); onClose() }
@@ -623,8 +632,8 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                 }
             }
             if (isSheet && !settings.isGuest) {
-                Section(footer = "Коли телефон повертається в мережу приймача, звук вимикається, щоб його мікрофон не чув телефон. Режим знімається сам, щойно телефон виходить із цієї мережі.") {
-                    ToggleRow("Вмикати «Вдома» автоматично", settings.autoHome) { settings.autoHome = it }
+                Section {
+                    NavRow("Вдома", homeSummary(model)) { focus.clearFocus(); showHome = true }
                 }
                 Section(footer = "Працює, поки застосунок слухає ефір у фоні.") {
                     ToggleRow("Сповіщення з текстом фрази", model.notifyInBackground) { on ->
@@ -651,6 +660,120 @@ private fun SettingsScreen(model: RadioModel, isSheet: Boolean, onClose: () -> U
                 }
             }
         }
+    }
+}
+
+private fun homeSummary(model: RadioModel): String {
+    val settings = model.settings
+    val ways = listOfNotNull("маячок".takeIf { settings.homeByBeacon }, "мережа".takeIf { settings.homeByNetwork })
+    if (ways.isEmpty()) return "вручну"
+    val problem = if (settings.homeByBeacon) beaconProblem(model) else null
+    return ways.joinToString(" + ") + (problem?.let { " · $it" } ?: "")
+}
+
+private fun beaconProblem(model: RadioModel): String? = when {
+    model.settings.homeBeaconID.isEmpty() -> "чекаємо Pi"
+    model.homeBeaconStatus == BeaconStatus.NO_PERMISSION -> "немає дозволу"
+    model.homeBeaconStatus == BeaconStatus.BLUETOOTH_OFF -> "Bluetooth вимкнено"
+    !model.homeBeaconBackgroundAllowed() -> "лише на екрані"
+    else -> null
+}
+
+private fun beaconStatusText(model: RadioModel): String = when {
+    model.settings.homeBeaconID.isEmpty() -> "Очікуємо налаштування маячка від Pi."
+    model.homeBeaconStatus == BeaconStatus.NO_PERMISSION -> "Немає дозволу на пристрої поблизу й геопозицію."
+    model.homeBeaconStatus == BeaconStatus.BLUETOOTH_OFF -> "Bluetooth вимкнено."
+    model.homeBeaconStatus == BeaconStatus.VISIBLE -> "Маячок поруч."
+    model.homeBeaconStatus == BeaconStatus.SEARCHING -> "Маячок не видно."
+    else -> "Маячок вимкнено."
+}
+
+@Composable
+private fun HomeSettingsScreen(model: RadioModel, onClose: () -> Unit) {
+    val settings = model.settings
+    val context = LocalContext.current
+    var threshold by remember { mutableStateOf(settings.homeBeaconThreshold?.toFloat() ?: -75f) }
+    val signal = model.homeBeaconRSSI
+    val askBeacon = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        model.refreshHomeBeacon()
+    }
+    val beaconReady = settings.homeByBeacon && settings.homeBeaconID.isNotEmpty()
+
+    BackHandler(onBack = onClose)
+    DisposableEffect(model) {
+        model.setHomeBeaconCalibration(true)
+        onDispose { model.setHomeBeaconCalibration(false) }
+    }
+    LaunchedEffect(beaconReady) {
+        if (beaconReady && model.homeBeaconStatus == BeaconStatus.NO_PERMISSION) askBeacon.launch(HomeBeacon.permissions())
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Вдома", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = RadioColors.text,
+                modifier = Modifier.padding(start = 12.dp).weight(1f))
+            TextButton(onClick = onClose) { Text("Назад", fontWeight = FontWeight.SemiBold) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Section(footer = "Звук вимикається, щоб мікрофон приймача не чув телефон. Кнопка з будиночком діє вручну до наступної зміни.") {
+                ToggleRow("За маячком Pi", settings.homeByBeacon, model::setHomeByBeacon)
+                ToggleRow("За мережею приймача", settings.homeByNetwork, model::setHomeByNetwork)
+            }
+            if (settings.homeByBeacon) {
+                Section(header = "Маячок", footer = "Станьте на межі зони й порівняйте сигнал по обидва боки. Поріг діє одразу.") {
+                    Label(beaconStatusText(model))
+                    if (beaconReady) {
+                        if (signal != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("$signal дБм", color = RadioColors.text, fontSize = 17.sp)
+                                LinearProgressIndicator(
+                                    progress = { ((signal + 100) / 65f).coerceIn(0f, 1f) },
+                                    modifier = Modifier.weight(1f),
+                                    color = if (model.atHome) RadioColors.warn else RadioColors.lime,
+                                )
+                            }
+                        }
+                        ToggleRow("Поріг сигналу", settings.homeBeaconThreshold != null) { on ->
+                            model.setHomeBeaconThreshold(if (on) threshold.toInt() else null)
+                        }
+                        if (settings.homeBeaconThreshold != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Label("Вхід від ${threshold.toInt()} дБм")
+                                Spacer(Modifier.weight(1f))
+                                TextButton(enabled = signal != null, onClick = {
+                                    signal?.let {
+                                        threshold = it.coerceIn(-100, -35).toFloat()
+                                        model.setHomeBeaconThreshold(threshold.toInt())
+                                    }
+                                }) { Text("Узяти поточний") }
+                            }
+                            Slider(value = threshold, onValueChange = { threshold = kotlin.math.round(it) },
+                                onValueChangeFinished = { model.setHomeBeaconThreshold(threshold.toInt()) },
+                                valueRange = -100f..-35f)
+                        }
+                        if (model.homeBeaconStatus == BeaconStatus.NO_PERMISSION || !model.homeBeaconBackgroundAllowed()) {
+                            Label("Для фонового прослуховування дозвольте геопозицію «Завжди».")
+                            TextButton(onClick = {
+                                context.startActivity(android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.fromParts("package", context.packageName, null),
+                                ))
+                            }) { Text("Дозволи застосунку") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavRow(title: String, value: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = RadioColors.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(value, color = RadioColors.muted, fontSize = 14.sp)
+        Text("  ›", color = RadioColors.muted, fontSize = 18.sp)
     }
 }
 

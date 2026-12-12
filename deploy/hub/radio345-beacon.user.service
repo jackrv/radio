@@ -1,0 +1,13 @@
+[Unit]
+Description=Radio 345 Bluetooth beacon
+
+[Service]
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/python3 -m tools.home_beacon --managed
+RuntimeDirectory=radio345-beacon
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

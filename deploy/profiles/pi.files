@@ -21,6 +21,7 @@
 /deploy/hub/install.sh
 /deploy/hub/radio345-api.service
 /deploy/hub/radio345-asr.service
+/deploy/hub/radio345-beacon.user.service
 /deploy/hub/radio345-bot.service
 /deploy/hub/radio345-node.service
 /deploy/hub/radio345-panel.service
@@ -219,6 +220,7 @@
 /shared/event_store.py
 /shared/experiments.py
 /shared/highpass.py
+/shared/home_beacon.py
 /shared/instance_lock.py
 /shared/lab_notify.py
 /shared/lab_queue.py
@@ -280,4 +282,5 @@
 /shared/word_store.py
 /tools/__init__.py
 /tools/diagnose.py
+/tools/home_beacon.py
 /tools/manage_database.py

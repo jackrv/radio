@@ -7,7 +7,7 @@ requirements = "deploy/requirements/hub.txt"
 # Запускаються за іменем: фонові завдання панелі, створення бази й адміністратора.
 extra_modules = ["server.wifi_setup", "server.setup_mode", "server.system_upgrade", "server.pi_updates", "server.selection_query", "shared.panel_jobs", "tools.manage_database", "tools.diagnose", "server.api.bootstrap_admin", "radio345"]
 extra = ["r345", "shared/process_guard.py", "local_admin", "apps/miniapp", "deploy/hub", "deploy/profiles/pi.toml", "deploy/requirements/pi.txt",
-         "docs/raspberry-pi.md", "deploy/templates/dictionaries.example.txt", ".gitignore"]
+         "docs/raspberry-pi.md", "tools/home_beacon.py", "deploy/templates/dictionaries.example.txt", ".gitignore"]
 exclude_modules = ["shared.recognition"]    # MLX лише на Mac; Pi розпізнає tiny (server.tiny_recognizer)
 
 [env]

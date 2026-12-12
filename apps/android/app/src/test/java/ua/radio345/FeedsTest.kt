@@ -21,6 +21,7 @@ class FeedsTest {
         val old = android.content.SharedPreferences::class.java
         var embedded: Boolean? = null
         var channel: String? = null
+        var beaconThreshold: Int? = null
         val prefs = java.lang.reflect.Proxy.newProxyInstance(old.classLoader, arrayOf(old)) { _, method, args ->
             when (method.name) {
                 "getString" -> when (args?.get(0)) {
@@ -29,6 +30,7 @@ class FeedsTest {
                     else -> args?.get(1)
                 }
                 "getBoolean" -> if (args?.get(0) == "radio345.useEmbeddedTailscale") embedded ?: args?.get(1) else args?.get(1)
+                "getInt" -> if (args?.get(0) == "radio345.homeBeaconThreshold") beaconThreshold ?: args?.get(1) else args?.get(1)
                 else -> null
             }
         } as android.content.SharedPreferences
@@ -37,11 +39,16 @@ class FeedsTest {
         assertFalse(settings.url("/events", Receiver.PI)!!.contains("old.invalid"))
         assertTrue(settings.useEmbeddedTailscale)
         assertEquals(StreamChannel.LIVE, settings.activeChannel)
+        assertNull(settings.homeBeaconThreshold)
         embedded = false
         channel = StreamChannel.SELECTED.raw
+        beaconThreshold = -68
         val saved = ConnectionSettings(prefs)
         assertFalse(saved.useEmbeddedTailscale)
         assertEquals(StreamChannel.SELECTED, saved.activeChannel)
+        assertEquals(-68, saved.homeBeaconThreshold)
+        beaconThreshold = -200
+        assertNull(ConnectionSettings(prefs).homeBeaconThreshold)
         saved.isGuest = true
         assertEquals(StreamChannel.LIVE, saved.activeChannel)
     }

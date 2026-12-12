@@ -34,11 +34,32 @@ class ConnectionSettings(private val prefs: SharedPreferences) {
         get() = _channel
         set(v) { _channel = v; put("radio345.channel", v.raw) }
 
-    /** Вмикати «Вдома», коли телефон повертається в мережу приймача. */
-    private var _autoHome by mutableStateOf(prefs.getBoolean("radio345.autoHome", true))
-    var autoHome: Boolean
-        get() = _autoHome
-        set(v) { _autoHome = v; put("radio345.autoHome", v) }
+    /** «Вдома» за Bluetooth-маячком Pi. */
+    private var _homeByBeacon by mutableStateOf(prefs.getBoolean("radio345.homeByBeacon", true))
+    var homeByBeacon: Boolean
+        get() = _homeByBeacon
+        set(v) { _homeByBeacon = v; put("radio345.homeByBeacon", v) }
+
+    /** «Вдома», поки телефон у мережі приймача (старий спосіб). */
+    private var _homeByNetwork by mutableStateOf(prefs.getBoolean("radio345.homeByNetwork", false))
+    var homeByNetwork: Boolean
+        get() = _homeByNetwork
+        set(v) { _homeByNetwork = v; put("radio345.homeByNetwork", v) }
+
+    private var _homeBeaconID by mutableStateOf(prefs.getString("radio345.homeBeaconID", "") ?: "")
+    var homeBeaconID: String
+        get() = _homeBeaconID
+        set(v) { _homeBeaconID = v; put("radio345.homeBeaconID", v) }
+
+    private var _homeBeaconThreshold by mutableStateOf(
+        prefs.getInt("radio345.homeBeaconThreshold", 0).takeIf { it in -100..-35 },
+    )
+    var homeBeaconThreshold: Int?
+        get() = _homeBeaconThreshold
+        set(value) {
+            _homeBeaconThreshold = value
+            prefs.edit().putInt("radio345.homeBeaconThreshold", value ?: 0).apply()
+        }
 
     var useEmbeddedTailscale by mutableStateOf(prefs.getBoolean("radio345.useEmbeddedTailscale", true))
         private set

@@ -28,6 +28,7 @@ struct EventsResponse: Decodable {
     let clips: [Item]
     let mode: String?
     let at_home: Bool?
+    let home_beacon_id: String?
     let transmit: Bool?
     let session: String?
     let radio_messages: [String]?

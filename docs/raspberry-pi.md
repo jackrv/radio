@@ -92,6 +92,25 @@ sudo sh deploy/hub/install.sh            # і після оновлення ко
   піки −13 дБ, мова −0,5 дБ (потрібен scipy, ставить `./r345 update`); записи мають `input.notch_hz`. Типово вимкнено; діє після перезапуску ефіру. Записи з ним мають
   `input.highpass_hz` — порівнюйте «без правок» до/після на тому ж профілі.
 
+## Bluetooth-маячок
+
+На Pi потрібні ввімкнений Bluetooth, BlueZ і системні пакети `python3-dbus` та `python3-gi`. Користувацька служба `radio345-beacon` генерує UUID під час першого запуску й повторно використовує його. Після реєстрації маячка в BlueZ радіовузол передає UUID застосункам власника через звичайне з'єднання Radio 345.
+
+Одноразове налаштування з кореня проєкту під тим самим користувачем, що запускає `radio345-node`:
+
+```sh
+mkdir -p "$HOME/.config/systemd/user"
+sed "s|@ROOT@|$PWD|g" deploy/hub/radio345-beacon.user.service > "$HOME/.config/systemd/user/radio345-beacon.service"
+systemctl --user daemon-reload
+systemctl --user enable --now radio345-beacon.service
+```
+
+Для автозапуску після перезавантаження користувацький systemd має стартувати без входу (`loginctl show-user "$USER" -p Linger`). Стан маячка — `systemctl --user is-active radio345-beacon.service`.
+
+Діапазон потужності адаптера показує `/usr/bin/python3 tools/home_beacon.py --power-range`. Щоб застосувати потужність, яку підтримує адаптер, додайте `--tx-power ВИБРАНЕ_ЗНАЧЕННЯ` до `ExecStart` служби та перезапустіть тільки службу маячка. `--measured-power` записує в пакет калібрувальний RSSI, виміряний за метр від маячка. Порівняйте живий RSSI біля потрібної межі після кожної зміни потужності.
+
+Перевірте перехід туди й назад із заблокованим екраном під час прослуховування. Окремо перевірте дві ситуації — телефон бачить маячок через мобільну мережу, телефон лишається на домашньому Wi-Fi після вимкнення маячка.
+
 ## Wi-Fi без мережі
 
 Служба `radio345-wifi` ([server/wifi_setup.py](../server/wifi_setup.py), ставить `install.sh`; окремо, без перезапуску ефіру — `install.sh --wifi`): якщо через 1 хв після ввімкнення

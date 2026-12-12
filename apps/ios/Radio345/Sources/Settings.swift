@@ -31,15 +31,29 @@ final class ConnectionSettings {
         didSet { UserDefaults.standard.set(channel.rawValue, forKey: Self.channelKey) }
     }
 
-    /// Вмикати «Вдома», коли iPhone повертається в мережу приймача.
-    var autoHome: Bool { didSet { UserDefaults.standard.set(autoHome, forKey: "radio345.autoHome") } }
+    /// «Вдома» за Bluetooth-маячком Pi.
+    var homeByBeacon = UserDefaults.standard.object(forKey: "radio345.homeByBeacon") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(homeByBeacon, forKey: "radio345.homeByBeacon") }
+    }
+
+    /// «Вдома», поки iPhone у мережі приймача (старий спосіб).
+    var homeByNetwork = UserDefaults.standard.bool(forKey: "radio345.homeByNetwork") {
+        didSet { UserDefaults.standard.set(homeByNetwork, forKey: "radio345.homeByNetwork") }
+    }
+
+    var homeBeaconID = UserDefaults.standard.string(forKey: "radio345.homeBeaconID") ?? "" {
+        didSet { UserDefaults.standard.set(homeBeaconID, forKey: "radio345.homeBeaconID") }
+    }
+
+    var homeBeaconThreshold = UserDefaults.standard.object(forKey: "radio345.homeBeaconThreshold") as? Int {
+        didSet { UserDefaults.standard.set(homeBeaconThreshold, forKey: "radio345.homeBeaconThreshold") }
+    }
 
     init() {
         let defaults = UserDefaults.standard
         useEmbeddedTailscale = defaults.bool(forKey: "radio345.useEmbeddedTailscale")
         guestHost = Self.normalizeGuestHost(defaults.string(forKey: "radio345.guestHost") ?? "") ?? ""
         selectionTerms = defaults.string(forKey: "radio345.selectionTerms") ?? ""
-        autoHome = defaults.object(forKey: "radio345.autoHome") as? Bool ?? true
         receiver = .pi
         textSource = .same
         channel = StreamChannel(rawValue: defaults.string(forKey: Self.channelKey) ?? "") ?? .selected

@@ -75,6 +75,21 @@ def test_events_fields_used_by_released_app_are_stable(base):
     assert fields <= set(get(base.url + "/events")[2]), "прибирання поля — несумісна зміна: потрібна нова версія"
 
 
+def test_active_beacon_identity_is_sent_only_to_owner(base, tmp_path, monkeypatch):
+    marker = tmp_path / "beacon-id"
+    monkeypatch.setattr(r, "published_path", lambda: marker)
+    assert "home_beacon_id" not in get(base.url + "/events")[2]
+    uuid = "00112233-4455-6677-8899-aabbccddeeff"
+    marker.write_text(uuid + "\n")
+    assert get(base.url + "/events")[2]["home_beacon_id"] == uuid
+    base.stream.allow = False
+    base.stream.allow_listener = True
+    assert "home_beacon_id" not in get(base.url + "/events")[2]
+    base.stream.allow = True
+    marker.write_text("invalid")
+    assert "home_beacon_id" not in get(base.url + "/events")[2]
+
+
 def test_listener_can_only_read_live_and_minimal_events(base):
     base.stream.allow = False
     base.stream.allow_listener = True

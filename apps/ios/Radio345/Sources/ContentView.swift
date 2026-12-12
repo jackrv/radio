@@ -192,7 +192,7 @@ struct ListenVisualizer: View {
             return "\(model.state.text) · \(model.lastError)"
         }
         guard model.state == .playing else { return model.state.text }
-        if model.atHome { return model.isSoundActive ? "Передача · вдома без звуку" : "Вдома · звук вимкнено" }
+        if model.atHome { return model.isSoundActive ? "Передача · вдома без звуку" : "Вдома (\(model.homeReason ?? "вручну")) · звук вимкнено" }
         return model.isSoundActive ? "Передача" : "Тиша в ефірі"
     }
 
@@ -535,9 +535,9 @@ struct SettingsView: View {
             }
             if isSheet && !settings.isGuest {
                 Section {
-                    Toggle("Вмикати «Вдома» автоматично", isOn: $settings.autoHome)
-                } footer: {
-                    Text("Коли iPhone повертається в мережу приймача, звук вимикається, щоб його мікрофон не чув телефон. Режим знімається сам, щойно iPhone виходить із цієї мережі.")
+                    NavigationLink { HomeSettingsView() } label: {
+                        LabeledContent("Вдома", value: homeSummary)
+                    }
                 }
                 Section {
                     Toggle("Сповіщення з текстом фрази", isOn: $bindable.notifyInBackground)
@@ -578,8 +578,112 @@ struct SettingsView: View {
         }
     }
 
+    private var homeSummary: String {
+        let settings = model.settings
+        let ways = [settings.homeByBeacon ? "маячок" : nil, settings.homeByNetwork ? "мережа" : nil].compactMap { $0 }
+        guard !ways.isEmpty else { return "вручну" }
+        var text = ways.joined(separator: " + ")
+        if settings.homeByBeacon, let problem = HomeSettingsView.problem(model) { text += " · \(problem)" }
+        return text
+    }
 }
 
+
+private struct HomeSettingsView: View {
+    @Environment(RadioModel.self) private var model
+    @State private var threshold = -75.0
+
+    static func problem(_ model: RadioModel) -> String? {
+        if model.settings.homeBeaconID.isEmpty { return "чекаємо Pi" }
+        switch model.homeBeaconStatus {
+        case .needsPermission: return "немає дозволу"
+        case .needsAlways: return "лише на екрані"
+        case .unavailable: return "недоступно"
+        default: return nil
+        }
+    }
+
+    private var statusText: String {
+        if model.settings.homeBeaconID.isEmpty { return "Очікуємо налаштування маячка від Pi." }
+        switch model.homeBeaconStatus {
+        case .needsPermission: return "Немає дозволу на геопозицію."
+        case .needsAlways: return "У фоні не працює: дозвольте геопозицію «Завжди»."
+        case .unavailable: return "Цей iPhone не стежить за маячками."
+        case .visible: return "Маячок поруч."
+        case .searching: return "Маячок не видно. Перевірте Bluetooth."
+        case .off: return "Маячок вимкнено."
+        }
+    }
+
+    var body: some View {
+        let settings = model.settings
+        let signal = model.homeBeaconRSSI
+        let beaconReady = settings.homeByBeacon && !settings.homeBeaconID.isEmpty
+        Form {
+            Section {
+                Toggle("За маячком Pi", isOn: Binding(get: { settings.homeByBeacon }, set: { model.setHomeByBeacon($0) }))
+                Toggle("За мережею приймача", isOn: Binding(get: { settings.homeByNetwork }, set: { model.setHomeByNetwork($0) }))
+            } footer: {
+                Text("Звук вимикається, щоб мікрофон приймача не чув телефон. Кнопка з будиночком діє вручну до наступної зміни.")
+            }
+            if settings.homeByBeacon {
+                Section {
+                    Text(statusText).foregroundStyle(Color.radioMuted)
+                    if beaconReady {
+                        if let signal {
+                            HStack {
+                                Text("\(signal) дБм").monospacedDigit()
+                                ProgressView(value: min(1, max(0, (Double(signal) + 100) / 65)))
+                                    .tint(model.atHome ? Color.radioWarn : Color.radioLime)
+                                    .accessibilityLabel("Рівень сигналу")
+                            }
+                        }
+                        Toggle("Поріг сигналу", isOn: Binding(
+                            get: { settings.homeBeaconThreshold != nil },
+                            set: { model.setHomeBeaconThreshold($0 ? Int(threshold) : nil) }
+                        ))
+                        if settings.homeBeaconThreshold != nil {
+                            HStack {
+                                Text("Вхід від \(Int(threshold)) дБм").foregroundStyle(Color.radioMuted)
+                                Spacer()
+                                Button("Узяти поточний") {
+                                    guard let signal else { return }
+                                    threshold = Double(min(-35, max(-100, signal)))
+                                    model.setHomeBeaconThreshold(Int(threshold))
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(signal == nil)
+                            }
+                            Slider(value: $threshold, in: -100 ... -35, step: 1) {
+                                Text("Поріг входу")
+                            } onEditingChanged: { editing in
+                                if !editing { model.setHomeBeaconThreshold(Int(threshold)) }
+                            }
+                        }
+                        if model.homeBeaconStatus == .needsPermission || model.homeBeaconStatus == .needsAlways {
+                            Button("Дозволи застосунку") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Маячок")
+                } footer: {
+                    Text("Станьте на межі зони й порівняйте сигнал по обидва боки. Поріг діє одразу.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.radioBg.ignoresSafeArea())
+        .navigationTitle("Вдома")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            threshold = Double(model.settings.homeBeaconThreshold ?? -75)
+            model.setHomeBeaconCalibration(true)
+        }
+        .onDisappear { model.setHomeBeaconCalibration(false) }
+    }
+}
 
 struct SelectionPage: View {
     @Environment(RadioModel.self) private var model

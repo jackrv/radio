@@ -9,6 +9,7 @@ import { STATUS } from "../labels.js";
 import { fix, pct } from "../format.js";
 import { Player, prefs, setPrefs } from "./player.js";
 import { approximateWordCues, highlightTokens } from "./wave.js";
+import { withCallsign } from "../lists/lines.js";
 
 export const ROW_KIND = { speech: "Мовлення", room: "Без мовлення", unclear: "Нерозбірливо" };
 export const CATEGORY_KEYS = { "1": "speech", "2": "room", "3": "unclear" };
@@ -49,8 +50,9 @@ export async function addCallsign(entry) {
   const line = entry.trim();
   if (!line) return;
   const dictionary = (await request("/api/dictionaries")).callsigns;
-  if (!dictionary.entries.some(e => e.enabled && e.raw_line.trim().toLocaleLowerCase("uk") === line.toLocaleLowerCase("uk"))) {
-    await request("/api/dictionaries/callsigns", "PUT", { entries: [...dictionary.entries, { raw_line: line, enabled: true }], expected_version: dictionary.version });
+  const entries = withCallsign(dictionary.entries, line);
+  if (entries !== dictionary.entries) {
+    await request("/api/dictionaries/callsigns", "PUT", { entries, expected_version: dictionary.version });
   }
   note(`Позивний «${line}» додано. Приймач підхопить зміну за кілька секунд.`);
 }

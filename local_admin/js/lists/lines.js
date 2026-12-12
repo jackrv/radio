@@ -202,3 +202,26 @@ export function rowsDirty(rows, baseline) {
   return rows.some(r => !r.raw.trim()) || entries.length !== baseline.length
     || entries.some((e, i) => e.raw_line !== baseline[i].raw_line.trim() || e.enabled !== Boolean(baseline[i].enabled));
 }
+
+// Номери позивного по зростанню: «*» першим, діапазон — за початком, повтори прибрано.
+export function sortedNumbers(tokens) {
+  const key = n => n === "*" ? -1 : parseInt(n, 10);
+  return [...new Set(tokens.filter(Boolean))].sort((a, b) => key(a) - key(b) || a.localeCompare(b));
+}
+
+// «назва: номер» з редактора: номер дописується в наявний увімкнений рядок цієї назви
+// (номери по порядку), інакше — новий рядок у кінці.
+export function withCallsign(entries, entry) {
+  const line = entry.trim(), colon = line.indexOf(":");
+  const name = fold(colon < 0 ? line : line.slice(0, colon)), number = colon < 0 ? "" : line.slice(colon + 1).trim();
+  const index = number ? entries.findIndex(e => e.enabled && !e.raw_line.includes("#") && e.raw_line.includes(":")
+    && fold(e.raw_line.split(":")[0]) === name) : -1;
+  if (index < 0) {
+    return entries.some(e => e.enabled && fold(e.raw_line) === fold(line)) ? entries : [...entries, { raw_line: line, enabled: true }];
+  }
+  const raw = entries[index].raw_line, at = raw.indexOf(":");
+  const numbers = raw.slice(at + 1).trim().split(/[\s,;]+/);
+  if (numbers.includes(number)) return entries;
+  const merged = `${raw.slice(0, at).trim()}: ${sortedNumbers([...numbers, number]).join(" ")}`;
+  return entries.map((e, i) => i === index ? { ...e, raw_line: merged } : e);
+}

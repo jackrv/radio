@@ -52,3 +52,14 @@ test('вимкнення правила зі звіту впливу: аліас
   assert.deepEqual(next, [{ raw_line: 'альфа: алфа', enabled: true }, { raw_line: 'альфа: альва', enabled: false }]);
   assert.throws(() => withoutImpactRule([], 'blacklist', 'немає'), /Правило вже змінено/);
 });
+
+test('кнопка «У словник» дописує номер у рядок позивного по порядку', async () => {
+  const { withCallsign } = await load();
+  const on = raw_line => ({ raw_line, enabled: true });
+  const base = [on('альфа: 300 120'), { raw_line: 'бета: 5', enabled: false }, on('гама')];
+  assert.deepEqual(withCallsign(base, 'Альфа: 168').map(e => e.raw_line), ['альфа: 120 168 300', 'бета: 5', 'гама']);
+  assert.equal(withCallsign(base, 'альфа: 300'), base, 'повтор не змінює словник');
+  assert.deepEqual(withCallsign(base, 'бета: 7').at(-1), on('бета: 7'), 'вимкнений рядок не чіпаємо');
+  assert.equal(withCallsign(base, 'гама'), base);
+  assert.deepEqual(withCallsign([on('дельта: *, 40-49')], 'дельта: 12').map(e => e.raw_line), ['дельта: * 12 40-49']);
+});

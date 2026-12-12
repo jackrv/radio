@@ -75,6 +75,9 @@ def execute(job, progress):
                   "aliases": (values.get("aliases", {}), values.get("callsign_aliases", {}))}
         parsed, _ = parse(job["list_type"], [(n, e["raw_line"]) for n, e in enumerate(job["entries"], 1)
                                            if e.get("enabled", True) and e["raw_line"].strip()])
+        if job["list_type"] == "role_patterns":
+            from shared.role_patterns import evaluate
+            return evaluate(_role_rows(root / "index.sqlite3"), dictionaries[0], values.get("role_patterns", ()), parsed)
         after = dict(before)
         filters = {}
         if job["list_type"] in ("phrase_templates", "phrase_patterns"):
@@ -85,3 +88,17 @@ def execute(job, progress):
             after["aliases"] = (parsed, before["aliases"][1]) if job["list_type"] == "aliases" else (before["aliases"][0], parsed)
         return compare(load_records(root, include_non_speech=True), dictionaries, garbage,
                        before=before, after=after, show=15, progress=progress, blacklist=values.get("blacklist", ()), **filters)
+
+
+def _role_rows(index):
+    """Розмічені вами ролі однієї передачі зі знімка архіву: (id, еталон, кому, від)."""
+    import sqlite3
+    if not index.is_file():
+        return []
+    db = sqlite3.connect(index)
+    try:
+        return db.execute("SELECT id, reference, COALESCE(reference_recipient, ''), COALESCE(reference_sender, '') "
+                          "FROM recordings WHERE label = 'speech' AND reference IS NOT NULL AND reference_sender IS NOT NULL "
+                          "AND COALESCE(multiple_messages, 0) = 0 ORDER BY created DESC").fetchall()
+    finally:
+        db.close()

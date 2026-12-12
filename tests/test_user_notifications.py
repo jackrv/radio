@@ -199,6 +199,9 @@ def test_event_processor_passes_personal_recipients():
         def name_of(self, word):
             return None
 
+        def matches(self, text):
+            return []
+
     telegram = Mock()
     telegram.register_phrase_for_fix.return_value = "db:42"
     seen = []

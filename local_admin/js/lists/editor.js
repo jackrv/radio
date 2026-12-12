@@ -4,7 +4,7 @@
 import { html, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { note } from "../ui.js";
-import { fold, rowChanged, rowsDirty, rowsToEntries } from "./lines.js";
+import { fold, insertSlot, pillParts, rowChanged, rowsDirty, rowsToEntries } from "./lines.js";
 
 let fresh = -1;   // ключі нових рядків (від’ємні — не перетинаються з buildRows)
 
@@ -14,7 +14,9 @@ function badge(row, spotNote) {
   return row.enabled && !row.savedEnabled && row.raw.trim() === row.savedRaw ? ["Тимчасово увімкнено", "temporary"] : ["Чернетка", ""];
 }
 
-const LineRow = memo(function LineRow({ row, number, targeted, spotNote, onEdit, onToggle, onRemove }) {
+const Pill = ({ slot }) => html`<span class=${`lr-pill ${slot[2]}`}>${slot[1]}</span>`;
+
+const LineRow = memo(function LineRow({ row, number, targeted, spotNote, slots, onEdit, onToggle, onRemove }) {
   const mark = badge(row, spotNote), changed = rowChanged(row);
   const cls = `lr-row${changed ? " is-draft" : mark ? " is-recent" : ""}${targeted ? " is-targeted" : ""}${row.enabled ? "" : " off"}`;
   const name = number ? `рядок ${number}` : "новий порожній рядок";
@@ -22,8 +24,14 @@ const LineRow = memo(function LineRow({ row, number, targeted, spotNote, onEdit,
     <span class="lr-num" title=${number ? `Рядок ${number}` : "Новий порожній рядок"}>${number || "—"}</span>
     <label class="lr-switch" title=${row.enabled ? "Увімкнено — вимкнути" : "Вимкнено — увімкнути"}>
       <input type="checkbox" checked=${row.enabled} aria-label=${`Стан: ${name}`} onChange=${e => onToggle(row.key, e.currentTarget.checked)} /><i></i></label>
-    <input class="lr-line" type="text" value=${row.raw} spellcheck=${false} title=${row.raw} aria-label=${`Текст: ${name}`}
-      onInput=${e => onEdit(row.key, e.currentTarget.value)} />
+    ${(() => {
+      const field = html`<input class="lr-line" type="text" value=${row.raw} spellcheck=${false} title=${row.raw} aria-label=${`Текст: ${name}`}
+        onInput=${e => onEdit(row.key, e.currentTarget.value)} />`;
+      if (!slots) return field;
+      // Поза фокусом місця видно пілюлями поверх поля; клік — звичайне редагування тексту.
+      return html`<span class="lr-field">${field}<span class="lr-pills" aria-hidden="true">${pillParts(row.raw, slots)
+        .map(p => (p.slot ? html`<${Pill} slot=${p.slot} />` : html`<span>${p.text}</span>`))}</span></span>`;
+    })()}
     ${mark && html`<span class=${`lr-badge ${mark[1]}`}>${mark[0]}</span>`}
     <button type="button" class="ghost lr-remove" aria-label=${`Видалити ${name}`} title="Видалити рядок" onClick=${() => onRemove(row.key)}>×</button>
   </div>`;
@@ -37,7 +45,7 @@ export function Issue({ text, tone = "", onRow }) {
 }
 export const splitIssues = message => String(message).split(/;\s*(?=Рядок \d+:)/);
 
-export function ListEditor({ lead, rows, setRows, baseline, addEnabled = true, checkPath, initialWarnings = [], onSave, saveLabel = "Зберегти",
+export function ListEditor({ lead, rows, setRows, baseline, addEnabled = true, addFirst = false, slots = null, checkPath, initialWarnings = [], onSave, saveLabel = "Зберегти",
   saveError, undo, reveal, query: initialQuery = "", spotNote = "Вже збережено", children }) {
   const [query, setQuery] = useState(initialQuery);
   const [showOff, setShowOff] = useState(Boolean(initialQuery));
@@ -101,9 +109,22 @@ export function ListEditor({ lead, rows, setRows, baseline, addEnabled = true, c
 
   function add() {
     const row = { key: fresh--, raw: query.trim(), enabled: addEnabled, savedRaw: null, savedEnabled: false, spotlight: false };
-    setRows(rs => [...rs, row]);
+    setRows(rs => (addFirst ? [row, ...rs] : [...rs, row]));
     setQuery("");
     focusKey(row.key);
+  }
+  // Пілюля з панелі — у рядок із курсором (фокус не губиться: onMouseDown), інакше — новий рядок.
+  function insert(token) {
+    const el = document.activeElement, row = el?.classList?.contains("lr-line") && listRef.current?.contains(el) ? el.closest(".lr-row") : null;
+    if (row) {
+      const key = Number(row.dataset.key), r = insertSlot(el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, token);
+      setRows(rs => rs.map(x => (x.key === key ? { ...x, raw: r.raw } : x)));
+      focusKey(key, { start: r.caret, end: r.caret });
+      return;
+    }
+    const fresh_ = { key: fresh--, raw: `${token} `, enabled: addEnabled, savedRaw: null, savedEnabled: false, spotlight: false };
+    setRows(rs => (addFirst ? [fresh_, ...rs] : [...rs, fresh_]));
+    focusKey(fresh_.key, { start: token.length + 1, end: token.length + 1 });
   }
   async function save() {
     setSaving(true);
@@ -116,7 +137,7 @@ export function ListEditor({ lead, rows, setRows, baseline, addEnabled = true, c
   const visible = rows.filter(r => !q || fold(r.raw).includes(q));
   const on = visible.filter(r => r.enabled), off = visible.filter(r => !r.enabled), offTotal = rows.filter(r => !r.enabled).length;
   const line = r => html`<${LineRow} key=${r.key} row=${r} number=${numbers.get(r.key)} targeted=${r.key === target} spotNote=${spotNote}
-    onEdit=${onEdit} onToggle=${onToggle} onRemove=${onRemove} />`;
+    slots=${slots} onEdit=${onEdit} onToggle=${onToggle} onRemove=${onRemove} />`;
   const status = saving ? ["Зберігаю…", "muted"] : saveError ? null : blank ? ["Заповніть або видаліть порожній рядок", "warn-text"]
     : dirty ? ["Є незбережені зміни", "warn-text"] : null;
   const issues = check ? [...check.errors.map(t => [t, "bad"]), ...check.warnings.map(t => [t, "warn"])] : initialWarnings.map(t => [t, "warn"]);
@@ -132,6 +153,9 @@ export function ListEditor({ lead, rows, setRows, baseline, addEnabled = true, c
         ${status && html`<span class=${`small list-status ${status[1]}`} role="status">${status[0]}</span>`}
         <button type="button" class=${`list-save${dirty ? " needs-save" : ""}`} disabled=${!dirty || blank || saving} onClick=${save}>${saveLabel}</button>
       </div>
+      ${slots && html`<div class="lr-palette" aria-label="Вставити місце шаблону">
+        ${slots.map(s => html`<button type="button" class=${`lr-pill ${s[2]}`} title=${`${s[3]} · вставити ${s[0]}`}
+          onMouseDown=${e => e.preventDefault()} onClick=${() => insert(s[0])}>${s[1]}</button>`)}</div>`}
       ${saveError && html`<ul class="list-issues save-error" role="alert">${splitIssues(saveError).map(t => html`<${Issue} text=${t} tone="bad" onRow=${nr => toRow(nr)} />`)}</ul>`}
     </div>
     <div class="list-body">

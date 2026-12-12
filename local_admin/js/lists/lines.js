@@ -225,3 +225,43 @@ export function withCallsign(entries, entry) {
   const merged = `${raw.slice(0, at).trim()}: ${sortedNumbers([...numbers, number]).join(" ")}`;
   return entries.map((e, i) => i === index ? { ...e, raw_line: merged } : e);
 }
+
+// Місця шаблонів як «пілюлі»: [текст у рядку, підпис, тон, підказка]. Рядок лишається текстом — пілюлі лише показ і вставка.
+export const ROLE_SLOTS = [
+  ["{Кому}", "Кому", "to", "Адресат; той самий позивний двічі підряд — одне місце"],
+  ["{Від}", "Від", "from", "Відправник"],
+  ["{Від№}", "Від з №", "from", "Відправник лише з номером зі словника"],
+  ["{Ч}", "цифри", "num", "Цифри, що не є номером позивного"],
+  ["…", "…", "any", "Будь-які слова й числа; позивні — лише ті, що вже на місцях шаблону"],
+  ["*", "будь-що", "any", "Будь-що; позивні тут без ролі"],
+  ["{Кому…}", "Кому…", "to", "Будь-що; усі позивні тут — «кому»"],
+];
+export const PHRASE_SLOTS = [
+  ["{П}", "позивний", "to", "Позивний: слово й необов’язковий номер"],
+  ["{Ч}", "цифри", "num", "Число чи код"],
+  ["{К}", "команда", "from", "Команда зі словника"],
+];
+
+// Рядок → частини: { text } або { slot } для відомих місць; невідоме «{…}» лишається текстом.
+export function pillParts(raw, slots) {
+  const known = new Map(slots.map(s => [s[0].toLocaleLowerCase("uk"), s]));
+  const parts = [];
+  let last = 0;
+  for (const m of String(raw).matchAll(/\{[^}]*\}|…|\.\.\.|\*/g)) {
+    const slot = known.get((m[0] === "..." ? "…" : m[0]).toLocaleLowerCase("uk").replace(/\s+/g, "").replace("...", "…"));
+    if (!slot) continue;
+    if (m.index > last) parts.push({ text: raw.slice(last, m.index) });
+    parts.push({ slot });
+    last = m.index + m[0].length;
+  }
+  if (last < raw.length) parts.push({ text: raw.slice(last) });
+  return parts;
+}
+
+// Вставити місце в рядок на позиції курсора, з пробілами довкола. → { raw, caret }
+export function insertSlot(raw, start, end, token) {
+  const before = raw.slice(0, start), after = raw.slice(end);
+  const left = before && !/\s$/.test(before) ? " " : "", right = after && !/^[\s,.]/.test(after) ? " " : "";
+  const text = `${before}${left}${token}${right}${after}`;
+  return { raw: text, caret: before.length + left.length + token.length + right.length };
+}

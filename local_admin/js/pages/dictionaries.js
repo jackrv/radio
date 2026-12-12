@@ -52,7 +52,7 @@ export default function Dictionaries({ params, active }) {
   const draft = drafts[kind];
   const rows = draft?.rows || buildRows(dictionary.entries, dictionary.entries);
   const setRows = fn => setDrafts(d => {
-    const current = d[kind]?.rows || buildRows(dictionary.entries, dictionary.entries);
+    const current = d[kind]?.rows || rows;   // ті самі ключі, що вже на екрані
     return { ...d, [kind]: { ...d[kind], rows: typeof fn === "function" ? fn(current) : fn, version: d[kind]?.version ?? dictionary.version } };
   });
   const undo = draft?.undo !== undefined ? { label: "Прибрати вставлене", run: () => setDrafts(d => {

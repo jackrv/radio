@@ -9,7 +9,7 @@ import { handoff } from "../labels.js";
 import { ActionButton, Pending, note } from "../ui.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
 import { ListEditor, ListPicker } from "../lists/editor.js";
-import { buildRows, draftOptions, fromLines, highlightExistingListLines, insertListLines, rowsDirty, toLines, withoutImpactRule } from "../lists/lines.js";
+import { PHRASE_SLOTS, ROLE_SLOTS, buildRows, draftOptions, fromLines, highlightExistingListLines, insertListLines, rowsDirty, toLines, withoutImpactRule } from "../lists/lines.js";
 
 const PATH = "/api/text-lists";
 const KEY = "radio345:text-list";
@@ -19,10 +19,11 @@ export const TEXT_LISTS = {
   aliases: ["Аліаси тексту", "Формат «правильне: варіант, варіант». Варіант замінюється на правильне написання перед пошуком позивних і команд, наприклад «злата: зла та, злото»."],
   callsign_aliases: ["Аліаси позивних", "Формат «позивний: почутий варіант». Для позивного з номерами діє лише перед дозволеним номером; для позивного без номера — на саме слово. Позивний має бути у словнику."],
   phrase_patterns: ["Шаблони фраз", "Шаблон цілої передачі: «{П}, {П}, я {П}, перевірка звʼязку, прийом». {П} — позивний (слово й необов’язковий номер), {Ч} — число чи код, {К} — команда зі словника. Фраза (між . ! ? ; /), що повністю відповідає шаблону, пишеться як у шаблоні: схожі слова виправляються, слово на місці позивного стає позивним зі словника, лише якщо почутий номер є в його словнику (без номера — лише майже точний збіг). Нічого не додається й не прибирається, числа не змінюються, назви зі словників і правильно почуті «прийом / прийнято / прийняв» не переписуються. Новий шаблон додається вимкненим: увімкніть, перевірте на еталонах і збережіть, якщо гірше — 0."],
+  role_patterns: ["Шаблони ролей", "Хто в передачі «кому», а хто «від». Діє перший шаблон згори, що описує всю передачу; новий рядок додається вгору. Якщо не підійшов жоден — усі позивні вважаються «кому». Місця: {Кому} — адресат (той самий позивний двічі підряд — теж одне місце), {Від} — відправник, {Від№} — відправник лише з номером, {Ч} — цифри, що не є номером позивного, «…» — будь-які слова й числа (позивні — лише ті, що вже на місцях шаблону), «*» — будь-що, позивні там без ролі, {Кому…} — будь-що, усі позивні там «кому». Решта — слова, як їх кажуть: «{Від}, посилку не отримав, …». «…», «*» і {Кому…} доходять лише до першого наступного слова: у «{Кому…} я … {Від} *» важить перше «я». Той самий позивний не буває і «кому», і «від». Текст шаблони не змінюють. Перевірка — на записах, де ви розмітили «кому / від»."],
   phrase_templates: ["Шаблони зворотів", "М’які шаблони: якщо почуте схоже на оборот із цього списку, воно пишеться як в обороті («посилку отримаф» → «посилку отримав»). Кожне слово має бути схожим, однослівні — лише в кінці фрази. Числа шаблони не змінюють, назви зі словників і форми звертання захищені. Окрім цього списку діють вбудовані правила: позивний перед номером пишеться як у словнику, якщо номер є в словнику; «на 109» на місці позивного, що починається на «на…», → позивний 109, лише з номером зі словника; зациклення одного слова скорочується до двох, крім «прийом»."],
   whisper_prompt: ["Підказка Whisper", "Лише для лабораторії (large-v3): фрази на початку підказки, по одній у рядку, так, як їх вимовляють: «дощ 42 42». Приймач (tiny) бере в підказку тільки коди доби."],
 };
-const EVALUATED = ["phrase_templates", "phrase_patterns", "callsign_aliases", "aliases", "blacklist", "short_garbage"];
+const EVALUATED = ["phrase_templates", "phrase_patterns", "role_patterns", "callsign_aliases", "aliases", "blacklist", "short_garbage"];
 
 const ran = new Set();   // автозапуск після вставки — один раз, не при кожному поверненні до списку
 // ---------- Перевірка на еталонах: повтор текстової обробки без збереження й без зупинки приймача ----------
@@ -33,7 +34,15 @@ function Evaluation({ type, entries, autorun }) {
   const open = id => navigate("recordings", { params: { q: id.slice(0, 8) } });
   return html`<section class="list-eval" aria-label="Перевірка на еталонах">
     <${JobButton} task=${task} class="ghost small-button" title="Як змінився б текст розмічених записів із цим списком (нічого не зберігається)">Перевірити на моїх еталонах<//>
-    <${JobStatus} task=${task} done=${r && html`
+    <${JobStatus} task=${task} done=${r && (r.roles ? html`
+      <p class=${`small eval-sum ${r.worse ? "bad-text" : r.better ? "ok-text" : ""}`}><b>${r.changed ? `Змінилися ролі у ${r.changed} — краще ${r.better}, гірше ${r.worse}` : "Ролі ніде не змінилися"}</b></p>
+      <p class="muted small">Розмічено ролей ${r.records} · «кому» як у розмітці ${r.before.recipient} → ${r.after.recipient} · «від» ${r.before.sender} → ${r.after.sender}</p>
+      ${r.examples.map(c => html`<div key=${c.id} class=${`eval-item ${c.delta > 0 ? "bad" : c.delta < 0 ? "ok" : ""}`}>
+        <button type="button" class="link-button small mono" onClick=${() => open(c.id)}>${c.id.slice(0, 8)}</button>
+        <span class="small">${c.delta > 0 ? " гірше" : c.delta < 0 ? " краще" : " так само"}</span>
+        <div class="small">${c.reference}</div><div class="small">було: ${c.before}</div><div class="small">стало: ${c.after}</div>
+        <div class="small muted">розмітка: ${c.labelled}${c.matched_patterns.length ? ` · шаблон: ${c.matched_patterns[0]}` : ""}</div>
+      </div>`)}` : html`
       <p class=${`small eval-sum ${r.worse ? "bad-text" : r.better ? "ok-text" : ""}`}><b>${r.changed ? `Змінилося фраз: ${r.changed} — краще ${r.better}, гірше ${r.worse}` : "Жодна фраза не змінилася"}</b></p>
       <p class="muted small">Мовлення ${r.records} · без мовлення ${r.before.non_speech_records || 0} · без правок ${r.before.no_edits} → ${r.after.no_edits} ·
         пропущено ${r.before.missed} → ${r.after.missed} · хибний текст ${r.before.false_text} → ${r.after.false_text}</p>
@@ -42,7 +51,7 @@ function Evaluation({ type, entries, autorun }) {
         <span class="small">${c.delta > 0 ? ` гірше на ${c.delta} сл.` : c.delta < 0 ? ` краще на ${-c.delta} сл.` : " так само"}</span>
         <div class="small">було: ${c.before}</div><div class="small">стало: ${c.after}</div><div class="small muted">еталон: ${c.reference}</div>
         ${c.matched_patterns?.length > 0 && html`<div class="small muted">Збіг шаблону: ${c.matched_patterns.join(" · ")}</div>`}
-      </div>`)}`} />
+      </div>`)}`)} />
   </section>`;
 }
 
@@ -137,7 +146,7 @@ export default function Texts({ params, active }) {
   const list = data.lists[type], [title, help] = TEXT_LISTS[type], draft = drafts[type];
   const rows = draft?.rows || buildRows(list.entries, list.entries);
   const setRows = fn => setDrafts(d => {
-    const current = d[type]?.rows || buildRows(list.entries, list.entries);
+    const current = d[type]?.rows || rows;   // ті самі ключі, що вже на екрані
     return { ...d, [type]: { ...d[type], rows: typeof fn === "function" ? fn(current) : fn, revision: d[type]?.revision ?? data.revision } };
   });
   const undo = draft?.undo !== undefined ? { label: "Прибрати вставлене", run: () => setDrafts(d => {
@@ -180,7 +189,8 @@ export default function Texts({ params, active }) {
   const entries = rows.map(r => ({ raw_line: r.raw.trim(), enabled: r.enabled })).filter(e => e.raw_line);
   return html`<${ListEditor} key=${type} lead=${html`<${ListPicker} items=${items} value=${type} onPick=${pick} />`}
     rows=${rows} setRows=${setRows} baseline=${list.entries} checkPath=${`${PATH}/${type}/check`} initialWarnings=${list.warnings || []}
-    addEnabled=${type !== "phrase_patterns"} onSave=${save} saveError=${errors[type]} undo=${undo} reveal=${draft?.reveal}
+    addEnabled=${type !== "phrase_patterns"} addFirst=${type === "role_patterns"}
+    slots=${type === "role_patterns" ? ROLE_SLOTS : type === "phrase_patterns" ? PHRASE_SLOTS : null} onSave=${save} saveError=${errors[type]} undo=${undo} reveal=${draft?.reveal}
     query=${draft?.query || ""} saveLabel=${draft?.saveLabel || "Зберегти"} spotNote=${draft?.spotNote}>
     ${EVALUATED.includes(type) ? html`<${Evaluation} key=${type} type=${type} entries=${entries} autorun=${draft?.autorun} />`
       : html`<p class="muted small">Вплив підказки на розпізнавання видно лише з нового аудіопрогону в лабораторії.</p>`}

@@ -159,6 +159,8 @@ class Match(NamedTuple):
     heard: str
     exact: bool
     partial: bool = False
+    start: int = -1      # позиція в to_items(): слово позивного
+    end: int = -1        # перша позиція після нього та його номера
 
 
 # Поріг схожості слова для словника команд, коли одразу після слова стоїть
@@ -307,7 +309,10 @@ class Callsigns:
         items = to_items(text)
         found, i = [], 0
         while i < len(items):
+            if found and found[-1].start < 0:
+                found[-1] = found[-1]._replace(start=start, end=i)
             kind, val = items[i]
+            start = i
             i += 1
             if kind != "word":
                 continue
@@ -363,6 +368,8 @@ class Callsigns:
                     name, num, score, used = anchored
                     found.append(Match(name, num, score, val, True))
                     i += used
+        if found and found[-1].start < 0:
+            found[-1] = found[-1]._replace(start=start, end=i)
         return found
 
 

@@ -249,6 +249,7 @@
 /shared/receiver_control.py
 /shared/recording_trace.py
 /shared/recordings.py
+/shared/role_patterns.py
 /shared/runtime_settings.py
 /shared/sqlite_connection.py
 /shared/suggestions.py

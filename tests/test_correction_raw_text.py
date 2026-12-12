@@ -34,6 +34,7 @@ def test_editor_draft_returns_whisper_original(tmp_path):
 def test_event_processor_registers_whisper_original():
     callsigns = Mock()
     callsigns.find.return_value = [("вишня", "700", 0)]
+    callsigns.matches.return_value = []
 
     commands = Mock()
     commands.find.return_value = []

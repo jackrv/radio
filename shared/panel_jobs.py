@@ -14,7 +14,7 @@ from shared.paths import place, root_of
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVE = ("queued", "running")
-LISTS = ("phrase_templates", "phrase_patterns", "callsign_aliases", "aliases", "blacklist", "short_garbage")
+LISTS = ("phrase_templates", "phrase_patterns", "role_patterns", "callsign_aliases", "aliases", "blacklist", "short_garbage")
 KEEP_FINISHED = 5   # завершених завдань кожного виду
 KINDS = ("impact", "evaluate", "suggestions", "backup", "archive_inventory", "archive_learning", "training_export", "sync_events")
 NON_CANCELLABLE = ("backup", "archive_learning", "training_export", "sync_events")

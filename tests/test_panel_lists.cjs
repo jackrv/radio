@@ -63,3 +63,12 @@ test('кнопка «У словник» дописує номер у рядок
   assert.equal(withCallsign(base, 'гама'), base);
   assert.deepEqual(withCallsign([on('дельта: *, 40-49')], 'дельта: 12').map(e => e.raw_line), ['дельта: * 12 40-49']);
 });
+
+test('пілюлі шаблонів: місця з рядка й вставка з пробілами', async () => {
+  const { pillParts, insertSlot, ROLE_SLOTS } = await load();
+  const parts = pillParts('{Від}, посилку не отримав, ...', ROLE_SLOTS);
+  assert.deepEqual(parts.map(p => p.slot ? p.slot[1] : p.text), ['Від', ', посилку не отримав, ', '…']);
+  assert.deepEqual(pillParts('{кому} {Хто}', ROLE_SLOTS).map(p => p.slot ? p.slot[1] : p.text), ['Кому', ' {Хто}']);
+  assert.deepEqual(insertSlot('посилку отримав', 0, 0, '{Від}'), { raw: '{Від} посилку отримав', caret: 6 });
+  assert.deepEqual(insertSlot('{Від} посилку', 13, 13, '…'), { raw: '{Від} посилку …', caret: 15 });
+});

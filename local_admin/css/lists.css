@@ -35,6 +35,22 @@
 .lr-row input.lr-line { height: 28px; min-height: 28px; padding: 2px 8px; border: 1px solid transparent; background: transparent; box-shadow: none; font-size: var(--fs-base); }
 .lr-row input.lr-line:hover { border-color: var(--border); }
 .lr-row input.lr-line:focus { border-color: rgba(184, 239, 134, .5); background: rgba(0, 0, 0, .18); }
+/* Місця шаблонів пілюлями: поза фокусом поверх поля, у фокусі — звичайний текст. */
+.lr-field { position: relative; min-width: 0; display: block; }
+.lr-field input.lr-line { width: 100%; }
+.lr-field input.lr-line:not(:focus) { color: transparent; caret-color: transparent; }
+.lr-pills { position: absolute; inset: 0; padding: 0 9px; display: flex; align-items: center; gap: 4px; pointer-events: none;
+  overflow: hidden; white-space: pre; font-size: var(--fs-base); }
+.lr-field input.lr-line:focus + .lr-pills { display: none; }
+.lr-row.off .lr-pills { opacity: .55; }
+.lr-pill { display: inline-flex; align-items: center; padding: 0 7px; min-height: 20px; border-radius: var(--r-pill); font-size: var(--fs-xs);
+  font-weight: 700; white-space: nowrap; color: var(--muted); background: rgba(255, 255, 255, .07); border: 1px solid transparent; }
+.lr-pill.to { color: var(--info); background: rgba(140, 196, 255, .13); }
+.lr-pill.from { color: var(--ok); background: rgba(127, 216, 164, .13); }
+.lr-pill.num { color: var(--warn); background: rgba(240, 196, 108, .12); }
+.lr-palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lr-palette .lr-pill { min-height: 26px; padding: 0 10px; cursor: pointer; font: inherit; font-size: var(--fs-sm); font-weight: 700; }
+.lr-palette .lr-pill:hover { border-color: currentColor; }
 .lr-badge { font-size: var(--fs-label); font-weight: 700; padding: 2px 7px; border-radius: var(--r-pill); color: var(--warn); background: rgba(240, 196, 108, .12); white-space: nowrap; }
 .lr-badge.saved { color: var(--ok); background: rgba(184, 239, 134, .12); }
 .lr-badge.temporary { color: var(--cyan); background: rgba(120, 210, 230, .12); }
@@ -73,6 +89,9 @@
   .lr-row { grid-template-columns: 26px 36px minmax(0, 1fr) 36px; }
   .lr-badge { grid-column: 3; grid-row: 2; justify-self: start; }
   .lr-row input.lr-line { height: 40px; font-size: var(--fs-lg); }
+  .lr-pills { font-size: var(--fs-lg); }
+  .lr-palette { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .lr-palette .lr-pill { min-height: 34px; }
   .lr-row .lr-remove { opacity: .7; width: 36px; height: 36px; }
 }
 

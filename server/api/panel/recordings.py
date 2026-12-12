@@ -37,7 +37,7 @@ def register(app, ctx):
     def suggest_roles(payload: RoleSuggestion, admin=Depends(actor)):
         """Позивні зі словника, знайдені в тексті оператора, — для швидкого вибору «кому / від».
 
-        Для двох різних позивних пропонуються й ролі (перший — кому, другий — від):
+        Ролі пропонуються за шаблонами ролей (як у приймачі), лише якщо шаблон підійшов:
         оператор вирішив, що зручність розмітки важливіша за незалежну оцінку ролей.
         """
         from shared.analyzer import fmt
@@ -52,37 +52,20 @@ def register(app, ctx):
             text = fmt([item])
             if text not in found:
                 found.append(text)
-        # Ролі підставляються за тим самим правилом, що й у приймачі, лише для однієї передачі:
-        # «я Х» — Х одразу «Від» (скільки б позивних не було), єдиний позивний перед «я» — «Кому»;
-        # без «я» — лише для двох різних позивних. Інакше оператор вирішує сам.
+        # Ролі підставляються за шаблонами ролей, як у приймачі, лише для однієї передачі.
         roles = None
         from shared.text_check import has_several_transmissions
         if items and payload.signal == "ptt":
             # Тангента — власна передача оператора: позивні тексту сигналу — «від».
             roles = {"recipient": None, "sender": ", ".join(found)}
         elif items and not has_several_transmissions(payload.text):
-            from shared.analyzer import _SELF, split_roles
-            to_found, from_found = split_roles(payload.text, callsigns)
-            if _SELF.search(payload.text) and len(from_found) == 1:
-                roles = {"recipient": fmt(to_found) if len(to_found) == 1 else None, "sender": fmt(from_found)}
-            elif len(items) == 2 and len(to_found) == 1 and len(from_found) == 1:
-                roles = {"recipient": fmt(to_found), "sender": fmt(from_found)}
-            elif len({fmt([i]) for i in items}) == 1:
-                # Один позивний і сталий зворот (за розміткою оператора 18.11.2026):
-                # «Клен 15, посилку отримав» — говорить сам Клен 15 → «від» (17 із 17 збігів);
-                # «Клен 15, прийнято, прийом» — відповідають Клену 15 → «кому».
-                from shared.text_metrics import metric_words
-                from shared.analyzer import _header_callsigns
-                words, name = " ".join(metric_words(payload.text)), fmt(items[:1])
-                header = _header_callsigns(payload.text, callsigns)
-                if header.found == items and header.message_digits and header.names == 1:
-                    # «Клен 15, 47 83, прийом» — сам називає код доби → «від» (як у приймачі, split_roles);
-                    # двічі названий «Клен 15, Клен 15, 47 83» — виклик → оператор вирішує сам.
-                    roles = {"recipient": None, "sender": name}
-                elif "посилку отримав" in words:
-                    roles = {"recipient": None, "sender": name}
-                elif re.search(r"(?<!\w)прийнято(?!\w)", words):
-                    roles = {"recipient": name, "sender": None}
+            # Шаблони ролей, як у приймачі; без збігу шаблону оператор вирішує сам.
+            from shared.role_patterns import match_roles
+            to_found, from_found, pattern = match_roles(payload.text, callsigns)
+            recipient = fmt(to_found) if len(to_found) == 1 else None
+            sender = fmt(from_found) if len(from_found) == 1 else None
+            if pattern is not None and (recipient or sender):
+                roles = {"recipient": recipient, "sender": sender}
         return {"callsigns": found, "roles": roles}
 
     @app.post("/api/text-check")

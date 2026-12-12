@@ -1,6 +1,5 @@
 import math
 import re
-from typing import NamedTuple
 
 from shared.callsigns import FOLD, basic_normalize, normalize, to_items, dictionary_address_forms
 
@@ -136,33 +135,6 @@ def is_bare_callsign(text: str, cs_found, callsigns) -> bool:
 _SELF = re.compile(r"(?<![\w’'ʼ`])я(?![\w’'ʼ`])", re.IGNORECASE)
 
 
-class _Header(NamedTuple):
-    found: list          # позивні заголовка
-    message_digits: bool # одразу за позивними — цифри повідомлення
-    names: int           # скільки разів у заголовку названо позивний
-    rest: list           # слова після заголовка
-
-
-def _header_callsigns(text, callsigns):
-    """Позивні на самому початку фрази, до першого слова, що не є позивним.
-
-    Кома між групами зберігається: «56, 17, 76» — три групи, а не одне число.
-    """
-    items = to_items(text)
-    end = 0
-    while end < len(items) and (items[end][0] == "num" or callsigns.name_of(items[end][1])):
-        end += 1
-    header = lambda n: callsigns.find(", ".join(value for _, value in items[:n]))
-    found = header(end)
-    message_digits = end > 0 and items[end - 1][0] == "num" and header(end - 1) == found
-    names = sum(kind == "word" for kind, _ in items[:end])
-    return _Header(found, message_digits, names, [value for kind, value in items[end:] if kind == "word"])
-
-
-# Обороти, які каже відправник про себе: «О, посилку отримав», «О, посилку не отримав», «О, прийняв».
-_SENDER_PHRASES = (("посилку", "отримав"), ("посилку", "не", "отримав"), ("прийняв",))
-
-
 def confident_roles(text, to_found, from_found, callsigns):
     """Ролі з тексту Whisper без сумнівних позивних без номера.
 
@@ -198,45 +170,10 @@ def confident_roles(text, to_found, from_found, callsigns):
 
 
 def split_roles(text: str, callsigns):
-    """Разделяет найденные позывные на адресата и отправителя.
-
-    З «я»: усе до «я» — адресати, перший позивний після — відправник.
-
-    Без «я» (за розміткою оператора в архіві):
-
-    - «К, (К,) О, текст» — рівно два різні позивні підряд на початку, у другого
-      є номер, далі слова, а не цифри, і більше жодного позивного у фразі:
-      перший — адресат, другий — відправник;
-    - один позивний, названий один раз, і одразу цифри: «О, 53 16, прийом» —
-      відправник (двічі названий «К, К, 53 19» — адресат за протоколом);
-    - один позивний і «посилку (не) отримав» або «прийняв» — відправник;
-    - решта — адресати без відправника: «П, прийнято, прийом», кілька
-      адресатів підряд, «К1, К2, 17 76» (частіше розсилка), злиті передачі.
-    """
-    # Ділимо сам текст, а не слова без розділових знаків: інакше «я дуб 700, 39 64»
-    # злилося б у «700 39 64» -> одне число 7003964 і відправника не знайшлося б.
-    marker = _SELF.search(text)
-    if marker:
-        to_found = callsigns.find(text[:marker.start()])
-        from_found = callsigns.find(text[marker.end():])[:1]
-        return to_found, from_found
-
-    found = callsigns.find(text)
-    if len(found) == 2:
-        header = _header_callsigns(text, callsigns)
-        # «К1, К2, 17 76» — частіше розсилка двом адресатам, ніж «К, О»: ролі не вгадуємо.
-        # Позивний без номера Whisper часто вигадує з підказки («…, вишня, …»):
-        # відправником стає лише позивний із номером.
-        if header.found == found and not header.message_digits and found[1][1]:
-            return found[:1], found[1:]
-    elif len(found) == 1:
-        header = _header_callsigns(text, callsigns)
-        if header.found == found:
-            if header.message_digits and header.names == 1:
-                return [], found
-            if any(tuple(header.rest[:len(p)]) == p for p in _SENDER_PHRASES):
-                return [], found
-    return found, []
+    """Адресати й відправник за шаблонами ролей (shared/role_patterns.py, список у панелі)."""
+    from shared.role_patterns import match_roles
+    to_found, from_found, _ = match_roles(text, callsigns)
+    return to_found, from_found
 
 
 def correction_is_safe(

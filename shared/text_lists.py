@@ -10,7 +10,9 @@
 - phrase_templates — обороти м’яких шаблонів («посилку отримав»): схоже на них
   почуте пишеться як в обороті (shared/template_text.py);
 - phrase_patterns — шаблони цілих фраз («{П}, я {П}, перевірка звʼязку, прийом»):
-  фраза, що повністю їм відповідає, пишеться як у шаблоні (shared/phrase_patterns.py).
+  фраза, що повністю їм відповідає, пишеться як у шаблоні (shared/phrase_patterns.py);
+- role_patterns — шаблони ролей («{Кому}, {Від№}, …»): хто в передачі «кому»,
+  а хто «від» (shared/role_patterns.py).
 
 Початкові значення беруться з коду (config.py, shared/callsigns.py) один раз — під
 час першого створення таблиць. Далі джерело правди — SQLite; редагування лише
@@ -26,9 +28,9 @@ from shared.callsigns import Callsigns, NUMBER_WORDS, basic_normalize, configure
 from shared.sqlite_connection import get_db
 
 LIST_TYPES = ("blacklist", "short_garbage", "aliases", "callsign_aliases", "whisper_prompt", "phrase_templates",
-              "phrase_patterns")
+              "phrase_patterns", "role_patterns")
 # Списки, що з’явилися пізніше за першу базу: заповнюються початковими значеннями один раз.
-LATER_LISTS = ("phrase_templates", "phrase_patterns")
+LATER_LISTS = ("phrase_templates", "phrase_patterns", "role_patterns")
 MAX_PATTERN_LINE = 200
 MAX_TEMPLATE_WORDS = 6
 DISABLED_PREFIX = "#"
@@ -166,6 +168,22 @@ def parse(list_type, lines):
             elif _has_number(value):
                 errors.append(f"Рядок {number}: фраза з числом може бути справжнім повідомленням")
             elif value not in result:
+                result.append(value)
+        return result, errors
+
+    if list_type == "role_patterns":
+        from shared.role_patterns import parse_role_pattern
+        result = []
+        for number, line in lines:
+            value = " ".join(line.split())
+            try:
+                if len(value) > MAX_PATTERN_LINE:
+                    raise ValueError(f"довше за {MAX_PATTERN_LINE} символів")
+                parse_role_pattern(value)
+            except ValueError as exc:
+                errors.append(f"Рядок {number}: {exc}")
+                continue
+            if value not in result:
                 result.append(value)
         return result, errors
 
@@ -327,6 +345,13 @@ def check_against_dictionaries(db, list_type, parsed):
             for variant in variants:
                 if variant in names:
                     errors.append(f"«{variant}» — правильне словникове ім’я, його не можна переписувати")
+    elif list_type == "role_patterns":
+        from shared.role_patterns import _fold, parse_role_pattern
+        folded = {_fold(name) for name in names}
+        for value in parsed:
+            hit = [e[1] for e in parse_role_pattern(value) if e[0] == "W" and e[1] in folded]
+            if hit:
+                errors.append(f"«{value}»: «{hit[0]}» — назва зі словника; позначте її місцем {{Кому}} чи {{Від}}")
     elif list_type == "phrase_patterns":
         from shared.phrase_patterns import parse_pattern
         for value in parsed:
@@ -477,6 +502,8 @@ def _configure_templates(values):
     from shared.template_text import configure_phrases
     configure_phrases(values.get("phrase_templates", ()))
     configure_patterns(values.get("phrase_patterns", ()))
+    from shared.role_patterns import configure_roles
+    configure_roles(values.get("role_patterns", ()))
 
 
 class LiveTextLists:

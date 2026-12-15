@@ -192,7 +192,13 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         preview = create_app(db_path,bot_token)
         def make_identity(selected):
             def identity():
-                return {"user_id":actor(),"role":selected,"_preview":True}
+                # Перегляд Mini App — від імені справжнього адміністратора Telegram (особисті режими тощо).
+                with get_db(db_path) as db:
+                    row = db.execute("SELECT user_id FROM telegram_users WHERE role='admin' AND enabled=1 "
+                                     "ORDER BY user_id LIMIT 1").fetchone()
+                if not row:
+                    raise HTTPException(409,"Перегляд Mini App — після першого адміністратора Telegram (Майстер → Telegram)")
+                return {"user_id":row[0],"role":selected,"_preview":True}
             return identity
         preview.dependency_overrides[preview.state.current_user] = make_identity(role)
 

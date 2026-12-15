@@ -7,6 +7,7 @@ import { refresh, useResource } from "../store.js";
 import { ActionButton, ArmedButton, Chip, Meter, Panel, Row } from "../ui.js";
 import { Icon } from "../icons.js";
 import { AudioSettings } from "./system.js";
+import { ModelLibrary } from "../models.js";
 
 const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", model: "wave", telegram: "telegram", sound: "wave" };
 const STATE = {
@@ -60,15 +61,20 @@ function TelegramSetup({ step }) {
     </div>
     ${bot && html`<p class="small ok-text">Бот знайдено: <b>@${bot.username}</b>${bot.name ? ` · ${bot.name}` : ""}</p>
       <${ActionButton} busyText="Зберігаю…" onClick=${() => request("/api/setup/telegram/token", "POST", { token })
-        .then(r => { setToken(""); refresh("/api/setup"); if (!r.restarted) throw new Error("Токен збережено. Перезапустіть службу розпізнавання, щоб бот запрацював"); })}>Зберегти й запустити бота<//>`}
+        .then(r => { setToken(""); refresh("/api/setup"); if (!r.restarted) throw new Error("Токен збережено, але бот не перезапустився: на Pi — sudo systemctl restart radio345-bot (служби немає — sudo sh deploy/hub/install.sh --units)"); })}>Зберегти й запустити бота<//>`}
   </div>`;
+  // Головна дія — сама кнопка-посилання в Telegram; нове посилання — дрібна вторинна дія.
   if (!hasAdmin) return html`<div class="setup-action" style="padding:2px 12px 6px">
-    ${link ? html`<p class="small">Відкрийте бота й натисніть <b>Start</b> — ви станете адміністратором:${" "}
-        <a href=${link.link} target="_blank" rel="noopener"><b>@${link.username}</b></a></p>
-        <p class="muted small">Посилання одноразове й діє 15 хвилин. Не пересилайте його: хто прийде за ним першим, той і адміністратор.</p>`
-      : html`<p class="muted small">Бот працює. Залишилося стати його адміністратором.</p>`}
-    <${ActionButton} class=${link ? "ghost" : ""} busyText="Готую посилання…"
-      onClick=${() => request("/api/setup/telegram/claim", "POST").then(setLink)}>${link ? "Нове посилання" : "Отримати посилання"}<//>
+    ${link ? html`<p class="small">Натисніть кнопку: відкриється бот @${link.username}, у ньому — <b>Start</b>, і ви адміністратор.
+        Писати <code>/start</code> вручну не треба: у посиланні одноразовий код.</p>
+      <div class="stat-row" style="align-items:center">
+        <a class="button" href=${link.link} target="_blank" rel="noopener">Відкрити @${link.username} у Telegram</a>
+        <button type="button" class="link-button" style="margin:0"
+          onClick=${() => request("/api/setup/telegram/claim", "POST").then(setLink)}>нове посилання</button>
+      </div>
+      <p class="muted small">Діє 15 хвилин, лише один раз. Не пересилайте: хто прийде першим, той і адміністратор.</p>`
+    : html`<p class="muted small">Бот працює. Залишилося стати його адміністратором.</p>
+      <${ActionButton} busyText="Готую посилання…" onClick=${() => request("/api/setup/telegram/claim", "POST").then(setLink)}>Стати адміністратором бота<//>`}
   </div>`;
   return null;
 }
@@ -154,37 +160,6 @@ async function post(path, body) {
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
   return data;
 }
-const MODEL_FILES = ["model.bin", "config.json", "tokenizer.json", "vocabulary.json", "vocabulary.txt", "preprocessor_config.json", "VERSION"];
-function ModelSetup() {
-  const [files, setFiles] = useState([]);
-  const [done, setDone] = useState(null);
-  const [progress, setProgress] = useState("");
-  const picker = useRef(null);
-  if (done) return html`<p class="ok-text small" style="padding:2px 12px 6px">Модель ${done.version || ""} на місці, розпізнавання перезапущено.</p>`;
-  const send = async () => {
-    await post("/api/setup/model/begin");
-    for (const [i, file] of files.entries()) {
-      setProgress(`${i + 1} з ${files.length}: ${file.name}`);
-      await post(`/api/setup/model/file/${encodeURIComponent(file.name)}`, file);
-    }
-    setProgress("");
-    setDone(await post("/api/setup/model/apply"));
-    refresh("/api/setup");
-  };
-  const size = files.reduce((n, f) => n + f.size, 0);
-  return html`<div class="setup-action" style="padding:2px 12px 6px">
-    <p class="small">Модель навчена на вашому ефірі, тож її немає в образі. Оберіть теку <code>whisper-tiny</code> зі старої Pi чи Mac:
-      <code>.local-data/models/whisper-tiny</code> (на Mac приховані теки показує <b>Cmd+Shift+.</b>).</p>
-    <div class="stat-row" style="align-items:center">
-      <input ref=${picker} type="file" webkitdirectory multiple hidden
-        onChange=${e => setFiles([...e.currentTarget.files].filter(f => MODEL_FILES.includes(f.name)))} />
-      <button type="button" class="ghost small-button" onClick=${() => picker.current?.click()}>${files.length ? "Інша тека…" : "Вибрати теку моделі…"}</button>
-      ${files.length > 0 && html`<${ActionButton} class="ghost" busyText=${progress || "Переношу…"}
-        onClick=${send}>Перенести ${files.length} файлів, ${Math.round(size / 1048576)} МБ<//>`}
-    </div>
-  </div>`;
-}
-
 function Step({ step, index, mode }) {
   const [tone, label] = STATE[step.state] || STATE.unknown;
   // Після входу той самий рядок дає посилання на панель: без нього на сторінці налаштування далі нічого робити.
@@ -196,7 +171,7 @@ function Step({ step, index, mode }) {
   ${action && html`<${TailscaleLogin} />`}
   ${mode !== "setup" && step.id === "telegram" && step.state !== "done" && html`<${TelegramSetup} step=${step} />`}
   ${mode !== "setup" && step.id === "database" && step.state === "todo" && html`<${DatabaseSetup} />`}
-  ${mode !== "setup" && step.id === "model" && step.state === "todo" && html`<${ModelSetup} />`}
+  ${mode !== "setup" && step.id === "model" && step.state === "todo" && html`<div class="setup-action" style="padding:2px 12px 6px"><${ModelLibrary} hint /></div>`}
   ${mode !== "setup" && step.id === "sound" && step.state !== "skip" && html`<${SoundSetup} open=${step.state !== "done"} />`}`;
 }
 

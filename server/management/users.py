@@ -279,6 +279,22 @@ def write_tailscale_link(db_path, actor_id, tailscale_id, user_id, expected_vers
     return {"saved": True}
 
 
+def link_tailnet_owner(db_path, user_id):
+    """Перший адміністратор із майстра — це власник Pi: зв’язати його профіль Tailscale, якщо зв’язку ще немає."""
+    _valid_id(user_id)
+    owner = next(((uid, p) for uid, p in (_tailnet_profiles() or {}).items() if p[2]), None)
+    if owner is None:
+        return False
+    tailscale_id, (login, name, _) = owner
+    with get_db(db_path) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS tailscale_user_links (
+            tailscale_id TEXT PRIMARY KEY, login TEXT NOT NULL, name TEXT NOT NULL,
+            user_id INTEGER NOT NULL REFERENCES telegram_users(user_id)
+        )""")
+        return db.execute("INSERT OR IGNORE INTO tailscale_user_links (tailscale_id, login, name, user_id) VALUES (?, ?, ?, ?)",
+                          (tailscale_id, login, name, user_id)).rowcount == 1
+
+
 def write_tailscale_listener(db_path, actor_id, tailscale_id, enabled, expected_version):
     if not _TAILSCALE_ID.fullmatch(tailscale_id):
         raise ValueError("Некоректний ID Tailscale")

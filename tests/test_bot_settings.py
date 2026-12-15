@@ -54,8 +54,12 @@ def test_get_me_errors_do_not_leak_token():
     assert TOKEN not in err.value.detail and "не прийняв" in err.value.detail
 
 
-def test_bot_start_with_code_makes_first_admin(tmp_path):
+def test_bot_start_with_code_makes_first_admin(tmp_path, monkeypatch):
     from server.telegram_access import AccessMixin
+    from server.management import users
+    monkeypatch.setattr(users, "_tailnet_profiles", lambda: {
+        "9007199254740991": ("owner@example.invalid", "Синтетичний власник", True),
+        "9007199254740992": ("guest@example.invalid", "Синтетичний гість", False)})
     db = tmp_path / "events.db"
     init_users_db(db)
     code = b.new_claim(db)
@@ -73,3 +77,9 @@ def test_bot_start_with_code_makes_first_admin(tmp_path):
     assert "адміністратор" in sent[-1]
     from shared.user_store import has_active_admin
     assert has_active_admin(db)
+    from shared.sqlite_connection import get_db
+    with get_db(db) as conn:
+        links = conn.execute("SELECT tailscale_id, user_id FROM tailscale_user_links").fetchall()
+    conn.close()
+    assert links == [("9007199254740991", 777)], "власник Pi сам зв’язаний з першим адміністратором"
+    assert not users.link_tailnet_owner(db, 778), "наявний зв’язок не перезаписується"

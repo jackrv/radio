@@ -63,6 +63,7 @@
 /local_admin/js/lists/lines.js
 /local_admin/js/main.js
 /local_admin/js/media.js
+/local_admin/js/models.js
 /local_admin/js/onair.js
 /local_admin/js/page.js
 /local_admin/js/pages/activity.js
@@ -230,7 +231,7 @@
 /shared/mention_selection.py
 /shared/miniapp_correction_editor.py
 /shared/mixer.py
-/shared/model_import.py
+/shared/model_library.py
 /shared/move_data.py
 /shared/noise_candidates.py
 /shared/panel_jobs.py

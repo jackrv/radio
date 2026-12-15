@@ -71,6 +71,11 @@ class AccessMixin:
             from shared.bot_settings import claim_admin
             if claim_admin(self.db_path, sender["id"], words[1]):
                 self.log.info("Перший адміністратор зареєстрований через майстер")
+                try:
+                    from server.management.users import link_tailnet_owner
+                    link_tailnet_owner(self.db_path, sender["id"])
+                except Exception:
+                    self.log.warning("Не вдалося зв’язати адміністратора з профілем Tailscale власника", exc_info=True)
                 reply("✅ Ви — адміністратор Radio 345. Запити на доступ нових користувачів надходитимуть сюди.",
                       reply_markup=self._access_markup(user_chat))
                 return True

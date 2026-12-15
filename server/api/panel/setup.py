@@ -142,36 +142,72 @@ def register(app, ctx):
                 except FileNotFoundError:
                     pass
 
-    # Крок «Модель»: тека whisper-tiny з браузера, файл за файлом; модель приватна — її немає ні в git, ні в образі.
+    # Моделі розпізнавання: чинна, бібліотека, стандартна з образу; нова — одним архівом .zip/.tar.gz.
     def model_dir():
         import config
         return config.TINY_MODEL_DIR
 
-    @app.post("/api/setup/model/begin", status_code=204)
-    def model_begin(admin=Depends(ctx.actor)):
-        from shared.model_import import begin
-        begin(model_dir())
-
-    @app.post("/api/setup/model/file/{name}", status_code=204)
-    async def model_file(name: str, request: Request, admin=Depends(ctx.actor)):
-        from shared.model_import import MAX_FILE_BYTES, ModelRefused, target
+    def refused(call, *args, **kwargs):
+        from shared.model_library import ModelRefused
         try:
-            path = target(model_dir(), name)
+            return call(*args, **kwargs)
         except ModelRefused as exc:
             raise HTTPException(422, str(exc)) from None
-        size = 0
-        with open(path, "wb") as out:
-            async for chunk in request.stream():
-                size += len(chunk)
-                if size > MAX_FILE_BYTES:
-                    raise HTTPException(413, f"{name} завеликий")
-                out.write(chunk)
 
-    @app.post("/api/setup/model/apply")
-    def model_apply(admin=Depends(ctx.actor)):
-        from shared.model_import import ModelRefused, apply
+    @app.get("/api/models")
+    def models_list(admin=Depends(ctx.actor)):
+        from shared.model_library import models
+        return {"models": models(model_dir())}
+
+    @app.post("/api/models")
+    async def models_add(request: Request, admin=Depends(ctx.actor)):
+        import os
+        import tempfile
+        from starlette.concurrency import run_in_threadpool
+        from shared.model_library import add_archive, library
+        folder = library(model_dir())
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, temp = tempfile.mkstemp(prefix=".archive-", dir=folder)
+        try:
+            size = 0
+            with os.fdopen(fd, "wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > MAX_IMPORT_BYTES:
+                        raise HTTPException(413, "Архів завеликий (понад 2 ГБ)")
+                    out.write(chunk)
+            if not size:
+                raise HTTPException(400, "Файл порожній")
+            return await run_in_threadpool(refused, add_archive, model_dir(), temp)
+        finally:
+            os.unlink(temp)
+
+    @app.post("/api/models/{entry_id}/activate")
+    def models_activate(entry_id: str, admin=Depends(ctx.actor)):
+        from shared.model_library import activate
         stop, start = systemd_units()
+        return refused(activate, model_dir(), entry_id, stop_units=stop, start_units=start)
+
+    @app.delete("/api/models/{entry_id}", status_code=204)
+    def models_remove(entry_id: str, admin=Depends(ctx.actor)):
+        from shared.model_library import remove
+        refused(remove, model_dir(), entry_id)
+
+    @app.get("/api/models/{entry_id}/download")
+    def models_download(entry_id: str, admin=Depends(ctx.actor)):
+        import os
+        import tempfile
+        from fastapi.responses import FileResponse
+        from starlette.background import BackgroundTask
+        from shared.model_library import library, zip_to
+        folder = library(model_dir())
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, temp = tempfile.mkstemp(prefix=".download-", suffix=".zip", dir=folder)
+        os.close(fd)
         try:
-            return apply(model_dir(), stop_units=stop, start_units=start)
-        except ModelRefused as exc:
-            raise HTTPException(422, str(exc)) from None
+            version = refused(zip_to, model_dir(), entry_id, temp)
+        except BaseException:
+            os.unlink(temp)
+            raise
+        name = f"whisper-tiny-{version or 'model'}.zip"
+        return FileResponse(temp, media_type="application/zip", filename=name, background=BackgroundTask(os.unlink, temp))

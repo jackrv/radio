@@ -13,6 +13,12 @@ from server.api.local_dashboard import create_dashboard
 from server.management import users as user_management
 user_management._tailnet_profiles = lambda: {"9007199254740999": ("listener@example.invalid", "Синтетичний слухач", False)}
 root=Path(sys.argv[1]);db=root/'events.db'
+import config;from shared import model_library
+# Моделі — синтетичні в тимчасовій теці: справжня .local-models не читається й не переноситься.
+config.TINY_MODEL_DIR=root/'models'/'whisper-tiny';model_library.SEED=root/'seed'
+for _d,_v in ((config.TINY_MODEL_DIR,'v9'),(root/'seed','stock')):
+ _d.mkdir(parents=True);(_d/'model.bin').write_bytes(b'\0'*(model_library.MIN_MODEL_BYTES+1));(_d/'VERSION').write_text(_v)
+ for _n in ('config.json','tokenizer.json','vocabulary.json'):(_d/_n).write_text('{}')
 init_db(db);init_events(db);init_users_db(db);bootstrap_admin(db,1001)
 create_user(db,1001,2002)
 code=android_enrollment.issue(db,1001)

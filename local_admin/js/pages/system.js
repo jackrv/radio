@@ -8,6 +8,7 @@ import { put, refresh, resource, useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { ActionButton, ArmedButton, Chip, Dot, Meter, Panel, Pending, Row, StatTile, note } from "../ui.js";
 import { Icon } from "../icons.js";
+import { ModelLibrary } from "../models.js";
 import { ago, fix, now, num, sleep, stamp, storageSize } from "../format.js";
 
 const DEVICES = "/api/devices";
@@ -317,6 +318,9 @@ function ModelsPanel({ data, launcher }) {
     <div class="stat-row">
       <${StatTile} main label="Розпізнавання мови" value=${whisper.value} extra=${whisper.extra} tone=${whisper.tone} />
     </div>
+    <details class="apron-details"><summary>Моделі на пристрої: вибрати, додати, перенести</summary>
+      <${ModelLibrary} />
+    </details>
     <div class="rows compact">
       ${upRow("wave", "Розпізнавання", "фрази з ефіру стають текстом", asrTone, html`<${Chip} tone=${asrTone}>${asr}<//>`)}
       ${upRow("disk", "Пропущений звук", "за цю сесію приймача", frames || segments ? "bad" : "ok",

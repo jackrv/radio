@@ -115,6 +115,7 @@ def test_fresh_pi_panel_works_before_first_admin(tmp_path):
         assert client.post("/session", json={"token": key}, headers={"Origin": origin}).status_code == 204
         assert client.get("/api/setup").status_code == 200, "таблиці користувачів ще немає"
         init_users_db(db)
+        assert client.get("/preview/admin/api/notifications/mode").status_code == 409, "перегляд Mini App — лише з адміністратором Telegram"
         assert client.get("/api/setup").status_code == 200, "адміністратора ще немає"
         from shared.dictionary_store import init_db as init_dictionaries
         init_dictionaries(db)

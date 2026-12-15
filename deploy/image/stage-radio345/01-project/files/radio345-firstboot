@@ -24,6 +24,12 @@ if [ ! -x .venv/bin/python ]; then
 	sudo -u "$user" -H .venv/bin/pip install -q --no-index --find-links "$SEED/wheels" \
 		-r deploy/requirements/hub.txt
 fi
+# Стандартна модель з образу, якщо своєї ще немає (свою переносить крок «Модель» майстра).
+model=$(sudo -u "$user" -H .venv/bin/python -c 'import config; print(config.TINY_MODEL_DIR)')
+if [ ! -f "$model/model.bin" ] && [ -d "$SEED/whisper-tiny" ]; then
+	sudo -u "$user" mkdir -p "$(dirname "$model")"
+	sudo -u "$user" cp -R "$SEED/whisper-tiny" "$model"
+fi
 commit=$(sudo -u "$user" git rev-parse HEAD)
 sudo -u "$user" -H .venv/bin/python -c 'import sys; from shared.paths import place; open(place(".", ".local-commit"), "w").write(sys.argv[1] + "\n")' "$commit"
 

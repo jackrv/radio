@@ -1,5 +1,5 @@
 #!/bin/bash -e
-# Проєкт в образі: git-копія GitHub (лише файли профілю pi) і пакети Python для .venv.
+# Проєкт в образі: git-копія GitHub (лише файли профілю pi), пакети Python для .venv і стандартна whisper-tiny.
 # У домашню теку користувача її переносить radio345-firstboot під час першого ввімкнення.
 REPO=https://github.com/jackrv/radio.git
 
@@ -22,6 +22,9 @@ python3 -m venv /tmp/radio345-venv
 /tmp/radio345-venv/bin/pip wheel -q -w "\$seed/wheels" -r deploy/requirements/hub.txt
 rm -rf /tmp/radio345-venv
 EOF
+
+install -d -m 755 "${ROOTFS_DIR}/usr/local/share/radio345/whisper-tiny"
+install -m 644 files/whisper-tiny/* "${ROOTFS_DIR}/usr/local/share/radio345/whisper-tiny/"
 
 install -m 755 files/radio345-firstboot "${ROOTFS_DIR}/usr/local/sbin/radio345-firstboot"
 install -m 644 files/radio345-firstboot.service "${ROOTFS_DIR}/etc/systemd/system/radio345-firstboot.service"

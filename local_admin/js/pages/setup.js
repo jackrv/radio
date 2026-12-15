@@ -8,7 +8,7 @@ import { ActionButton, ArmedButton, Chip, Meter, Panel, Row } from "../ui.js";
 import { Icon } from "../icons.js";
 import { AudioSettings } from "./system.js";
 
-const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", telegram: "telegram", sound: "wave" };
+const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", model: "wave", telegram: "telegram", sound: "wave" };
 const STATE = {
   done: ["ok", "готово"], todo: ["warn", "потрібно"], skip: ["", "не для цього пристрою"], unknown: ["bad", "невідомо"],
 };
@@ -20,7 +20,10 @@ function TailscaleLogin() {
   useEffect(() => { poll(); const id = setInterval(poll, 3000); return () => clearInterval(id); }, []);
   if (t?.panel_url) return html`<p class="ok-text small">Tailscale підключено. Далі — у панелі:${" "}
     <a href=${t.panel_url}><b>відкрити панель</b></a>. Збережіть посилання: у ньому ключ доступу.</p>`;
-  if (t?.state === "Running") return html`<p class="muted small">Tailscale підключено. Посилання на панель — на пристрої, з якого натиснули «Підключити».</p>`;
+  if (t?.state === "Running") return html`<div class="setup-action" style="padding:2px 12px 6px"><p class="small">Tailscale підключено.
+    Посилання на панель з ключем показано там, де натиснули «Підключити». Інакше — з Mac у терміналі:
+    <code>ssh ${"<користувач>"}@${location.hostname} 'cd ~/radio345-hub && ./r345 link'</code> і в посиланні замініть
+    <code>127.0.0.1</code> на <code>${t.name || "адресу Pi в Tailscale"}</code>.</p></div>`;
   return html`<div class="setup-action" style="padding:2px 12px 6px">
     ${t?.auth_url ? html`<p class="small">Увійдіть в обліковий запис Tailscale:${" "}
         <a href=${t.auth_url} target="_blank" rel="noopener"><b>${t.auth_url}</b></a></p>
@@ -142,9 +145,50 @@ function DatabaseSetup() {
   </div>`;
 }
 
+// Крок «Модель»: тека whisper-tiny (з Mac — .local-data/models/whisper-tiny, приховану теку показує Cmd+Shift+.).
+// Файли йдуть по одному; сервер перевіряє набір, зберігає попередню модель і перезапускає розпізнавання.
+async function post(path, body) {
+  const response = await fetch(path, { method: "POST", body, credentials: "same-origin",
+    headers: body ? { "Content-Type": "application/octet-stream" } : {} });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
+  return data;
+}
+const MODEL_FILES = ["model.bin", "config.json", "tokenizer.json", "vocabulary.json", "vocabulary.txt", "preprocessor_config.json", "VERSION"];
+function ModelSetup() {
+  const [files, setFiles] = useState([]);
+  const [done, setDone] = useState(null);
+  const [progress, setProgress] = useState("");
+  const picker = useRef(null);
+  if (done) return html`<p class="ok-text small" style="padding:2px 12px 6px">Модель ${done.version || ""} на місці, розпізнавання перезапущено.</p>`;
+  const send = async () => {
+    await post("/api/setup/model/begin");
+    for (const [i, file] of files.entries()) {
+      setProgress(`${i + 1} з ${files.length}: ${file.name}`);
+      await post(`/api/setup/model/file/${encodeURIComponent(file.name)}`, file);
+    }
+    setProgress("");
+    setDone(await post("/api/setup/model/apply"));
+    refresh("/api/setup");
+  };
+  const size = files.reduce((n, f) => n + f.size, 0);
+  return html`<div class="setup-action" style="padding:2px 12px 6px">
+    <p class="small">Модель навчена на вашому ефірі, тож її немає в образі. Оберіть теку <code>whisper-tiny</code> зі старої Pi чи Mac:
+      <code>.local-data/models/whisper-tiny</code> (на Mac приховані теки показує <b>Cmd+Shift+.</b>).</p>
+    <div class="stat-row" style="align-items:center">
+      <input ref=${picker} type="file" webkitdirectory multiple hidden
+        onChange=${e => setFiles([...e.currentTarget.files].filter(f => MODEL_FILES.includes(f.name)))} />
+      <button type="button" class="ghost small-button" onClick=${() => picker.current?.click()}>${files.length ? "Інша тека…" : "Вибрати теку моделі…"}</button>
+      ${files.length > 0 && html`<${ActionButton} class="ghost" busyText=${progress || "Переношу…"}
+        onClick=${send}>Перенести ${files.length} файлів, ${Math.round(size / 1048576)} МБ<//>`}
+    </div>
+  </div>`;
+}
+
 function Step({ step, index, mode }) {
   const [tone, label] = STATE[step.state] || STATE.unknown;
-  const action = mode === "setup" && step.id === "tailscale" && step.state !== "done";
+  // Після входу той самий рядок дає посилання на панель: без нього на сторінці налаштування далі нічого робити.
+  const action = mode === "setup" && step.id === "tailscale";
   return html`<${Row} tone=${tone} icon=${html`<${Icon} name=${ICONS[step.id] || "check"} size=${18} />`}
     title=${`${index + 1}. ${step.title}`} text=${step.summary}>
     <${Chip} tone=${tone}>${label}<//>
@@ -152,6 +196,7 @@ function Step({ step, index, mode }) {
   ${action && html`<${TailscaleLogin} />`}
   ${mode !== "setup" && step.id === "telegram" && step.state !== "done" && html`<${TelegramSetup} step=${step} />`}
   ${mode !== "setup" && step.id === "database" && step.state === "todo" && html`<${DatabaseSetup} />`}
+  ${mode !== "setup" && step.id === "model" && step.state === "todo" && html`<${ModelSetup} />`}
   ${mode !== "setup" && step.id === "sound" && step.state !== "skip" && html`<${SoundSetup} open=${step.state !== "done"} />`}`;
 }
 

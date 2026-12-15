@@ -92,6 +92,23 @@ def database_step(db_path):
     return step("database", "База", DONE, f"Словник: {entries}, подій: {events}", entries=entries, events=events)
 
 
+def model_step(model_dir=None):
+    """Модель розпізнавання (тека whisper-tiny): не в git і не в образі — переноситься з Mac чи старої Pi."""
+    if model_dir is None:
+        import config
+        model_dir = config.TINY_MODEL_DIR
+    path = Path(model_dir)
+    if not (path / "model.bin").is_file():
+        return step("model", "Модель", TODO, "Моделі розпізнавання ще немає: без неї текст не з'явиться")
+    try:
+        version = (path / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        version = ""
+    if version == "stock":
+        return step("model", "Модель", TODO, "Стандартна whisper-tiny з образу: текст є, але гірший — перенесіть свою", version=version)
+    return step("model", "Модель", DONE, f"whisper-tiny {version}".strip(), version=version)
+
+
 def telegram_step(db_path, token):
     from shared.user_store import has_active_admin
     admin = has_active_admin(db_path)
@@ -120,7 +137,7 @@ def sound_step(root, read_choice=None, read_mixer=None):
 def collect(root, db_path, token, *, run=subprocess.run, tailscale=None):
     steps = []
     for make in (lambda: wifi_step(run), lambda: tailscale_step(tailscale), lambda: update_step(root, run),
-                 lambda: database_step(db_path), lambda: telegram_step(db_path, token),
+                 lambda: database_step(db_path), lambda: model_step(), lambda: telegram_step(db_path, token),
                  lambda: sound_step(root)):
         try:
             steps.append(make())

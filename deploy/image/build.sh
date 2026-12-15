@@ -8,6 +8,9 @@ set -eu
 
 PIGEN_REPO=https://github.com/RPi-Distro/pi-gen
 PIGEN_COMMIT=ac7da68984dee90bee0e581a3dd2af067ec824bd   # гілка arm64, trixie
+# Стандартна whisper-tiny (MIT), щоб свіжа Pi одразу давала текст; свою модель переносить крок «Модель» майстра.
+MODEL_REPO=https://huggingface.co/Systran/faster-whisper-tiny/resolve
+MODEL_COMMIT=d90ca5fe260221311c53c58e660288d3deb8d356
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${R345_IMAGE_OUT:-$HOME/Documents/Radio345-образи}
 WORK=${R345_IMAGE_WORK:-$HOME/Library/Caches/radio345-image}
@@ -31,6 +34,17 @@ rm -rf deploy
 rm -f stage2/EXPORT_IMAGE
 for stage in stage3 stage4 stage5; do touch "$stage/SKIP" "$stage/SKIP_IMAGES"; done
 cp -R "$HERE/stage-radio345" ./stage2-radio345
+
+model="$WORK/whisper-tiny-$MODEL_COMMIT"
+if [ ! -f "$model/VERSION" ]; then
+	rm -rf "$model.part" && mkdir -p "$model.part"
+	for file in model.bin config.json tokenizer.json vocabulary.txt; do
+		curl -fsSL -o "$model.part/$file" "$MODEL_REPO/$MODEL_COMMIT/$file"
+	done
+	echo stock > "$model.part/VERSION"
+	mv "$model.part" "$model"
+fi
+cp -R "$model" ./stage2-radio345/01-project/files/whisper-tiny
 
 {
 	echo "IMG_NAME=radio345"

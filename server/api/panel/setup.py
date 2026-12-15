@@ -141,3 +141,37 @@ def register(app, ctx):
                     os.unlink(temp + suffix)
                 except FileNotFoundError:
                     pass
+
+    # Крок «Модель»: тека whisper-tiny з браузера, файл за файлом; модель приватна — її немає ні в git, ні в образі.
+    def model_dir():
+        import config
+        return config.TINY_MODEL_DIR
+
+    @app.post("/api/setup/model/begin", status_code=204)
+    def model_begin(admin=Depends(ctx.actor)):
+        from shared.model_import import begin
+        begin(model_dir())
+
+    @app.post("/api/setup/model/file/{name}", status_code=204)
+    async def model_file(name: str, request: Request, admin=Depends(ctx.actor)):
+        from shared.model_import import MAX_FILE_BYTES, ModelRefused, target
+        try:
+            path = target(model_dir(), name)
+        except ModelRefused as exc:
+            raise HTTPException(422, str(exc)) from None
+        size = 0
+        with open(path, "wb") as out:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_FILE_BYTES:
+                    raise HTTPException(413, f"{name} завеликий")
+                out.write(chunk)
+
+    @app.post("/api/setup/model/apply")
+    def model_apply(admin=Depends(ctx.actor)):
+        from shared.model_import import ModelRefused, apply
+        stop, start = systemd_units()
+        try:
+            return apply(model_dir(), stop_units=stop, start_units=start)
+        except ModelRefused as exc:
+            raise HTTPException(422, str(exc)) from None

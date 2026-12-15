@@ -230,6 +230,7 @@
 /shared/mention_selection.py
 /shared/miniapp_correction_editor.py
 /shared/mixer.py
+/shared/model_import.py
 /shared/move_data.py
 /shared/noise_candidates.py
 /shared/panel_jobs.py

@@ -1,3 +1,5 @@
+# Після cloud-init (користувач з Imager). cloud-final сам іде після multi-user.target, тож служба
+# прив'язана до cloud-init.target: з WantedBy=multi-user.target systemd викидав її як цикл порядку.
 [Unit]
 Description=Radio 345: перше ввімкнення (проєкт у домашню теку користувача, служби)
 After=cloud-config.service cloud-final.service systemd-user-sessions.service
@@ -10,4 +12,4 @@ RemainAfterExit=yes
 StandardOutput=journal+console
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=cloud-init.target

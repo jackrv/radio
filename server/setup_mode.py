@@ -92,6 +92,7 @@ class SetupMode:
             if self.running_since is None:
                 self.running_since = self.clock()
             name = ((status.get("Self") or {}).get("DNSName") or "").rstrip(".")
+            result["name"] = name
             if cookie and self.owner and secrets.compare_digest(cookie, self.owner) and name:
                 key = self.capability() if callable(self.capability) else self.capability
                 result["panel_url"] = f"http://{name}:{PORT}/?view=setup#{key}"

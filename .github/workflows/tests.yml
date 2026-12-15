@@ -31,7 +31,11 @@ jobs:
             deploy/requirements/dev.txt
 
       - name: System packages
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libportaudio2 ffmpeg
+        # PortAudio на runner зібрано з PulseAudio: без сервера import sounddevice падає (Pa_Initialize).
+        # Сервер без звукових карт — лише щоб PortAudio ініціалізувався; мікрофон тести не відкривають.
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libportaudio2 ffmpeg pulseaudio
+          pulseaudio --start --exit-idle-time=-1
 
       - name: Install dependencies
         # torch (залежність mlx-whisper) — CPU-збірка: без гігабайтів CUDA.

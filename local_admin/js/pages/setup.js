@@ -159,8 +159,7 @@ function DatabaseSetup() {
 function MiniappSetup({ step }) {
   const on = async value => { await request("/api/setup/miniapp", "POST", { on: value }); refresh("/api/setup"); };
   const approve = step.details?.approve;
-  if (step.state === "done") return html`<p class="small muted" style="padding:2px 12px 6px">Бот веде телефони на цю адресу сам.
-    <${ArmedButton} class="link-button" question="Телефони втратять доступ. Вимкнути?" onConfirm=${() => on(false)}>вимкнути<//></p>`;
+  if (step.state === "done") return null;   // «вимкнути» — у рядку кроку, як інші готові кроки без блоку дій
   return html`<div class="setup-action" style="padding:2px 12px 6px">
     ${approve ? html`<p class="small">Tailscale ще не дозволяє публічні адреси у вашій мережі. Відкрийте посилання, увімкніть Funnel —
         і крок завершиться сам.</p>
@@ -178,6 +177,8 @@ function Step({ step, index, mode }) {
   const action = mode === "setup" && step.id === "tailscale";
   return html`<${Row} tone=${tone} icon=${html`<${Icon} name=${ICONS[step.id] || "check"} size=${18} />`}
     title=${`${index + 1}. ${step.title}`} text=${step.summary}>
+    ${step.id === "miniapp" && step.state === "done" && mode !== "setup" && html`<${ArmedButton} class="link-button" question="Телефони втратять доступ?"
+      onConfirm=${async () => { await request("/api/setup/miniapp", "POST", { on: false }); refresh("/api/setup"); }}>вимкнути<//>`}
     <${Chip} tone=${tone}>${label}<//>
   <//>
   ${action && html`<${TailscaleLogin} />`}

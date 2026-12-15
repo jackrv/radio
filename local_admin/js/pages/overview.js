@@ -343,7 +343,8 @@ function DeviceLine({ ready }) {
   return html`<span class="ov-dev-name">${r.self === "pi" ? "Pi" : "Mac"}</span>
     ${m("служби", `${on}/${procs.length}`, on < procs.length ? "warn" : "ok", "Скільки служб працює")}
     ${t != null && m("", `${fix(t, 0)} °C`, t >= 80 ? "bad" : t >= 70 ? "warn" : "", "Температура процесора; від 85 °C частота знижується")}
-    ${load != null && m("CPU", `${Math.round(load * 100)} %`, load >= 0.9 ? "warn" : "", `Середнє навантаження за хвилину: ${dev.load} на ${dev.cpus} ядра`)}
+    ${load != null && m("навант.", `${fix(dev.load, 1)} / ${dev.cpus}`, load >= 0.9 ? "warn" : "",
+      `Середнє навантаження за хвилину (load average): скільки процесів працюють або чекають процесора чи диска, на ${dev.cpus} ядра. Більше за число ядер — черга`)}
     ${mem != null && m("RAM", `${Math.round(mem * 100)} %`, mem >= 0.9 ? "bad" : mem >= 0.8 ? "warn" : "", `Зайнято; доступно ${storageSize(dev.mem_available)}`)}
     ${m("", storageSize(dev.disk_free), dev.disk_free < 2 * 1024 ** 3 ? "warn" : "", "Вільно на диску")}
     ${lat != null && m("текст", `${fix(lat, 1)} с`, lat >= 10 ? "warn" : "", "Середній час від кінця фрази до готового тексту в цьому запуску")}

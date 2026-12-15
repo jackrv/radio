@@ -54,7 +54,11 @@ jobs:
           for case in ET.parse("pytest-report.xml").iter("testcase"):
               for problem in list(case.findall("failure")) + list(case.findall("error")):
                   name = f"{case.get('classname')}::{case.get('name')}"
-                  message = (problem.get("message") or "").replace("\n", " ")[:300]
+                  # Помилка збору (імпорт) має порожнє message — тоді хвіст трасування.
+                  text = problem.get("message") or ""
+                  if len(text) < 40:
+                      text += " " + (problem.text or "")[-700:]
+                  message = text.replace("%", "%25").replace("\r", " ").replace("\n", "%0A")[:1000]
                   print(f"::error title={name}::{message}")
           PY
 

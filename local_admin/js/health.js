@@ -25,7 +25,7 @@ export function healthItems(data, problem, setup = null) {
     title: `Сервер відповів ${problem.status} на ${problem.path}. Решта панелі й приймач можуть працювати.\n${problem.message}` });
   // Лише на Pi: на Mac бота немає, тож крок Telegram там завжди «потрібно».
   const todo = setup?.platform?.startsWith("linux") ? setup.steps.filter(s => s.state === "todo").length : 0;
-  if (todo) items.push({ key: "setup", label: "Майстер", value: `не пройдено ${steps(todo)}`, tone: "warn",
+  if (todo) items.push({ key: "setup", label: "Система", value: `не налаштовано ${steps(todo)}`, tone: "warn",
     title: setup.steps.filter(s => s.state === "todo").map(s => `• ${s.title}: ${s.summary}`).join("\n"), go: () => navigate("setup") });
   if (!data) return items;
   const state = data.receiver, d = data.diagnostics || {}, g = d.gauges || {};

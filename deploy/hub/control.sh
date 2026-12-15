@@ -23,6 +23,10 @@ polkit.addRule(function(action, subject) {
     if (["start", "stop", "restart"].indexOf(verb) < 0 || (unit == "radio345-panel.service" && verb == "stop")) return;
     return polkit.Result.YES;
 });
+// «Система → Мережа»: додати чи прибрати збережену мережу Wi-Fi (перемикати з'єднання — ні).
+polkit.addRule(function(action, subject) {
+    if (subject.user == "$user" && action.id == "org.freedesktop.NetworkManager.settings.modify.system") return polkit.Result.YES;
+});
 // Кнопка «Перезавантажити» після оновлення ядра.
 polkit.addRule(function(action, subject) {
     if (subject.user == "$user" && ["org.freedesktop.login1.reboot", "org.freedesktop.login1.reboot-multiple-sessions"].indexOf(action.id) >= 0)

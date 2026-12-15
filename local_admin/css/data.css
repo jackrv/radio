@@ -77,3 +77,13 @@ td.num, th.num { text-align: right; }
 
 /* Google Drive: код входу (google.com/device) — великий, щоб переписати з екрана. */
 .drive-user-code { font-size: 1.6rem; letter-spacing: .12em; padding: 4px 12px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); }
+/* «Налаштування → Система»: рядки кроків розгортаються, під рядком — дії кроку. */
+.setup-step.expandable > [role=button] { cursor: pointer; border-radius: var(--r-sm); }
+.setup-step.expandable > [role=button]:hover .row { background: rgba(255, 255, 255, .03); }
+.setup-step.expandable > [role=button] .row-side::after { content: "▸"; color: var(--muted); margin-left: 8px; }
+.setup-step.open > [role=button] .row-side::after { content: "▾"; }
+.setup-action { padding: 4px 12px 10px 54px; }
+.setup-action > p + p, .setup-action > p + .stat-row, .setup-action > .stat-row + p { margin-top: 6px; }
+@media (max-width: 700px) { .setup-action { padding-left: 12px; } }
+.wifi-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.wifi-list li { display: flex; gap: 10px; align-items: center; padding: 2px 0; }

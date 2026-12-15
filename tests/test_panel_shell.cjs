@@ -60,7 +60,7 @@ test('«Потребує уваги»: непройдений майстер —
   const steps = [{ title: 'Модель', state: 'todo', summary: '' }, { title: 'Telegram', state: 'todo', summary: '' }, { title: 'Мережа', state: 'done' }];
   const ok = { ok: true };
   const item = healthItems(null, ok, { platform: 'linux', steps }).find(i => i.key === 'setup');
-  assert.equal(item.value, 'не пройдено 2 кроки');
+  assert.equal(item.value, 'не налаштовано 2 кроки');
   assert.equal(healthItems(null, ok, { platform: 'darwin', steps }).find(i => i.key === 'setup'), undefined);
   assert.equal(healthItems(null, ok, { platform: 'linux', steps: steps.slice(2) }).find(i => i.key === 'setup'), undefined);
 });

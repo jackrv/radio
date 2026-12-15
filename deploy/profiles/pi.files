@@ -101,6 +101,7 @@
 /local_admin/js/store.js
 /local_admin/js/timeline.js
 /local_admin/js/ui.js
+/local_admin/js/wifi.js
 /local_admin/vendor/LICENSES.txt
 /local_admin/vendor/hooks.js
 /local_admin/vendor/htm.js
@@ -186,6 +187,7 @@
 /server/transcriber_factory.py
 /server/user_activity.py
 /server/user_profiles.py
+/server/wifi_known.py
 /server/wifi_setup.py
 /shared/__init__.py
 /shared/alias_candidates.py

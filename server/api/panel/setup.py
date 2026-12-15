@@ -18,6 +18,12 @@ class MiniappPayload(BaseModel):
     on: bool
 
 
+class WifiPayload(BaseModel):
+    ssid: str = Field(default="", max_length=64)
+    password: str = Field(default="", max_length=64)
+    hidden: bool = False
+
+
 class TokenPayload(BaseModel):
     token: str = Field(default="", max_length=100)
 
@@ -122,6 +128,39 @@ def register(app, ctx):
             flag.unlink(missing_ok=True)
             stop(["tunnel"])
         return {"on": payload.on}
+
+    # «Мережа»: збережені Wi-Fi; нова мережа лише додається (автопідключення), поточна не перемикається.
+    @app.get("/api/setup/wifi")
+    def wifi_list(admin=Depends(ctx.actor)):
+        from server import wifi_known
+        if not wifi_known.available():
+            return {"available": False, "saved": [], "visible": []}
+        try:
+            return {"available": True, "saved": wifi_known.saved(), "visible": wifi_known.visible()}
+        except wifi_known.WifiError as exc:
+            raise HTTPException(502, str(exc)) from None
+
+    @app.post("/api/setup/wifi")
+    def wifi_add(payload: WifiPayload, admin=Depends(ctx.actor)):
+        from server import wifi_known
+        if not wifi_known.available():
+            raise HTTPException(409, "Мережею цього пристрою керує система")
+        try:
+            wifi_known.add(payload.ssid.strip(), payload.password, payload.hidden)
+        except wifi_known.WifiError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {"saved": wifi_known.saved()}
+
+    @app.delete("/api/setup/wifi/{name}")
+    def wifi_remove(name: str, admin=Depends(ctx.actor)):
+        from server import wifi_known
+        if not wifi_known.available():
+            raise HTTPException(409, "Мережею цього пристрою керує система")
+        try:
+            wifi_known.remove(name)
+        except wifi_known.WifiError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {"saved": wifi_known.saved()}
 
     # Крок «База»: файл events.db (чи копія з «Резервних копій») з браузера або з Google Drive.
     # Лише на свіжій Pi (без адміністратора); поточна база — спершу в копію.

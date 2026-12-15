@@ -8,7 +8,6 @@ import { put, refresh, resource, useResource } from "../store.js";
 import { navigate } from "../router.js";
 import { ActionButton, ArmedButton, Chip, Dot, Meter, Panel, Pending, Row, StatTile, note } from "../ui.js";
 import { Icon } from "../icons.js";
-import { ModelLibrary } from "../models.js";
 import { ago, fix, now, num, sleep, stamp, storageSize } from "../format.js";
 
 const DEVICES = "/api/devices";
@@ -318,9 +317,7 @@ function ModelsPanel({ data, launcher }) {
     <div class="stat-row">
       <${StatTile} main label="Розпізнавання мови" value=${whisper.value} extra=${whisper.extra} tone=${whisper.tone} />
     </div>
-    <details class="apron-details"><summary>Моделі на пристрої: вибрати, додати, перенести</summary>
-      <${ModelLibrary} />
-    </details>
+    <p class="small muted">Вибрати, додати чи перенести модель — <a href="?view=setup&step=model"><b>Налаштування → Система → Модель</b></a>.</p>
     <div class="rows compact">
       ${upRow("wave", "Розпізнавання", "фрази з ефіру стають текстом", asrTone, html`<${Chip} tone=${asrTone}>${asr}<//>`)}
       ${upRow("disk", "Пропущений звук", "за цю сесію приймача", frames || segments ? "bad" : "ok",
@@ -336,6 +333,14 @@ function ModelsPanel({ data, launcher }) {
       </dl>
     </details>
   </article>`;
+}
+
+// «Система → Код»: ті самі рядки оновлень (код, система, Tailscale, перезавантаження).
+export function CodeUpdates() {
+  const u = useLive("/api/pi/updates", x => x && (x.code?.active || Boolean(SYSTEM_PHASE[x.system?.phase])), 3000);
+  const notes = [], rows = piSelfRows(u, notes);
+  return html`<div class="rows compact">${rows}</div>
+    ${notes.filter(Boolean).map(text => html`<p class="warn-text small">${text}</p>`)}`;
 }
 
 // Ресурс, що опитується частіше (fast мс), поки busy(дані) — напр. триває оновлення.

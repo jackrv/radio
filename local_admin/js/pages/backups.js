@@ -49,7 +49,7 @@ export default function Backups() {
           title=${stamp(b.created)} text=${html`<code>${b.name}</code>`}>
           <span class="muted small">${ago(now() - b.created)} тому</span><${Chip} mono>${size(b.size)}<//>
           <a class="link-button small" href=${`/api/backups/${encodeURIComponent(b.name)}/download`} download
-            title="Файл для перенесення на нову Pi: Майстер → «База»">завантажити</a>
+            title="Файл для перенесення на нову Pi: Налаштування → Система → База">завантажити</a>
         <//>`)}
       </div>
     <//>`}

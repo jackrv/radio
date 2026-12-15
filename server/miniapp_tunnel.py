@@ -69,7 +69,9 @@ def funnel_open(url, serve=None):
     """Чи відкрита адреса в інтернет: `tailscale funnel status --json` → AllowFunnel["<ім'я>:443"]."""
     serve = tailscale_json("funnel", "status") if serve is None else serve
     host = (url or "").removeprefix("https://")
-    return bool(host and ((serve or {}).get("AllowFunnel") or {}).get(f"{host}:443"))
+    # `tailscale funnel 8765` у передньому плані кладе налаштування в Foreground.<сесія>, `--bg` — нагору.
+    configs = [serve or {}, *((serve or {}).get("Foreground") or {}).values()]
+    return bool(host and any((c.get("AllowFunnel") or {}).get(f"{host}:443") for c in configs if isinstance(c, dict)))
 
 
 def read_state(root=ROOT):

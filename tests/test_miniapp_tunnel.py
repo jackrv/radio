@@ -41,6 +41,8 @@ def test_address_comes_from_tailscale_name():
     assert t.public_url({}) is None and t.public_url({"Self": {"DNSName": "bad name"}}) is None
     assert t.funnel_open(URL, {"AllowFunnel": {"box.example-net.ts.net:443": True}})
     assert not t.funnel_open(URL, {"AllowFunnel": {"other.example-net.ts.net:443": True}})
+    foreground = {"Foreground": {"18fc": {"AllowFunnel": {"box.example-net.ts.net:443": True}}}}
+    assert t.funnel_open(URL, foreground), "вивід Tailscale 1.106 для funnel у передньому плані"
 
 
 def test_runs_funnel_reports_open_and_closes_on_stop(tmp_path):

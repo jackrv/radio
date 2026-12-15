@@ -1,3 +1,4 @@
 -r base.txt
 pytest==9.2.0
 httpx>=0.27,<1
+mlx[cpu]==0.32.4; sys_platform == "linux"   # CI на Linux: MLX без Metal, лише для імпорту в тестах

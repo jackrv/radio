@@ -92,7 +92,7 @@ APK лише для arm64-v8a (~23 МБ): кожна інша ABI додає ~22
 
 ## Оновлення з Pi
 
-Збільште `versionCode` і `versionName` у `app/build.gradle.kts`, зберіть `assembleRelease` і запустіть `tools/publish_android.sh`.
+Найпростіше — `apps/rebuild.command` → «Android» (подвійне клацання у Finder): він піднімає версію, збирає й викладає. Вручну: збільште `versionCode` і `versionName` у `app/build.gradle.kts`, зберіть `assembleRelease` і запустіть `tools/publish_android.sh`.
 Скрипт перевіряє підпис і кладе APK у `.local-data/radio345.apk` на Pi, а поруч записує `radio345.apk.json` з версією.
 Pi змінює обидва файли атомарно (`mv`). Цей самий APK віддає й кнопка в Telegram.
 

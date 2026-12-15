@@ -175,6 +175,12 @@ fi
 
 APP="$STATE/build/Build/Products/Release-iphoneos/Radio345.app"
 NEW_EXPIRY="$(profile_expiry "$APP")"
+# Без входу в Apple ID Xcode мовчки підписує старим профілем: такий застосунок iOS скоро вимкне.
+if [[ -n "$NEW_EXPIRY" ]] && (( NEW_EXPIRY - $(date +%s) < 86400 )); then
+  log "Xcode не видав новий підпис (старий діє до $(date -r "$NEW_EXPIRY" '+%d.%m.%Y %H:%M'))."
+  log "Увійдіть в Apple ID: Xcode → Settings → Accounts, і повторіть."
+  exit 1
+fi
 if [[ "${1:-}" != "--force" && -n "$NEW_EXPIRY" && "$NEW_EXPIRY" == "$(installed_expiry)" ]]; then
   log "Xcode ще не продовжив підпис; застосунок на iPhone не чіпаю"
   exit 0

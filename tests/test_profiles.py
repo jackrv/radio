@@ -1,5 +1,6 @@
 """Профілі пристроїв: повний набір файлів, без секретів, бот лише в домашніх профілях."""
 import re
+import os
 import subprocess
 import sys
 
@@ -63,5 +64,7 @@ def test_sparse_checkout_imports_every_process(tmp_path, name):
     mods = sorted(m for m in components.closure(entries, pruned) - skip)
     code = block + "import importlib\n" + "".join(f"importlib.import_module({m!r})\n" for m in mods)
     done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True,
-                          env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1"})
+                          env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1",
+                               # Linux CI: PortAudio з PulseAudio шукає сервер за цією змінною (import sounddevice).
+                               **{k: os.environ[k] for k in ("PULSE_SERVER",) if k in os.environ}})
     assert done.returncode == 0, done.stderr[-600:]

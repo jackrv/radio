@@ -35,7 +35,9 @@ jobs:
         # Сервер без звукових карт — лише щоб PortAudio ініціалізувався; мікрофон тести не відкривають.
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libportaudio2 ffmpeg pulseaudio
-          pulseaudio --start --exit-idle-time=-1
+          pulseaudio --start --exit-idle-time=-1 --load="module-native-protocol-unix socket=/tmp/pulse.sock auth-anonymous=1"
+          # Підпроцеси тестів з урізаним оточенням знаходять сервер за цією змінною.
+          echo "PULSE_SERVER=unix:/tmp/pulse.sock" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         # torch (залежність mlx-whisper) — CPU-збірка: без гігабайтів CUDA.

@@ -101,3 +101,21 @@ def test_setup_endpoint_requires_session_and_reports_steps(setup, tmp_path, monk
         body = client.get("/api/setup").json()
     assert [x["id"] for x in body["steps"]] == ["wifi", "tailscale", "update", "database", "model", "telegram", "sound"]
     assert "sources" not in body
+
+
+def test_fresh_pi_panel_works_before_first_admin(tmp_path):
+    """Адміністратора Telegram створює майстер у панелі: до нього панель не відмовляє 403."""
+    from fastapi.testclient import TestClient
+    from server.api.local_dashboard import create_dashboard
+    from shared.sqlite_connection import get_db
+    from shared.user_store import init_users_db
+    db, origin, key = tmp_path / "events.db", "http://127.0.0.1:8766", "x" * 43
+    app = create_dashboard(db, key, diagnostics_path=tmp_path / "d.json", recordings_dir=tmp_path / "r")
+    with TestClient(app, base_url=origin, client=("127.0.0.1", 1)) as client:
+        assert client.post("/session", json={"token": key}, headers={"Origin": origin}).status_code == 204
+        assert client.get("/api/setup").status_code == 200, "таблиці користувачів ще немає"
+        init_users_db(db)
+        assert client.get("/api/setup").status_code == 200, "адміністратора ще немає"
+        with get_db(db) as conn:
+            conn.execute("INSERT INTO telegram_users (user_id, role, enabled) VALUES (1, 'admin', 0)")
+        assert client.get("/api/setup").status_code == 403, "вимкнений адміністратор — відмова"

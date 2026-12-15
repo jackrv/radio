@@ -156,8 +156,14 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         return response
 
     def actor():
+        # Свіжа Pi: адміністратора Telegram ще немає — його й створює майстер у цій панелі, тож дії
+        # до того йдуть від власника панелі (0). Вимкнений адміністратор — відмова, як і раніше.
         with get_db(db_path) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='telegram_users'").fetchone():
+                return 0
             row = db.execute("SELECT user_id FROM telegram_users WHERE role='admin' AND enabled=1 ORDER BY user_id LIMIT 1").fetchone()
+            if not row and not db.execute("SELECT 1 FROM telegram_users WHERE role='admin'").fetchone():
+                return 0
         if not row:
             raise HTTPException(403,"Немає активного адміністратора")
         return row[0]
@@ -318,11 +324,13 @@ def main(argv=None):
     print("Відкрити: .venv/bin/python -m server.api.local_dashboard --open")
     if args.open:
         open_when_ready(url)
-    # Свіжа Pi: таблиці словників і подій інакше створює лише розпізнавання, а воно без моделі не стартує.
+    # Свіжа Pi: таблиці словників, подій і користувачів інакше створюють розпізнавання й бот, а вони без моделі й токена не стартують.
     from shared.dictionary_store import init_db as init_dictionaries
     from shared.event_store import init_db as init_events
+    from shared.user_store import init_users_db
     init_dictionaries(config.DB_PATH)
     init_events(config.DB_PATH)
+    init_users_db(config.DB_PATH)
     app = create_dashboard(config.DB_PATH,capability,recordings_dir=config.RECORDINGS_DIR,bot_token=__import__("shared.bot_settings", fromlist=["bot_token"]).bot_token(config.DB_PATH) or "local-preview",suggestions=True,hosts=hosts,client_ok=client_ok)
     uvicorn.run(app,host=hosts[0] if hosts else "127.0.0.1",port=PORT,access_log=False,proxy_headers=False)
     return 0

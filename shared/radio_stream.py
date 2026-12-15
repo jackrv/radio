@@ -529,6 +529,9 @@ class _Channel:
 def encoder_cmd(sample_rate, live=True):
     return [
         "ffmpeg", "-loglevel", "error",
+        # Формат входу заданий явно: без аналізу перших секунд. ffmpeg 7 (Debian, Pi) інакше мовчить
+        # ~5 с після старту — ефір відстає, новий слухач не отримує запасу.
+        "-fflags", "nobuffer", "-probesize", "32", "-analyzeduration", "0",
         "-f", "s16le", "-ar", str(sample_rate), "-ac", "1", "-i", "pipe:0",
         "-c:a", "libmp3lame", "-b:a", BITRATE, "-f", "mp3",
         *(("-flush_packets", "1") if live else ()), "pipe:1",

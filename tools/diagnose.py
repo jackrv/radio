@@ -132,14 +132,14 @@ def audit_logs(paths):
 def probe_network():
     """Only read-only endpoints; never getUpdates or send a test message."""
     import requests
-    from server.miniapp_tunnel import page_api_url
+    from server.miniapp_tunnel import public_url
 
     import config
     from shared.bot_settings import bot_token
     token = bot_token(config.DB_PATH)
     checks = {}
     targets = [("local_api", "http://127.0.0.1:8765/api/status", 401)]
-    public = page_api_url()
+    public = public_url()
     if public:
         targets.append(("https_api", public + "/api/status", 401))
     if token:
@@ -147,8 +147,7 @@ def probe_network():
     for name, url, expected in targets:
         started = time.monotonic()
         try:
-            response = requests.get(url, headers={"ngrok-skip-browser-warning": "true"},
-                                    timeout=(3, 5), allow_redirects=False)
+            response = requests.get(url, timeout=(3, 5), allow_redirects=False)
             ok = response.status_code == expected
             if name == "telegram_getMe":
                 ok = ok and response.json().get("ok") is True

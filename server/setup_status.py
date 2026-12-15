@@ -134,11 +134,29 @@ def sound_step(root, read_choice=None, read_mixer=None):
     return step("sound", "Звук", DONE, summary, device=device, card=card)
 
 
+def miniapp_step(root, *, url_fn=None, open_fn=None):
+    """Mini App: публічна адреса API через Tailscale Funnel; вмикається лише кнопкою (позначка miniapp-on)."""
+    from server import miniapp_tunnel as tunnel
+    if not tunnel.cli():
+        return step("miniapp", "Mini App", SKIP, "Немає Tailscale: публічної адреси не буде")
+    if not tunnel.enabled_flag(root).exists():
+        return step("miniapp", "Mini App", TODO, "Вимкнено: телефони в Telegram не бачать ефір і архів")
+    state = tunnel.read_state(root)
+    url = (url_fn or tunnel.public_url)()
+    if url and (open_fn or tunnel.funnel_open)(url):
+        return step("miniapp", "Mini App", DONE, f"Відкрито: {url}", url=url)
+    if state.get("phase") == "approve" and state.get("approve"):
+        return step("miniapp", "Mini App", TODO, "Дозвольте Funnel у мережі Tailscale — один раз", approve=state["approve"])
+    text = {"api": "Чекаю API Mini App", "tailscale": "Tailscale не під'єднано",
+            "failed": "tailscale funnel зупинився; повтор за 30 с"}.get(state.get("phase"), "Вмикається…")
+    return step("miniapp", "Mini App", TODO, text)
+
+
 def collect(root, db_path, token, *, run=subprocess.run, tailscale=None):
     steps = []
     for make in (lambda: wifi_step(run), lambda: tailscale_step(tailscale), lambda: update_step(root, run),
                  lambda: database_step(db_path), lambda: model_step(), lambda: telegram_step(db_path, token),
-                 lambda: sound_step(root)):
+                 lambda: miniapp_step(root), lambda: sound_step(root)):
         try:
             steps.append(make())
         except Exception as exc:  # крок не валить увесь майстер

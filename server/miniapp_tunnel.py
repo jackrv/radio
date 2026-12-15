@@ -1,7 +1,12 @@
-"""Публічна HTTPS-адреса API для Mini App: ngrok з постійним доменом, окремий процес.
+"""Публічна HTTPS-адреса API для Mini App: Tailscale Funnel цього пристрою, окремий процес.
 
-Нічого не комітить, не пушить і не змінює apps/miniapp/: якщо адреса в сторінці інша — лише попереджає.
-Запуск: ``./r345 up --only api tunnel`` (потрібні ngrok і домен у панелі).
+`tailscale funnel 8765` у передньому плані: процес живе — адреса відкрита, зупинився — закрита.
+Адреса своя в кожного пристрою (https://<ім'я>.<мережа>.ts.net), бот передає її в посиланні Mini App,
+тож два пристрої не змагаються за один домен. Окремого облікового запису й токена не треба.
+
+Публічно — лише явно: на Pi служба radio345-tunnel стартує тільки з позначкою ENABLED (її ставить
+кнопка майстра), на Mac — ``./r345 up --only api tunnel``. Стан (адреса, посилання на дозвіл Funnel
+у мережі Tailscale) — у STATE для майстра панелі.
 """
 import json
 import os
@@ -15,39 +20,71 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlsplit
-
-from shared import conflict
 
 ROOT = Path(__file__).resolve().parent.parent
 API_PORT = 8765
-INSPECT_PORT = 4040
-START_S = 20.0
-BUSY = "ERR_NGROK_334"   # домен уже відкритий іншим пристроєм
+TAILSCALE_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+APPROVE = re.compile(r"https://login\.tailscale\.com/\S+")
+ENV = {**os.environ, "TAILSCALE_BE_CLI": "1"}   # застосунок macOS інакше пробує відкрити GUI
 
 
-def valid_https_endpoint(url):
-    """Лише https://домен — без порту, шляху, користувача й параметрів."""
-    if not isinstance(url, str):
-        raise ValueError("HTTPS URL має бути рядком")
-    parsed = urlsplit(url.strip())
-    labels = (parsed.hostname or "").split(".")
-    if (parsed.scheme != "https" or len(labels) < 2
-            or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
-            or parsed.username or parsed.password or parsed.port is not None
-            or parsed.path not in ("", "/") or parsed.query or parsed.fragment or len(url) > 255):
-        raise ValueError("Некоректний HTTPS URL ngrok")
-    return f"https://{parsed.hostname.lower()}"
+def node_dir(root=ROOT):
+    from shared.paths import place
+    return Path(place(root, ".local-node"))
 
 
-def page_api_url(root=ROOT):
-    """Адреса API, записана в apps/miniapp/index.html, або None."""
+def enabled_flag(root=ROOT):
+    """Позначка «Mini App увімкнено» для служби radio345-tunnel (ExecCondition)."""
+    return node_dir(root) / "miniapp-on"
+
+
+def state_path(root=ROOT):
+    return node_dir(root) / "funnel.json"
+
+
+def cli():
+    return shutil.which("tailscale") or (TAILSCALE_CLI if os.path.exists(TAILSCALE_CLI) else None)
+
+
+def tailscale_json(*args, run=subprocess.run):
+    executable = cli()
+    if not executable:
+        return {}
     try:
-        html = (Path(root) / "apps" / "miniapp" / "index.html").read_text(encoding="utf-8")
-    except OSError:
-        return None
-    match = re.search(r'<meta\s+name=["\']radio345-api["\']\s+content=["\']([^"\']+)["\']', html)
-    return match.group(1).rstrip("/") if match else None
+        out = run([executable, *args, "--json"], capture_output=True, text=True, timeout=5, env=ENV).stdout
+        return json.loads(out or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def public_url(status=None):
+    """https://<ім'я>.<мережа>.ts.net цього пристрою або None (Tailscale не під'єднано)."""
+    status = tailscale_json("status") if status is None else status
+    name = ((status or {}).get("Self") or {}).get("DNSName") or ""
+    name = name.rstrip(".").lower()
+    return f"https://{name}" if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", name) else None
+
+
+def funnel_open(url, serve=None):
+    """Чи відкрита адреса в інтернет: `tailscale funnel status --json` → AllowFunnel["<ім'я>:443"]."""
+    serve = tailscale_json("funnel", "status") if serve is None else serve
+    host = (url or "").removeprefix("https://")
+    return bool(host and ((serve or {}).get("AllowFunnel") or {}).get(f"{host}:443"))
+
+
+def read_state(root=ROOT):
+    try:
+        return json.loads(state_path(root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(root=ROOT, **state):
+    path = state_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps({**state, "at": int(time.time())}, ensure_ascii=False), encoding="utf-8")
+    os.replace(temp, path)
 
 
 def api_reachable(port=API_PORT):
@@ -60,72 +97,53 @@ def api_reachable(port=API_PORT):
         return False
 
 
-def public_urls(port=INSPECT_PORT):
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/tunnels", timeout=1.0) as response:
-            doc = json.load(response)
-        return [t["public_url"].rstrip("/") for t in doc.get("tunnels", [])
-                if str(t.get("public_url", "")).startswith("https://")]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return []
-
-
-def important(line):
-    """Лише попередження й помилки ngrok: у журналі звичайних запитів бувають адреси відвідувачів."""
-    return re.search(r"\blvl=(warn|eror|crit)\b|^ERROR", line) is not None
-
-
-def run(desired, executable, stop, say, *, reachable=api_reachable, urls=public_urls, page=page_api_url,
-        sleep=None, start_s=START_S):
-    """Код завершення: 0 — штатна зупинка, conflict.EXIT — домен зайнято (без повторів), інше — перезапуск із паузою."""
+def run(executable, stop, say, *, root=ROOT, reachable=api_reachable, url_fn=public_url, open_fn=funnel_open,
+        sleep=None):
+    """Код завершення: 0 — штатна зупинка, інше — перезапуск із паузою."""
     wait = sleep or stop.wait
     reported = False
     while not reachable():
         if not reported:
             say("Чекаю API на 127.0.0.1:8765")
+            write_state(root, phase="api")
             reported = True
         if wait(1.0) or stop.is_set():
+            write_state(root, phase="off")
             return 0
-    if page() != desired:
-        say("⚠️ Адреса в apps/miniapp/index.html інша: опублікована Mini App не побачить цей API. Файл не змінено.")
-    process = subprocess.Popen([executable, "http", str(API_PORT), "--url", desired, "--inspect=false",
-                                "--log=stdout", "--log-level=warn"],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                               errors="replace")
-
-    busy = threading.Event()
+    url = url_fn()
+    if not url:
+        say("Tailscale не під'єднано: публічної адреси немає")
+        write_state(root, phase="tailscale")
+        return 1
+    process = subprocess.Popen([executable, "funnel", str(API_PORT)], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=ENV)
+    approve = []
 
     def pump():
         for line in process.stdout:
-            if BUSY in line:
-                busy.set()
-                say("Домен ngrok уже відкрито на іншому пристрої: зупиніть тунель там")
-            if important(line):
-                say("ngrok: " + line.strip()[:300])
+            found = APPROVE.search(line)
+            if found and not approve:
+                approve.append(found.group(0))
+                say("Funnel не дозволено в мережі Tailscale: відкрийте посилання з майстра панелі")
+                write_state(root, phase="approve", url=url, approve=found.group(0))
+            elif line.strip() and not found:
+                say("tailscale: " + line.strip()[:300])
 
     pumping = threading.Thread(target=pump, daemon=True)
     pumping.start()
     try:
-        deadline, opened = time.monotonic() + start_s, False
+        opened = False
         while not stop.is_set():
             if process.poll() is not None:
                 pumping.join(2)
-                if busy.is_set():
-                    return conflict.EXIT
-                say(f"ngrok завершився (код {process.returncode})")
+                say(f"tailscale funnel завершився (код {process.returncode})")
+                write_state(root, phase="failed", url=url)
                 return 1
-            if not opened:
-                found = urls()
-                if desired in found:
-                    opened = True
-                    say(f"Публічна адреса API: {desired}")
-                elif found:
-                    say("ngrok відкрив іншу адресу замість постійного домену; зупиняю")
-                    return 1
-                elif time.monotonic() > deadline:
-                    say("ngrok не підтвердив адресу: перевірте інтернет і авторизацію ngrok")
-                    return 1
-            wait(0.5)
+            if not opened and open_fn(url):
+                opened = True
+                say(f"Публічна адреса API: {url}")
+                write_state(root, phase="open", url=url)
+            wait(1.0)
         return 0
     finally:
         if process.poll() is None:
@@ -135,41 +153,19 @@ def run(desired, executable, stop, say, *, reachable=api_reachable, urls=public_
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(5)
-
-
-def configured_url():
-    """Домен ngrok — з бази (панель: «Архів, коди й телефони»)."""
-    import config
-    from shared.runtime_settings import read_runtime_settings
-    try:
-        return read_runtime_settings(config.DB_PATH)["values"]["RADIO345_NGROK_URL"]
-    except Exception:
-        return ""
+        if stop.is_set():
+            write_state(root, phase="off")
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    url = configured_url()
-    if "--check" in argv:   # для install.sh --miniapp: чи все задано в панелі
-        import config
-        from shared.bot_settings import bot_token
-        missing = [name for name, value in (("токен бота", bot_token(config.DB_PATH)), ("домен ngrok", url)) if not value]
-        if missing:
-            raise SystemExit("Бракує: " + ", ".join(missing) + " — задайте в панелі (токен — Майстер, домен — Пороги)")
-        return 0
-    try:
-        desired = valid_https_endpoint(url)
-    except ValueError:
-        raise SystemExit("Домен ngrok має бути https://постійний-домен (панель → Налаштування → Пороги)") from None
-    executable = shutil.which("ngrok")
+    executable = cli()
     if not executable:
-        raise SystemExit("Не знайдено ngrok")
-    if public_urls():
-        raise SystemExit("ngrok уже працює на цьому пристрої")
+        raise SystemExit("Не знайдено tailscale")
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *a: stop.set())
-    raise SystemExit(run(desired, executable, stop, lambda text: print(text, flush=True)))
+    raise SystemExit(run(executable, stop, lambda text: print(text, flush=True)))
 
 
 if __name__ == "__main__":

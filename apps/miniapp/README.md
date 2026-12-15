@@ -1,7 +1,7 @@
 # Radio 345 Mini App
 
 Статичний HTML/CSS/JS без збирання. Публікується `.github/workflows/miniapp-pages.yml`
-на GitHub Pages і працює з локальним FastAPI через HTTPS-тунель ngrok.
+на GitHub Pages і працює з FastAPI пристрою через Tailscale Funnel: адресу (`?api=https://…ts.net`) дає бот у посиланні.
 
 - **Головна** — стан приймача, свій режим сповіщень, пауза (адміністратор).
 - **Виправлення** — пошук фраз, аудіо, редактор із підказками оформлення.

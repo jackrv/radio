@@ -150,6 +150,9 @@ class UpdatesMixin:
         if owner is None:
             owner = self._bot_owner = BotOwner()
         while True:
+            sync = getattr(self, "sync_menu_button", None)   # є в TelegramBase; міксин буває й без нього
+            if sync:
+                sync()
             try:
                 r = self._request(
                     "get", "getUpdates",

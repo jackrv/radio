@@ -2,7 +2,24 @@
 
 // Shared transport for management screens. No credentials or phrase text in storage.
 window.Radio345 = (() => {
-  const base = document.querySelector('meta[name="radio345-api"]').content;
+  // Адреса API — свого пристрою (Tailscale Funnel, *.ts.net): її дає бот у посиланні ?api=…
+  // Запам'ятовується для старих кнопок без неї; адреса не є секретом.
+  const base = (() => {
+    const valid = value => {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" && url.hostname.endsWith(".ts.net") && !url.port && url.pathname === "/"
+          && !url.search && !url.username ? url.origin : null;
+      } catch (_) { return null; }
+    };
+    const fixed = document.querySelector('meta[name="radio345-api"]')?.content;
+    if (fixed) return fixed;   // перегляд у локальній панелі
+    const given = valid(new URLSearchParams(location.search).get("api") || "");
+    try {
+      if (given) localStorage.setItem("radio345-api", given);
+      return given || valid(localStorage.getItem("radio345-api") || "") || "";
+    } catch (_) { return given || ""; }
+  })();
   // Доступність сервера: будь-яка HTTP-відповідь — сервер на зв’язку;
   // збій fetch (вимкнений Mac, тунель без CORS) або тайм-аут — недоступний.
   const connectionListeners = [];
@@ -15,6 +32,7 @@ window.Radio345 = (() => {
   async function request(path, method = "GET", body, format = "json") {
     const initData = window.Telegram?.WebApp?.initData;
     if (!initData) throw new Error("Відкрий панель через Telegram-бота.");
+    if (!base) { report(false); throw new Error("Адреса пристрою невідома: відкрий Mini App кнопкою бота."); }
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 15000);
     try {
@@ -22,7 +40,6 @@ window.Radio345 = (() => {
         method,
         headers: {
           Authorization: `tma ${initData}`,
-          "ngrok-skip-browser-warning": "true",
           ...(body === undefined ? {} : { "Content-Type": "application/json" })
         },
         body: body === undefined ? undefined : JSON.stringify(body),

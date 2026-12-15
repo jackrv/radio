@@ -9,7 +9,7 @@ import { Icon } from "../icons.js";
 import { AudioSettings } from "./system.js";
 import { ModelLibrary } from "../models.js";
 
-const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", model: "wave", telegram: "telegram", sound: "wave" };
+const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", model: "wave", telegram: "telegram", miniapp: "tunnel", sound: "wave" };
 const STATE = {
   done: ["ok", "готово"], todo: ["warn", "потрібно"], skip: ["", "не для цього пристрою"], unknown: ["bad", "невідомо"],
 };
@@ -160,6 +160,23 @@ async function post(path, body) {
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
   return data;
 }
+// Mini App: публічна адреса API через Tailscale Funnel цього пристрою; бот сам дає телефонам посилання на неї.
+function MiniappSetup({ step }) {
+  const on = async value => { await request("/api/setup/miniapp", "POST", { on: value }); refresh("/api/setup"); };
+  const approve = step.details?.approve;
+  if (step.state === "done") return html`<p class="small muted" style="padding:2px 12px 6px">Бот веде телефони на цю адресу сам.
+    <${ArmedButton} class="link-button" question="Телефони втратять доступ. Вимкнути?" onConfirm=${() => on(false)}>вимкнути<//></p>`;
+  return html`<div class="setup-action" style="padding:2px 12px 6px">
+    ${approve ? html`<p class="small">Tailscale ще не дозволяє публічні адреси у вашій мережі. Відкрийте посилання, увімкніть Funnel —
+        і крок завершиться сам.</p>
+      <a class="button" href=${approve} target="_blank" rel="noopener">Дозволити Funnel у Tailscale</a>`
+    : step.summary.startsWith("Вимкнено") ? html`<p class="small">API для Mini App отримає публічну HTTPS-адресу цього пристрою
+        (Tailscale Funnel). Панель і ефір не публікуються; дані бачать лише користувачі бота.</p>
+      <${ActionButton} busyText="Вмикаю…" onClick=${() => on(true)}>Увімкнути Mini App<//>`
+    : html`<p class="small muted">${step.summary}</p>`}
+  </div>`;
+}
+
 function Step({ step, index, mode }) {
   const [tone, label] = STATE[step.state] || STATE.unknown;
   // Після входу той самий рядок дає посилання на панель: без нього на сторінці налаштування далі нічого робити.
@@ -172,6 +189,7 @@ function Step({ step, index, mode }) {
   ${mode !== "setup" && step.id === "telegram" && step.state !== "done" && html`<${TelegramSetup} step=${step} />`}
   ${mode !== "setup" && step.id === "database" && step.state === "todo" && html`<${DatabaseSetup} />`}
   ${mode !== "setup" && step.id === "model" && step.state === "todo" && html`<div class="setup-action" style="padding:2px 12px 6px"><${ModelLibrary} hint /></div>`}
+  ${mode !== "setup" && step.id === "miniapp" && html`<${MiniappSetup} step=${step} />`}
   ${mode !== "setup" && step.id === "sound" && step.state !== "skip" && html`<${SoundSetup} open=${step.state !== "done"} />`}`;
 }
 

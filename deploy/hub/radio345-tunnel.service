@@ -1,17 +1,17 @@
-# Публічна HTTPS-адреса API Mini App (ngrok). Панель і ефір назовні не відкриває.
+# Публічна HTTPS-адреса API Mini App (Tailscale Funnel). Панель і ефір назовні не відкриває.
+# Стартує лише з позначкою miniapp-on: її ставить і знімає кнопка майстра панелі (root не потрібен).
 [Unit]
-Description=Radio 345 Mini App tunnel (ngrok)
-After=network-online.target radio345-api.service
+Description=Radio 345 Mini App tunnel (Tailscale Funnel)
+After=network-online.target tailscaled.service radio345-api.service
 Wants=network-online.target radio345-api.service
 StartLimitIntervalSec=0
 
 [Service]
 User=@USER@
 WorkingDirectory=@ROOT@
+ExecCondition=/usr/bin/test -f @ROOT@/.local-data/node/miniapp-on
 ExecStart=@ROOT@/.venv/bin/python -m server.miniapp_tunnel
 Restart=always
-# 75 — зайнято на іншому пристрої: самі не повторюємо.
-RestartPreventExitStatus=75
 RestartSec=30
 TimeoutStopSec=20
 CPUWeight=50

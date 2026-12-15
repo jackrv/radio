@@ -99,7 +99,7 @@ def test_setup_endpoint_requires_session_and_reports_steps(setup, tmp_path, monk
         assert client.get("/api/setup").status_code in (401, 403)
         assert client.post("/session", json={"token": key}, headers={"Origin": origin}).status_code == 204
         body = client.get("/api/setup").json()
-    assert [x["id"] for x in body["steps"]] == ["wifi", "tailscale", "update", "database", "model", "telegram", "sound"]
+    assert [x["id"] for x in body["steps"]] == ["wifi", "tailscale", "update", "database", "model", "telegram", "miniapp", "sound"]
     assert "sources" not in body
 
 

@@ -42,14 +42,13 @@ FIELDS = {
     "SIGNAL_ALERT_TEXT": (str, None, 60),
     "SIGNAL_DENIED_TEXT": (str, None, 60),
     "SELECTION_TERMS": (str, None, 3030),
-    # Служби: архів, коди доби, сигнали, iPhone і Mini App (не розпізнавання).
+    # Служби: архів, коди доби, сигнали, iPhone (не розпізнавання).
     "RECORDINGS_RETENTION_DAYS": (int, 1, 365),
     "RECORDINGS_MAX_GB": (float, 0.25, 2048.0),
     "DAILY_CODES_CHANGE_HOUR": (int, 0, 23),
     "RADIO_SIGNALS": (bool, None, None),
     "RADIO_STREAM_MODE": (str, ("all", "watch", "commands"), None),
     "RADIO_STREAM_TRANSMIT": (bool, None, None),
-    "RADIO345_NGROK_URL": (str, None, 255),
     # Звук цього пристрою (панель: Служби → Стан → «Звук»); PTT — ключ передачі з телефону.
     "RADIO_INPUT_DEVICE": (str, None, 200),
     "RADIO_OUTPUT_DEVICE": (str, None, 200),
@@ -66,7 +65,7 @@ FIELDS = {
 }
 # Діють після перезапуску служби (значення: служба); решта — за кілька секунд.
 RESTART = {"RADIO_SIGNALS": "node", "RADIO_STREAM_MODE": "node", "RADIO_STREAM_TRANSMIT": "node",
-           "RADIO345_NGROK_URL": "tunnel", "RADIO_INPUT_DEVICE": "node", "RADIO_OUTPUT_DEVICE": "node",
+           "RADIO_INPUT_DEVICE": "node", "RADIO_OUTPUT_DEVICE": "node",
            "RADIO_CAPTURE_PROFILE": "node", "RADIO_HIGHPASS": "node", "RADIO_PTT": "node",
            "RADIO_PTT_LEAD_MS": "node", "RADIO_PTT_TAIL_MS": "node", "RADIO345_ANDROID_URL": "api",
            "RADIO345_ANDROID_CERT_SHA256": "api", "RADIO345_ANDROID_OAUTH_ID": "api", "RADIO345_ANDROID_OAUTH_SECRET": "api"}
@@ -126,7 +125,7 @@ def validate(values):
 
 
 def _special(key, value):
-    if key in ("RADIO345_NGROK_URL", "RADIO345_ANDROID_URL"):
+    if key == "RADIO345_ANDROID_URL":
         return _https_domain(value, key)
     if key == "RADIO_PTT" and not PTT_SPEC.fullmatch(value):
         raise ValueError("RADIO_PTT: none, gpio:17, gpio:gpiochip0:17 чи serial:/dev/ttyUSB0:rts")
@@ -153,7 +152,7 @@ def stored_value(db_path, key):
         return defaults()[key]
 
 
-def _https_domain(url, key="RADIO345_NGROK_URL"):
+def _https_domain(url, key="RADIO345_ANDROID_URL"):
     from urllib.parse import urlsplit
     import re
     parsed = urlsplit(url)

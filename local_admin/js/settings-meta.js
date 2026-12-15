@@ -34,7 +34,6 @@ export const RUNTIME_LABELS = {
   DAILY_CODES_CHANGE_HOUR: "Коди доби змінюються о, год",
   RADIO_STREAM_MODE: "Текст фраз на телефоні «Наживо»",
   RADIO_STREAM_TRANSMIT: "Передача з телефону (PTT)",
-  RADIO345_NGROK_URL: "Домен ngrok для Mini App (https://…)",
   RADIO_CAPTURE_PROFILE: "Профіль каналу запису (порожньо — назва входу)",
   RADIO_PTT: "Ключ передачі рації (PTT)",
   RADIO_PTT_LEAD_MS: "Від натискання ключа до звуку, мс",
@@ -76,7 +75,6 @@ export const HELP = {
   RADIO345_ANDROID_URL: "Адреса, за якою Android відкриває /android/connect. Порожньо — Android вимкнено. RADIO345_ANDROID_URL.",
   RADIO345_ANDROID_CERT_SHA256: "SHA-256 підпису APK: 32 пари шістнадцяткових цифр через двокрапку. RADIO345_ANDROID_CERT_SHA256.",
   RADIO345_ANDROID_OAUTH_SECRET: "Показується лише «задано»: щоб замінити, впишіть новий. RADIO345_ANDROID_OAUTH_SECRET.",
-  RADIO345_NGROK_URL: "Постійний домен ngrok, через який Telegram відкриває Mini App. Порожньо — тунель Mini App не запуститься. RADIO345_NGROK_URL.",
 };
 export const SECTIONS = [
   { id: "sound", icon: "wave", title: "Звук і нарізка на фрази", about: "Що вважати фразою — ще до розпізнавання. Наведіть на назву — пояснення.", fields: [
@@ -98,7 +96,7 @@ export const SECTIONS = [
   { id: "services", icon: "disk", title: "Архів, коди й телефони", about: "Не розпізнавання: скільки зберігати, коли змінюються коди, що бачить телефон і Mini App.", fields: [
     ["runtime", "RECORDINGS_RETENTION_DAYS"], ["runtime", "RECORDINGS_MAX_GB"], ["runtime", "DAILY_CODES_CHANGE_HOUR"],
     ["runtime", "RADIO_STREAM_MODE"], ["runtime", "RADIO_STREAM_TRANSMIT"], ["runtime", "RADIO_PTT"],
-    ["runtime", "RADIO_PTT_LEAD_MS"], ["runtime", "RADIO_PTT_TAIL_MS"], ["runtime", "RADIO345_NGROK_URL"]] },
+    ["runtime", "RADIO_PTT_LEAD_MS"], ["runtime", "RADIO_PTT_TAIL_MS"]] },
   { id: "android", icon: "network", title: "Android", about: "Підключення Android до ефіру через вхід Google (docs/android-radio.md). Діє після перезапуску API.", fields: [
     ["runtime", "RADIO345_ANDROID_URL"], ["runtime", "RADIO345_ANDROID_CERT_SHA256"],
     ["runtime", "RADIO345_ANDROID_OAUTH_ID"], ["runtime", "RADIO345_ANDROID_OAUTH_SECRET"]] },

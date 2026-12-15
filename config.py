@@ -48,8 +48,6 @@ RADIO_STREAM_MODE = "watch"
 # PTT з iPhone. Поки передавача немає — звук грає на динаміках Mac (перевірка);
 # на час передачі приймач не слухає мікрофон (напівдуплекс), див. docs/iphone-radio.md.
 RADIO_STREAM_TRANSMIT = True
-# Постійний домен ngrok для Mini App (https://…); задається в панелі.
-RADIO345_NGROK_URL = ""
 # Звук — у панелі (Служби → Стан → «Звук»), зберігається в базі. Пристрої — за частиною назви;
 # порожньо — системні. Список: .venv/bin/python -m shared.audio_devices.
 RADIO_INPUT_DEVICE = "USB"

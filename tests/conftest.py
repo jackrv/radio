@@ -19,3 +19,13 @@ def _guarded_connect(database, *args, **kwargs):
 
 
 sqlite3.connect = _guarded_connect
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tailnet_url(monkeypatch):
+    """Посилання Mini App у тестах — без справжньої адреси Tailscale цього комп'ютера."""
+    from shared import telegram_common
+    monkeypatch.setattr(telegram_common, "public_api_url", lambda ttl_s=300: None)

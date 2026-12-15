@@ -12,7 +12,7 @@ import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from urllib.parse import quote
+from urllib.parse import urlencode
 
 import requests
 
@@ -23,6 +23,28 @@ from shared.telegram_media_store import FIX_RE
 from shared.user_notify_store import list_recipients, load_user_mode
 
 MINIAPP_URL = "https://jackrv.github.io/radio/"
+_API_URL = {"value": None, "at": 0.0}
+
+
+def public_api_url(ttl_s=300):
+    """Адреса API Mini App цього пристрою (Tailscale Funnel: https://<ім'я>.<мережа>.ts.net) або None."""
+    now = time.monotonic()
+    if not _API_URL["at"] or now - _API_URL["at"] > ttl_s:
+        try:
+            from shared.radio_stream import _tailscale_status
+            name = ((_tailscale_status().get("Self") or {}).get("DNSName") or "").rstrip(".").lower()
+        except Exception:
+            name = ""
+        _API_URL.update(value=f"https://{name}" if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", name) else _API_URL["value"],
+                        at=now)
+    return _API_URL["value"]
+
+
+def miniapp_url(**params):
+    """Сторінка Mini App з адресою API цього пристрою: кожен пристрій має свою, тож її несе посилання."""
+    api = public_api_url()
+    query = {**({"api": api} if api else {}), **params}
+    return MINIAPP_URL + ("?" + urlencode(query) if query else "")
 OGG_TIMEOUT_S = 30
 _MODE_REPLIES = {
     "all": "📢 Режим сповіщень змінено: <b>ALL (Усі фрази)</b>",
@@ -196,7 +218,7 @@ class TelegramBase:
         if fix_id is not None and (fix_id.startswith("db:") or re.fullmatch(r"mem:[0-9a-f]{32}", fix_id)):
             rows.append([{
                 "text": "✏️ Виправити в редакторі",
-                "web_app": {"url": MINIAPP_URL + "?fix_id=" + quote(fix_id, safe="")},
+                "web_app": {"url": miniapp_url(fix_id=fix_id)},
             }])
         return json.dumps({"inline_keyboard": rows})
 
@@ -207,9 +229,24 @@ class TelegramBase:
         delete_data = f"del:{fix_id}" if fix_id and FIX_RE.fullmatch(fix_id) else "del"
         return json.dumps({"inline_keyboard": [[{"text": "🗑 Видалити", "callback_data": delete_data}]]})
 
+    def sync_menu_button(self):
+        """Кнопка меню бота веде на Mini App цього пристрою; запит — лише коли адреса змінилася."""
+        if not public_api_url():
+            return   # адреси пристрою немає (Tailscale не під'єднано): кнопку меню не чіпаємо
+        url = miniapp_url()
+        if not self.api or getattr(self, "_menu_url", None) == url:
+            return
+        try:
+            r = self._request("post", "setChatMenuButton", timeout=10, json={
+                "menu_button": {"type": "web_app", "text": "Radio 345", "web_app": {"url": url}}})
+            if r.status_code == 200:
+                self._menu_url = url
+        except requests.RequestException:
+            pass
+
     def _miniapp_markup(self):
         return json.dumps({"inline_keyboard": [[
-            {"text": "📻 Відкрити Radio 345", "web_app": {"url": MINIAPP_URL}},
+            {"text": "📻 Відкрити Radio 345", "web_app": {"url": miniapp_url()}},
         ]]})
 
     # ---------- Службові повідомлення ----------

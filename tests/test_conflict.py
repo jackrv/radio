@@ -117,18 +117,5 @@ def test_ordinary_crash_is_still_restarted(monkeypatch):
 def test_units_do_not_restart_after_conflict():
     from pathlib import Path
     hub = Path(radio345.ROOT) / "deploy" / "hub"
-    for unit in ("asr", "tunnel"):
+    for unit in ("asr",):
         assert f"RestartPreventExitStatus={c.EXIT}" in (hub / f"radio345-{unit}.service").read_text(encoding="utf-8")
-
-
-def test_tunnel_reports_busy_domain(tmp_path):
-    import stat
-    import threading
-    from server import miniapp_tunnel as t
-    fake = tmp_path / "ngrok"
-    fake.write_text(f"#!{sys.executable}\nprint('lvl=eror err=ERR_NGROK_334', flush=True)\nraise SystemExit(1)\n")
-    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
-    lines = []
-    code = t.run("https://x.dev", str(fake), threading.Event(), lines.append, reachable=lambda: True, urls=lambda: [],
-                 page=lambda: "https://x.dev")
-    assert code == c.EXIT and any("іншому пристрої" in line for line in lines)

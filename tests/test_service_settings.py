@@ -14,13 +14,14 @@ def db(tmp_path):
     return path
 
 
-def test_ngrok_domain_is_normalized_or_rejected():
-    assert validate({"RADIO345_NGROK_URL": "https://Example-1.ngrok.app/"}) == {"RADIO345_NGROK_URL": "https://example-1.ngrok.app"}
-    assert validate({"RADIO345_NGROK_URL": ""}) == {"RADIO345_NGROK_URL": ""}
-    for bad in ("http://example.ngrok.app", "https://example.ngrok.app/path", "https://u:p@example.ngrok.app",
-                "https://example.ngrok.app:8443", "https://localhost"):
+def test_https_domain_is_normalized_or_rejected():
+    key = "RADIO345_ANDROID_URL"
+    assert validate({key: "https://Example-1.example.dev/"}) == {key: "https://example-1.example.dev"}
+    assert validate({key: ""}) == {key: ""}
+    for bad in ("http://example.dev", "https://example.dev/path", "https://u:p@example.dev",
+                "https://example.dev:8443", "https://localhost"):
         with pytest.raises(ValueError):
-            validate({"RADIO345_NGROK_URL": bad})
+            validate({key: bad})
 
 
 @pytest.mark.parametrize("values", [{"RECORDINGS_RETENTION_DAYS": 0}, {"RECORDINGS_MAX_GB": 0.1},
@@ -44,23 +45,6 @@ def test_broken_database_keeps_config_values(tmp_path):
     target = SimpleNamespace(RECORDINGS_RETENTION_DAYS=7)
     assert apply_stored(tmp_path / "missing" / "events.db", target) is False
     assert target.RECORDINGS_RETENTION_DAYS == 7
-
-
-def test_tunnel_takes_domain_from_the_panel_only(db, monkeypatch):
-    import config
-    from server import miniapp_tunnel
-    monkeypatch.setattr(config, "DB_PATH", str(db))
-    assert miniapp_tunnel.configured_url() == ""
-    write_runtime_settings(db, {"RADIO345_NGROK_URL": "https://saved.ngrok.app"}, 0)
-    assert miniapp_tunnel.configured_url() == "https://saved.ngrok.app"
-
-
-def test_tunnel_check_names_what_is_missing(db, monkeypatch, tmp_path):
-    import config
-    from server import miniapp_tunnel
-    monkeypatch.setattr(config, "DB_PATH", str(db))
-    with pytest.raises(SystemExit, match="токен бота, домен ngrok"):
-        miniapp_tunnel.main(["--check"])
 
 
 def test_panel_saves_and_applies_in_its_own_process(db, tmp_path, monkeypatch):

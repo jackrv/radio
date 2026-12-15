@@ -14,6 +14,10 @@ from shared.paths import root_of
 BOT_UNIT = "radio345-bot"
 
 
+class MiniappPayload(BaseModel):
+    on: bool
+
+
 class TokenPayload(BaseModel):
     token: str = Field(default="", max_length=100)
 
@@ -103,6 +107,21 @@ def register(app, ctx):
         bot = telegram_get_me(token)
         code = new_claim(ctx.db_path)
         return {**bot, "link": f"https://t.me/{bot['username']}?start={code}"}
+
+    @app.post("/api/setup/miniapp")
+    def miniapp_switch(payload: MiniappPayload, admin=Depends(ctx.actor)):
+        """Позначка miniapp-on і служби api+tunnel (polkit дозволяє панелі start/stop): root не потрібен."""
+        from server.miniapp_tunnel import enabled_flag
+        flag = enabled_flag(root_of(ctx.db_path))
+        stop, start = systemd_units()
+        if payload.on:
+            flag.parent.mkdir(parents=True, exist_ok=True)
+            flag.touch()
+            start(["api", "tunnel"])
+        else:
+            flag.unlink(missing_ok=True)
+            stop(["tunnel"])
+        return {"on": payload.on}
 
     @app.post("/api/setup/database/import")
     async def database_import(request: Request, admin=Depends(ctx.actor)):

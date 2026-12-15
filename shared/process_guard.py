@@ -57,7 +57,7 @@ def main():
                 parent_gone = True
                 break
         if child.poll() is None:
-            # Після EOF ngrok чекає завершення radio, API — завершення ngrok.
+            # Після EOF тунель чекає завершення radio, API — завершення тунелю.
             while parent_gone and args.after is not None and child.poll() is None:
                 if select.select([args.after], [], [], 0.1)[0]:
                     break

@@ -48,7 +48,9 @@ def test_public_access_is_explicit():
     assert radio345.selected(profile) == [n for n in radio345.COMMANDS if n in ("node", "asr", "bot", "panel")]
     script = (HUB / "install.sh").read_text(encoding="utf-8")
     default = re.search(r'"" \) ?|""\) units="([^"]+)"', script).group(1)
-    assert "api" not in default and "tunnel" not in default
+    # Служби стоять на кожній Pi, але публічна адреса — лише з позначкою кнопки майстра (ExecCondition).
+    assert "radio345-tunnel" in default
+    assert "ExecCondition=/usr/bin/test -f @ROOT@/.local-data/node/miniapp-on" in (HUB / "radio345-tunnel.service").read_text(encoding="utf-8")
 
 
 def test_import_stops_everything_that_opens_database():

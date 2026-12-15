@@ -1,0 +1,11 @@
+# Файли служб і правило polkit після оновлення коду: те саме, що sudo sh deploy/hub/install.sh --units.
+# Запускає панель чи ./r345 update (polkit дозволяє лише start), коли файли служб змінилися чи бракує нових.
+[Unit]
+Description=Radio 345 service files update
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+Environment=SUDO_USER=@USER@
+ExecStart=/bin/sh @ROOT@/deploy/hub/install.sh --units
+TimeoutStartSec=5min

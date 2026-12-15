@@ -196,3 +196,27 @@ def test_pi_profile_has_every_panel_file():
     tracked = subprocess.run(["git", "ls-files", "local_admin"], cwd=root, capture_output=True, text=True, check=True).stdout.split()
     missing = [name for name in tracked if name.endswith((".js", ".css", ".html")) and name not in listed]
     assert missing == []
+
+
+def test_changed_or_missing_units_are_installed_by_root_oneshot(tmp_path, monkeypatch):
+    """Оновлення коду саме ставить файли служб через radio345-units; без неї — лишається підказка sudo."""
+    hub, etc = tmp_path / "deploy" / "hub", tmp_path / "etc"
+    hub.mkdir(parents=True)
+    etc.mkdir()
+    for name in ("asr", "bot", "api", "tunnel", "units"):
+        (hub / f"radio345-{name}.service").write_text(f"{name} @ROOT@\n")
+    (etc / "radio345-asr.service").write_text("old\n")
+    code = pi_updates.PiCodeUpdate(tmp_path)
+    monkeypatch.setattr(code, "UNITS_DIR", etc)
+    assert code.refresh_units() == ["asr", "bot", "api", "tunnel", "units"], "без radio345-units — лише підказка"
+
+    def install(args, **kw):   # те, що робить install.sh --units
+        if args[-2:] == ["start", "radio345-units"]:
+            for source in hub.iterdir():
+                (etc / source.name).write_text(source.read_text().replace("@ROOT@", str(tmp_path)))
+        return subprocess.CompletedProcess(args, 0, "", "")
+    (etc / "radio345-units.service").write_text("units\n")
+    code.run = install
+    assert code.refresh_units() == []
+    code.run = FakeSystemctl()
+    assert code.refresh_units() == [] and code.run.calls == [], "усе на місці — root-службу не чіпаємо"

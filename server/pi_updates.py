@@ -56,7 +56,7 @@ class PiCodeUpdate(MacUpdate):
         """Файли служб, що відрізняються від установлених: потрібен install.sh --units (root)."""
         user, out = getpass.getuser(), []
         for source in sorted((self.root / "deploy" / "hub").glob("radio345-*.service")):
-            installed = Path("/etc/systemd/system") / source.name
+            installed = self.UNITS_DIR / source.name
             if not installed.exists():
                 continue
             want = source.read_text(encoding="utf-8").replace("@USER@", user).replace("@ROOT@", str(self.root))
@@ -64,13 +64,31 @@ class PiCodeUpdate(MacUpdate):
                 out.append(source.stem.removeprefix("radio345-"))
         return out
 
+    UNITS_DIR = Path("/etc/systemd/system")
+    # Мають стояти на кожній Pi з розпізнаванням; бракує — їх ставить radio345-units (install.sh --units).
+    EXPECTED = ("bot", "api", "tunnel", "units")
+
+    def missing_units(self) -> list[str]:
+        if not (self.UNITS_DIR / "radio345-asr.service").exists():
+            return []
+        return [n for n in self.EXPECTED if not (self.UNITS_DIR / f"radio345-{n}.service").exists()]
+
+    def refresh_units(self) -> list[str]:
+        """Змінені чи відсутні файли служб ставить root-служба radio345-units (polkit дозволяє лише start).
+        Повертає, що лишилося: без неї самої — один раз sudo sh deploy/hub/install.sh --units."""
+        pending = self.changed_units() + self.missing_units()
+        if not pending or not (self.UNITS_DIR / "radio345-units.service").exists():
+            return pending
+        self.systemctl("start", "radio345-units", timeout=300)
+        return self.changed_units() + self.missing_units()
+
     def restart(self, changed):
         head = self.git("rev-parse", "HEAD")
         if head:
             target = Path(place(self.root, ".local-commit"))
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             target.write_text(head + "\n", encoding="utf-8")
-        units, failed = self.changed_units(), []
+        units, failed = self.refresh_units(), []
         for name in RESTART:
             unit = f"radio345-{name}"
             if self.systemctl("is-active", "--quiet", unit).returncode != 0:

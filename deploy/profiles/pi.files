@@ -27,6 +27,7 @@
 /deploy/hub/radio345-panel.service
 /deploy/hub/radio345-setup.service
 /deploy/hub/radio345-tunnel.service
+/deploy/hub/radio345-units.service
 /deploy/hub/radio345-upgrade-check.service
 /deploy/hub/radio345-upgrade-check.timer
 /deploy/hub/radio345-upgrade.service

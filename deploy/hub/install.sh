@@ -26,8 +26,11 @@ case "${1:-}" in
         for unit in api tunnel; do
             [ -f "/etc/systemd/system/radio345-$unit.service" ] || { cp "$root/deploy/hub/radio345-$unit.service" "/etc/systemd/system/"; added="$added radio345-$unit"; }
         done
+        # Сама ця дія як root-служба (запускає оновлення коду) і правило polkit — завжди свіжі.
+        cp "$root/deploy/hub/radio345-units.service" /etc/systemd/system/
+        sh "$root/deploy/hub/control.sh" >/dev/null || echo "Правило polkit не оновлено"
         ! command -v tailscale >/dev/null || tailscale set --operator="$user" 2>/dev/null || true
-        for unit in node panel asr bot api tunnel wifi setup upgrade upgrade-check; do
+        for unit in node panel asr bot api tunnel wifi setup upgrade upgrade-check units; do
             [ -f "/etc/systemd/system/radio345-$unit.service" ] || continue
             sed "s|@USER@|$user|g; s|@ROOT@|$root|g" "$root/deploy/hub/radio345-$unit.service" > "/etc/systemd/system/radio345-$unit.service"
         done
@@ -49,8 +52,8 @@ case " $units " in *" radio345-wifi "*)   # точка доступу, коли 
 esac
 # Оновлення системи за кнопкою панелі: oneshot-служби не запускаються тут, лише таймер перевірки.
 case "${1:-}" in ""|--updates)
-    for unit in radio345-upgrade.service radio345-upgrade-check.service radio345-upgrade-check.timer; do
-        sed "s|@ROOT@|$root|g" "$root/deploy/hub/$unit" > "/etc/systemd/system/$unit"
+    for unit in radio345-upgrade.service radio345-upgrade-check.service radio345-upgrade-check.timer radio345-units.service; do
+        sed "s|@USER@|$user|g; s|@ROOT@|$root|g" "$root/deploy/hub/$unit" > "/etc/systemd/system/$unit"
     done
     systemctl daemon-reload
     systemctl enable --now radio345-upgrade-check.timer

@@ -17,8 +17,8 @@ if [ -d /etc/polkit-1/rules.d ]; then
 polkit.addRule(function(action, subject) {
     if (action.id != "org.freedesktop.systemd1.manage-units" || subject.user != "$user") return;
     var unit = action.lookup("unit"), verb = action.lookup("verb");
-    // Оновлення системи: лише запуск oneshot-служб (що саме робить apt — задає файл служби, не панель).
-    if (["radio345-upgrade.service", "radio345-upgrade-check.service"].indexOf(unit) >= 0) return verb == "start" ? polkit.Result.YES : undefined;
+    // Оновлення системи й файлів служб: лише запуск oneshot-служб (що саме робиться — задає файл служби, не панель).
+    if (["radio345-upgrade.service", "radio345-upgrade-check.service", "radio345-units.service"].indexOf(unit) >= 0) return verb == "start" ? polkit.Result.YES : undefined;
     if (["node", "asr", "bot", "panel", "api", "tunnel", "wifi"].map(function(n) { return "radio345-" + n + ".service"; }).indexOf(unit) < 0) return;
     if (["start", "stop", "restart"].indexOf(verb) < 0 || (unit == "radio345-panel.service" && verb == "stop")) return;
     return polkit.Result.YES;

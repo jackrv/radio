@@ -1,7 +1,7 @@
 #!/bin/sh
 # Збирає образ Raspberry Pi OS Lite для Radio 345 через pi-gen у Docker на Mac.
-# Результат — у ~/Documents/Radio345-образи. Ключів і паролів в образі немає: користувача, SSH і Wi-Fi
-# задає Raspberry Pi Imager під час запису карти (застосовує cloud-init).
+# Результат — у ~/Documents/Radio345-образи: образ і .json для Imager. Ключів і паролів в образі немає: користувача,
+# SSH і Wi-Fi задає Raspberry Pi Imager під час запису карти через цей .json (застосовує cloud-init).
 #   sh deploy/image/build.sh
 # Змінні: R345_IMAGE_OUT (тека результату), R345_IMAGE_WORK (копія pi-gen).
 set -eu
@@ -55,4 +55,6 @@ name=$(basename "$image" .img.xz)
 mv "$image" "$OUT/$name.img.xz"
 mv deploy/*.info "$OUT/$name.info"
 rm -f config
-echo "Готово: $OUT/$name.img.xz — записуйте Raspberry Pi Imager (Use custom) із налаштуваннями користувача, SSH і Wi-Fi"
+sh "$HERE/imager-json.sh" "$OUT/$name.img.xz"
+echo "Готово: $OUT/$name.img.xz. Raspberry Pi Imager: App Options → Content Repository → Use custom file → $name.json,"
+echo "далі Raspberry Pi 5 → Radio 345 — Imager запитає користувача, пароль, SSH і Wi-Fi."

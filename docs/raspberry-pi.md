@@ -53,7 +53,10 @@ Python 3.13, libgpiod 2; на Bookworm (3.11) numpy з `deploy/requirements/pi.t
 Ці налаштування, без Raspberry Pi Connect та інструментів розробника (Bluetooth лишається), уже вбудовані
 в образ: [deploy/image](../deploy/image/build.sh) — `sh deploy/image/build.sh` на Mac (Docker Desktop,
 ≥20 ГБ вільно); результат — у `~/Documents/Radio345-образи`. Ключів і паролів в образі немає:
-користувача, SSH і Wi-Fi задає Imager («Use custom»), їх застосовує cloud-init під час першого запуску.
+користувача, SSH і Wi-Fi задає Imager, їх застосовує cloud-init під час першого запуску. Для власного образу («Use custom»)
+Imager 2 цих налаштувань **не пропонує** — потрібен `.json` поруч з образом (його пише збирання, для готового образу —
+`sh deploy/image/imager-json.sh <образ>.img.xz`): App Options → Content Repository → Use custom file → `.json`,
+далі Raspberry Pi 5 → Radio 345. Вибір файла Imager не пам’ятає після перезапуску.
 
 ## Встановлення й оновлення
 

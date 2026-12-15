@@ -165,6 +165,16 @@ def register(app, ctx):
     def backups(admin=Depends(actor)):
         return {"items": backups_overview(backup_dir)}
 
+    @app.get("/api/backups/{name}/download")
+    def backup_download(name: str, admin=Depends(actor)):
+        """Копія бази для перенесення на нову Pi (Майстер → «База»): лише файл зі списку копій."""
+        from fastapi.responses import FileResponse
+        from shared.db_backup import auto_backups
+        found = next((p for p in auto_backups(backup_dir) if p.name == name), None)
+        if found is None:
+            raise HTTPException(404, "Копію не знайдено")
+        return FileResponse(found, media_type="application/octet-stream", filename=found.name)
+
 
     @app.post('/api/archive-inventory', status_code=202)
     def archive_inventory(admin=Depends(actor)):

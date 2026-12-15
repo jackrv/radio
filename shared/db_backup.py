@@ -131,7 +131,10 @@ def start_backup_scheduler(db_path, backup_dir, *, log=None, check_every_s=3600,
         if stop.wait(first_delay_s):
             return
         while True:
-            backup_if_due(db_path, backup_dir, log=log)
+            path = backup_if_due(db_path, backup_dir, log=log)
+            if path is not None:   # нова щоденна копія — і на Google Drive, якщо підключено
+                from shared.gdrive import upload_quietly
+                upload_quietly(db_path, path, log=log)
             if stop.wait(check_every_s):
                 return
 

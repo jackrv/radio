@@ -52,6 +52,7 @@
 /local_admin/js/archive/wave.js
 /local_admin/js/audio.js
 /local_admin/js/badges.js
+/local_admin/js/drive.js
 /local_admin/js/emblem.js
 /local_admin/js/format.js
 /local_admin/js/health.js
@@ -120,6 +121,7 @@
 /server/api/management.py
 /server/api/panel/__init__.py
 /server/api/panel/common.py
+/server/api/panel/drive.py
 /server/api/panel/jobs.py
 /server/api/panel/lab.py
 /server/api/panel/mentions.py
@@ -217,6 +219,7 @@
 /shared/error_analysis.py
 /shared/event_store.py
 /shared/experiments.py
+/shared/gdrive.py
 /shared/highpass.py
 /shared/home_beacon.py
 /shared/instance_lock.py

@@ -5,6 +5,7 @@ import { refresh, useResource } from "../store.js";
 import { JobButton, JobStatus, useServerJob } from "../jobs.js";
 import { Chip, Panel, Pending, Row, StatTile } from "../ui.js";
 import { Icon } from "../icons.js";
+import { DriveConnect } from "../drive.js";
 import { ago, now, num, size, stamp, storageSize } from "../format.js";
 
 const STALE_H = 30;   // остання копія старша — підсвічуємо
@@ -38,12 +39,17 @@ export default function Backups() {
         <${StatTile} label="Інших" value=${num(policy.manual_count)} extra=${`${storageSize(policy.manual_bytes)} · не видаляються`} />`}
       </div>`}
     </article>
+    <${Panel} id="gdrive" title=${html`<${Icon} name="backup" size=${18} />Google Drive`}>
+      <${DriveConnect} />
+    <//>
     ${items === undefined ? html`<${Pending} path="/api/backups" />` : list.length > 0 && html`<${Panel} title=${html`<${Icon} name="clock" size=${18} />Усі копії`}
       actions=${html`<span class="head-note">${list.length} · ${size(total)}</span>`}>
       <div class="rows compact backup-rows">
         ${list.map((b, i) => html`<${Row} key=${b.name} tone=${i === 0 ? "new" : ""} icon=${html`<${Icon} name="backup" size=${16} />`}
           title=${stamp(b.created)} text=${html`<code>${b.name}</code>`}>
           <span class="muted small">${ago(now() - b.created)} тому</span><${Chip} mono>${size(b.size)}<//>
+          <a class="link-button small" href=${`/api/backups/${encodeURIComponent(b.name)}/download`} download
+            title="Файл для перенесення на нову Pi: Майстер → «База»">завантажити</a>
         <//>`)}
       </div>
     <//>`}

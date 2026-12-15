@@ -123,19 +123,46 @@ def register(app, ctx):
             stop(["tunnel"])
         return {"on": payload.on}
 
-    @app.post("/api/setup/database/import")
-    async def database_import(request: Request, admin=Depends(ctx.actor)):
-        """Тіло — файл events.db. Лише на свіжій Pi (без адміністратора); поточна база — спершу в копію."""
-        import os
-        import tempfile
+    # Крок «База»: файл events.db (чи копія з «Резервних копій») з браузера або з Google Drive.
+    # Лише на свіжій Pi (без адміністратора); поточна база — спершу в копію.
+    def import_guard():
         from shared.user_store import has_active_admin
-        from shared.db_backup import create_backup
-        from shared.db_import import ImportRefused, import_database
         if has_active_admin(ctx.db_path):
             raise HTTPException(409, "У поточній базі вже є адміністратор: перенесення лише для свіжої Pi")
+
+    def temp_file():
+        import os
+        import tempfile
         folder = os.fspath(ctx.backup_dir)
         os.makedirs(folder, mode=0o700, exist_ok=True)
         fd, temp = tempfile.mkstemp(prefix="import-", suffix=".db", dir=folder)
+        return fd, temp
+
+    def drop(temp):
+        import os
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.unlink(temp + suffix)
+            except FileNotFoundError:
+                pass
+
+    def import_file(temp):
+        from shared.user_store import has_active_admin
+        from shared.db_backup import create_backup
+        from shared.db_import import ImportRefused, import_database
+        stop, start = systemd_units()
+        try:
+            return import_database(temp, ctx.db_path, ctx.backup_dir, has_admin=has_active_admin,
+                                   stop_units=stop, start_units=start, backup=create_backup)
+        except ImportRefused as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.post("/api/setup/database/import")
+    async def database_import(request: Request, admin=Depends(ctx.actor)):
+        import os
+        from starlette.concurrency import run_in_threadpool   # зупинка служб і копія — не в циклі подій
+        import_guard()
+        fd, temp = temp_file()
         try:
             size = 0
             with os.fdopen(fd, "wb") as out:
@@ -146,20 +173,25 @@ def register(app, ctx):
                     out.write(chunk)
             if not size:
                 raise HTTPException(400, "Файл порожній")
-            stop, start = systemd_units()
-            try:
-                from starlette.concurrency import run_in_threadpool   # зупинка служб і копія — не в циклі подій
-                return await run_in_threadpool(import_database, temp, ctx.db_path, ctx.backup_dir,
-                                               has_admin=has_active_admin, stop_units=stop, start_units=start,
-                                               backup=create_backup)
-            except ImportRefused as exc:
-                raise HTTPException(422, str(exc)) from None
+            return await run_in_threadpool(import_file, temp)
         finally:
-            for suffix in ("", "-wal", "-shm"):
-                try:
-                    os.unlink(temp + suffix)
-                except FileNotFoundError:
-                    pass
+            drop(temp)
+
+    @app.post("/api/setup/database/drive/{file_id}")
+    def database_from_drive(file_id: str, admin=Depends(ctx.actor)):
+        import os
+        from shared.gdrive import Drive, DriveError
+        import_guard()
+        fd, temp = temp_file()
+        os.close(fd)
+        try:
+            try:
+                Drive(ctx.db_path).download(file_id, temp, MAX_IMPORT_BYTES)
+            except DriveError as exc:
+                raise HTTPException(502, str(exc)) from None
+            return import_file(temp)
+        finally:
+            drop(temp)
 
     # Моделі розпізнавання: чинна, бібліотека, стандартна з образу; нова — одним архівом .zip/.tar.gz.
     def model_dir():

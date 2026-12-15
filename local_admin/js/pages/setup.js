@@ -8,6 +8,7 @@ import { ActionButton, ArmedButton, Chip, Meter, Panel, Row } from "../ui.js";
 import { Icon } from "../icons.js";
 import { AudioSettings } from "./system.js";
 import { ModelLibrary } from "../models.js";
+import { DriveBackups, DriveConnect } from "../drive.js";
 
 const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", model: "wave", telegram: "telegram", miniapp: "tunnel", sound: "wave" };
 const STATE = {
@@ -140,26 +141,20 @@ function DatabaseSetup() {
     подій ${done.counts.events}, користувачів ${done.counts.users}.${done.backup ? " Попередню збережено в копії." : ""}</p>`;
   return html`<div class="setup-action" style="padding:2px 12px 6px">
     <p class="small"><b>З нуля:</b> додайте хоча б один позивний у${" "}<a href="?view=dictionaries"><b>Словники</b></a> — без нього приймач не стартує.</p>
-    <p class="small" style="margin-top:8px"><b>Перенести стару:</b> файл <code>events.db</code> зі старої Pi чи Mac або копія з <code>.local-backups</code>.
-      Архів записів не переноситься. Приймач на час копіювання зупиниться.</p>
+    <p class="small" style="margin-top:8px"><b>Перенести стару:</b> на старій Pi чи Mac — «Дані → Резервні копії»: «завантажити» біля копії
+      або «Вивантажити зараз» на Google Drive. Архів записів не переноситься. Приймач на час копіювання зупиниться.</p>
     <div class="stat-row" style="align-items:center">
       <input ref=${picker} type="file" accept=".db,.sqlite,.sqlite3" hidden onChange=${e => setFile(e.currentTarget.files[0] || null)} />
       <button type="button" class="ghost small-button" onClick=${() => picker.current?.click()}>${file ? "Інший файл…" : "Вибрати файл бази…"}</button>
       ${file && html`<${ArmedButton} class="ghost" question="Замінити базу? Ще раз" busyText="Переношу…"
         onConfirm=${async () => { const r = await upload(file); setDone(r); refresh("/api/setup"); }}>Перенести ${file.name}<//>`}
     </div>
+    <p class="small" style="margin-top:8px"><b>З Google Drive:</b></p>
+    <${DriveConnect} upload=${false} />
+    <${DriveBackups} onImported=${r => { setDone(r); refresh("/api/setup"); }} />
   </div>`;
 }
 
-// Крок «Модель»: тека whisper-tiny (з Mac — .local-data/models/whisper-tiny, приховану теку показує Cmd+Shift+.).
-// Файли йдуть по одному; сервер перевіряє набір, зберігає попередню модель і перезапускає розпізнавання.
-async function post(path, body) {
-  const response = await fetch(path, { method: "POST", body, credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/octet-stream" } : {} });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
-  return data;
-}
 // Mini App: публічна адреса API через Tailscale Funnel цього пристрою; бот сам дає телефонам посилання на неї.
 function MiniappSetup({ step }) {
   const on = async value => { await request("/api/setup/miniapp", "POST", { on: value }); refresh("/api/setup"); };

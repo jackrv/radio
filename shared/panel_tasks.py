@@ -28,7 +28,8 @@ def execute(job, progress):
     if job["kind"] == "backup":
         from shared.db_backup import create_backup
         path = create_backup(job["db_path"], options["backup_dir"])
-        return {"name": path.name}
+        from shared.gdrive import upload_quietly
+        return {"name": path.name, "drive": upload_quietly(job["db_path"], path) is not None}
     if job["kind"] == "training_export":
         from shared.training_set import export
         return export(store, place(root_of(job["db_path"]), ".local-training"), progress=progress)

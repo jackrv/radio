@@ -104,7 +104,7 @@ def test_setup_endpoint_requires_session_and_reports_steps(setup, tmp_path, monk
 
 
 def test_fresh_pi_panel_works_before_first_admin(tmp_path):
-    """Адміністратора Telegram створює майстер у панелі: до нього панель не відмовляє 403."""
+    """Панель — власник: не залежить від адміністратора Telegram (його створює майстер у цій самій панелі)."""
     from fastapi.testclient import TestClient
     from server.api.local_dashboard import create_dashboard
     from shared.sqlite_connection import get_db
@@ -116,6 +116,12 @@ def test_fresh_pi_panel_works_before_first_admin(tmp_path):
         assert client.get("/api/setup").status_code == 200, "таблиці користувачів ще немає"
         init_users_db(db)
         assert client.get("/api/setup").status_code == 200, "адміністратора ще немає"
+        from shared.dictionary_store import init_db as init_dictionaries
+        init_dictionaries(db)
+        version = client.get("/api/dictionaries").json()["callsigns"]["version"]
+        saved = client.put("/api/dictionaries/callsigns", json={"entries": [{"raw_line": "вишня: 68", "enabled": True}],
+                                                                "expected_version": version}, headers={"Origin": origin})
+        assert saved.status_code == 200, saved.text   # перший позивний — до адміністратора Telegram
         with get_db(db) as conn:
             conn.execute("INSERT INTO telegram_users (user_id, role, enabled) VALUES (1, 'admin', 0)")
-        assert client.get("/api/setup").status_code == 403, "вимкнений адміністратор — відмова"
+        assert client.get("/api/setup").status_code == 200, "ролі Telegram панелі не стосуються"

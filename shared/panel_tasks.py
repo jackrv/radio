@@ -14,10 +14,9 @@ def execute(job, progress):
         raise PermissionError("Для операції потрібен адміністратор")
     if actor is not None:
         from contextlib import closing
+        from shared.user_store import _require_permission
         with closing(read_only(job["db_path"])) as db:
-            allowed = db.execute("SELECT 1 FROM telegram_users WHERE user_id=? AND role='admin' AND enabled=1", (actor,)).fetchone()
-        if not allowed:
-            raise PermissionError("Доступ адміністратора вже недійсний")
+            _require_permission(db, actor, "users.manage")   # лише адміністратор: власник панелі — завжди, Telegram — чинний
     store = RecordingStore(job["archive"])
     progress(0, 0)
     if job['kind']=='archive_learning':

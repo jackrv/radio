@@ -9,7 +9,13 @@ const OVERVIEW = "/api/overview";
 const ORDER = { bad: 0, warn: 1 };
 
 // Пункти: { key, label, value, tone: "bad" | "warn", title, go }.
-export function healthItems(data, problem) {
+// «1 крок», «3 кроки», «5 кроків».
+function steps(n) {
+  const m10 = n % 10, m100 = n % 100;
+  return `${n} ${m10 === 1 && m100 !== 11 ? "крок" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "кроки" : "кроків"}`;
+}
+
+export function healthItems(data, problem, setup = null) {
   const items = [];
   if (!problem.ok && !problem.status) items.push({ key: "link", label: "Зв’язок із панеллю", value: "немає, повторюю…", tone: "bad",
     title: `Панель не відповідає: сон комп’ютера, мережа чи перезапуск служб. Повтор — автоматично.\n${problem.message}` });
@@ -17,6 +23,10 @@ export function healthItems(data, problem) {
     title: "Сесія панелі завершилась (панель, імовірно, перезапускали).", go: () => location.reload() });
   else if (!problem.ok) items.push({ key: "request", label: "Частина даних", value: "не оновлюється", tone: "warn",
     title: `Сервер відповів ${problem.status} на ${problem.path}. Решта панелі й приймач можуть працювати.\n${problem.message}` });
+  // Лише на Pi: на Mac бота немає, тож крок Telegram там завжди «потрібно».
+  const todo = setup?.platform?.startsWith("linux") ? setup.steps.filter(s => s.state === "todo").length : 0;
+  if (todo) items.push({ key: "setup", label: "Майстер", value: `не пройдено ${steps(todo)}`, tone: "warn",
+    title: setup.steps.filter(s => s.state === "todo").map(s => `• ${s.title}: ${s.summary}`).join("\n"), go: () => navigate("setup") });
   if (!data) return items;
   const state = data.receiver, d = data.diagnostics || {}, g = d.gauges || {};
   const age = d.updated_at ? now() - d.updated_at : null;
@@ -41,7 +51,8 @@ export function healthItems(data, problem) {
 
 export function useHealth() {
   const r = useResource(OVERVIEW, 10000);
-  return { items: healthItems(r.data.value, link.value), data: r.data.value, resource: r };
+  const setup = useResource("/api/setup", 60000);   // кроки майстра перевіряють мережу й git — не частіше разу на хвилину
+  return { items: healthItems(r.data.value, link.value, setup.data.value), data: r.data.value, resource: r };
 }
 
 // Шапка: одна плашка. Клік — до списку на «Огляді».

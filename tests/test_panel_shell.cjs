@@ -54,3 +54,13 @@ test('пошук знаходить копії, Telegram і пороги, а з�
   assert.equal(first('тиша до завершення').anchor, 'set-SILENCE_END_MS');   // стара назва
   assert.equal(first('скільки тиші').anchor, 'set-SILENCE_END_MS');
 });
+
+test('«Потребує уваги»: непройдений майстер — лише на Pi, з числом кроків', async () => {
+  const { healthItems } = await import(js('health.js'));
+  const steps = [{ title: 'Модель', state: 'todo', summary: '' }, { title: 'Telegram', state: 'todo', summary: '' }, { title: 'Мережа', state: 'done' }];
+  const ok = { ok: true };
+  const item = healthItems(null, ok, { platform: 'linux', steps }).find(i => i.key === 'setup');
+  assert.equal(item.value, 'не пройдено 2 кроки');
+  assert.equal(healthItems(null, ok, { platform: 'darwin', steps }).find(i => i.key === 'setup'), undefined);
+  assert.equal(healthItems(null, ok, { platform: 'linux', steps: steps.slice(2) }).find(i => i.key === 'setup'), undefined);
+});

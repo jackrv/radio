@@ -86,6 +86,6 @@ function tick() {
     if (r.users.size && !r.inflight && now - r.at >= r.every) r.load().catch(() => {});
   }
 }
-setInterval(tick, 1000);
+setInterval(tick, 1000).unref?.();   // unref — лише в Node (тести): не тримати процес
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshMatching(); });
 window.addEventListener("online", () => refreshMatching());

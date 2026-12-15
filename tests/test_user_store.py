@@ -148,3 +148,16 @@ def test_active_admin_detection(tmp_path):
     with get_db(path) as db:
         db.execute("INSERT INTO telegram_users (user_id, role, enabled) VALUES (1, 'admin', 1)")
     assert has_active_admin(path) is True
+
+
+def test_local_owner_is_admin_regardless_of_telegram(tmp_path):
+    from shared.sqlite_connection import get_db
+    from shared.user_store import LOCAL_OWNER, init_users_db, require_permission
+    path = tmp_path / "events.db"
+    init_users_db(path)
+    assert require_permission(path, LOCAL_OWNER, "settings.write") == "admin"
+    with get_db(path) as db:
+        db.execute("INSERT INTO telegram_users (user_id, role, enabled) VALUES (5, 'admin', 0)")
+    assert require_permission(path, LOCAL_OWNER, "users.manage") == "admin", "вимкнений адміністратор Telegram панелі не заважає"
+    with pytest.raises(ValueError):
+        require_permission(path, -1, "settings.write")

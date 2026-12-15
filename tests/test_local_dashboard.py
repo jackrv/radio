@@ -920,8 +920,7 @@ def test_saved_panel_changes_are_journaled_but_checks_are_not(local):
     saved = client.put("/api/text-lists/short_garbage", headers=h,
                        json={"entries": [{"raw_line": "пау пау", "enabled": True}], "expected_revision": lists["revision"]})
     assert saved.status_code == 200
-    admin = client.get("/api/users").json()["items"][0]["user_id"]
-    actions = [(i["action"], i["target"]) for i in user_activity.overview(path, admin)["items"]]
+    actions = [(i["action"], i["target"]) for i in user_activity.overview(path, 0)["items"]]   # панель — власник
     assert actions.count(("panel", "Фільтри тексту: short_garbage")) == 1
 
 

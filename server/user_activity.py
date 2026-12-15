@@ -86,10 +86,16 @@ def _table_exists(db, name):
     return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
 
+# Дії з локальної панелі пишуться від її власника (user_store.LOCAL_OWNER) — у журналі це окремий рядок.
+PANEL_OWNER = {"user_id": 0, "role": "owner", "enabled": True, "name": "Панель"}
+
+
 def users(db_path):
     with get_db(db_path) as db:
+        panel = _table_exists(db, "user_activity") and db.execute(
+            "SELECT 1 FROM user_activity WHERE user_id=0 LIMIT 1").fetchone() is not None
         if not _table_exists(db, "telegram_users"):
-            return []
+            return [dict(PANEL_OWNER)] if panel else []
         profiles = _table_exists(db, "telegram_user_profiles")
         rows = db.execute(
             "SELECT u.user_id, u.role, u.enabled, " +
@@ -97,7 +103,7 @@ def users(db_path):
              "FROM telegram_users u LEFT JOIN telegram_user_profiles p ON p.user_id=u.user_id "
              if profiles else "'' FROM telegram_users u ") +
             "ORDER BY CASE u.role WHEN 'admin' THEN 1 ELSE 0 END, u.user_id").fetchall()
-    return [{"user_id": r[0], "role": r[1], "enabled": bool(r[2]), "name": r[3]} for r in rows]
+    return [dict(PANEL_OWNER)] * panel + [{"user_id": r[0], "role": r[1], "enabled": bool(r[2]), "name": r[3]} for r in rows]
 
 
 def overview(db_path, user_id, *, limit=200, now=None):
@@ -122,6 +128,8 @@ def overview(db_path, user_id, *, limit=200, now=None):
                              "AND json_extract(details,'$.changed')=1", (user_id,)).fetchone()[0]
         rows = db.execute("SELECT ts, action, target, details FROM user_activity WHERE user_id=? "
                           "ORDER BY ts DESC, id DESC LIMIT ?", (user_id, limit)).fetchall()
+    if user is None and user_id == PANEL_OWNER["user_id"]:
+        user = ("owner", 1, first)
     if user is None:
         raise LookupError("Користувача не знайдено")
     return {

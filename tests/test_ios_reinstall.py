@@ -130,8 +130,17 @@ def test_valid_signature_is_left_alone(agent):
     assert scheduled(agent).returncode == 0 and builds(agent) == 0
 
 
-def test_same_expiry_is_not_reinstalled_but_tried_next_day(agent):
+def test_stale_profile_from_xcode_is_refused(agent):
+    """Без входу в Apple ID Xcode підписує старим профілем (< доби): ставити такий не можна."""
     profile(agent, 20)
+    expiry = plistlib.loads(agent.profile.read_bytes())["ExpirationDate"]
+    agent.mark.write_text(str(int(expiry.replace(tzinfo=__import__("datetime").timezone.utc).timestamp())))
+    result = scheduled(agent)
+    assert result.returncode != 0 and "Xcode не видав новий підпис" in result.stdout and installs(agent) == 0
+
+
+def test_same_expiry_is_not_reinstalled_but_tried_next_day(agent):
+    profile(agent, 30)   # менше RENEW_DAYS (2 доби) — пора оновлювати, але більше доби — не застарілий
     import time
     expiry = plistlib.loads(agent.profile.read_bytes())["ExpirationDate"]
     agent.mark.write_text(str(int(expiry.replace(tzinfo=__import__("datetime").timezone.utc).timestamp())))

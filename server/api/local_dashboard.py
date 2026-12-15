@@ -156,17 +156,10 @@ def create_dashboard(db_path, capability, *, port=PORT, diagnostics_path=None, b
         return response
 
     def actor():
-        # Свіжа Pi: адміністратора Telegram ще немає — його й створює майстер у цій панелі, тож дії
-        # до того йдуть від власника панелі (0). Вимкнений адміністратор — відмова, як і раніше.
-        with get_db(db_path) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='telegram_users'").fetchone():
-                return 0
-            row = db.execute("SELECT user_id FROM telegram_users WHERE role='admin' AND enabled=1 ORDER BY user_id LIMIT 1").fetchone()
-            if not row and not db.execute("SELECT 1 FROM telegram_users WHERE role='admin'").fetchone():
-                return 0
-        if not row:
-            raise HTTPException(403,"Немає активного адміністратора")
-        return row[0]
+        # Панель — це власник: його вже перевірено (пристрій у Tailscale, ключ, сесія). Ролі Telegram
+        # стосуються лише бота й Mini App; панелі не потрібен ні адміністратор Telegram, ні його id.
+        from shared.user_store import LOCAL_OWNER
+        return LOCAL_OWNER
 
     @app.get("/")
     def home():

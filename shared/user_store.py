@@ -23,6 +23,11 @@ PERMISSIONS = {
 }
 
 
+# Власник локальної панелі: повні права, без запису в telegram_users (панель перевіряє власника сама:
+# Tailscale, ключ, сесія). Telegram-ідентифікатори завжди > 0, тож бот і Mini App цим id не скористаються.
+LOCAL_OWNER = 0
+
+
 def _valid_id(user_id):
     if type(user_id) is not int or not (0 < user_id < 2**63):
         raise ValueError("Некоректний Telegram user_id")
@@ -104,10 +109,11 @@ def bootstrap_admin(db_path, user_id):
 
 
 def _require_permission(db, user_id, permission):
-    _valid_id(user_id)
-
     if permission not in PERMISSIONS["admin"]:
         raise ValueError("Невідомий дозвіл")
+    if user_id == LOCAL_OWNER and type(user_id) is int:
+        return "admin"
+    _valid_id(user_id)
 
     row = db.execute(
         "SELECT role, enabled FROM telegram_users WHERE user_id = ?",

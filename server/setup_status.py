@@ -40,8 +40,15 @@ def wifi_step(run=subprocess.run):
         if kind in ("ethernet", "wifi") and state == "connected":
             if name == AP_NAME:
                 return step("wifi", "Мережа", TODO, "Мережі немає: працює точка налаштування")
+            shown = name
+            if kind == "wifi":
+                from server.wifi_known import WifiError, ssid_of
+                try:
+                    shown = ssid_of(name, run)
+                except WifiError:
+                    pass
             label = "кабель" if kind == "ethernet" else "Wi-Fi"
-            return step("wifi", "Мережа", DONE, f"Під'єднано: {label} «{name}»", kind=kind, connection=name)
+            return step("wifi", "Мережа", DONE, f"Під'єднано: {label} «{shown}»", kind=kind, connection=name)
     return step("wifi", "Мережа", TODO, "Немає під'єднаної мережі")
 
 
@@ -129,6 +136,8 @@ def sound_step(root, read_choice=None, read_mixer=None):
     state = (read_mixer or mixer.read)(device)
     if state.get("error"):
         return step("sound", "Звук", UNKNOWN, state["error"], device=device)
+    if state.get("missing"):
+        return step("sound", "Звук", TODO, f"Звукової карти «{device}» не видно: підключіть її до USB", device=device)
     card = state.get("card")
     summary = f"Вхід: {device}" + (f" · карта {card}" if card is not None else "")
     return step("sound", "Звук", DONE, summary, device=device, card=card)

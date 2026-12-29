@@ -5,7 +5,7 @@ import pytest
 
 from server import wifi_known
 
-SHOW = "Дім-1:802-11-wireless:yes\nradio345-setup:802-11-wireless:no\nДача:802-11-wireless:no\nWired:802-3-ethernet:yes\n"
+SHOW = "Дім-1:802-11-wireless:yes\nradio345-setup:802-11-wireless:no\nnetplan-wlan0-Дача:802-11-wireless:no\nWired:802-3-ethernet:yes\n"
 SCAN = "Сусіди:70:WPA3\nДача:40:WPA2\n"
 
 
@@ -17,6 +17,8 @@ class Nmcli:
         self.calls.append(args)
         if args[-2:] == ["connection", "show"]:
             return subprocess.CompletedProcess(args, 0, SHOW, "")
+        if "-g" in args:
+            return subprocess.CompletedProcess(args, 0, args[-1].removeprefix("netplan-wlan0-") + "\n", "")
         if "wifi" in args and "list" in args:
             return subprocess.CompletedProcess(args, 0, SCAN, "")
         if args[1:3] == ["connection", "add"]:
@@ -25,7 +27,8 @@ class Nmcli:
 
 
 def test_saved_skips_setup_ap_and_cable_current_first():
-    assert wifi_known.saved(Nmcli()) == [{"name": "Дім-1", "active": True}, {"name": "Дача", "active": False}]
+    assert wifi_known.saved(Nmcli()) == [{"name": "Дім-1", "ssid": "Дім-1", "active": True},
+                                         {"name": "netplan-wlan0-Дача", "ssid": "Дача", "active": False}]
 
 
 def test_add_uses_scan_security_and_autoconnect():
@@ -50,8 +53,8 @@ def test_remove_keeps_current_network():
     run = Nmcli()
     with pytest.raises(wifi_known.WifiError, match="поточна"):
         wifi_known.remove("Дім-1", run=run)
-    wifi_known.remove("Дача", run=run)
-    assert ["nmcli", "connection", "delete", "id", "Дача"] in run.calls
+    wifi_known.remove("netplan-wlan0-Дача", run=run)
+    assert ["nmcli", "connection", "delete", "id", "netplan-wlan0-Дача"] in run.calls
 
 
 def test_polkit_allows_only_network_profiles():

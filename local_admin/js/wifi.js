@@ -14,7 +14,7 @@ export function WifiSettings() {
   const [password, setPassword] = useState("");
   if (!w) return html`<p class="muted small">${res.error.value ? res.error.value.message : "Завантаження…"}</p>`;
   if (!w.available) return html`<p class="muted small">Мережею цього пристрою керує система.</p>`;
-  const known = new Set(w.saved.map(r => r.name));
+  const known = new Set(w.saved.map(r => r.ssid));
   const nearby = w.visible.filter(n => !known.has(n.ssid));
   const save = async () => {
     const r = await request(PATH, "POST", { ssid: ssid.trim(), password });
@@ -27,7 +27,7 @@ export function WifiSettings() {
   };
   return html`<div class="wifi-settings">
     <ul class="wifi-list">${w.saved.map(r => html`<li key=${r.name}>
-      <b>${r.name}</b>
+      <b>${r.ssid}</b>
       ${r.active ? html`<${Chip} tone="ok">зараз<//>`
         : html`<${ArmedButton} class="link-button" question="Забути мережу?" onConfirm=${remove(r.name)}>забути<//>`}
     </li>`)}</ul>

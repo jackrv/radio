@@ -25,10 +25,13 @@ function TailscaleLogin() {
   useEffect(() => { poll(); const id = setInterval(poll, 3000); return () => clearInterval(id); }, []);
   if (t?.panel_url) return html`<p class="ok-text small">Tailscale підключено. Далі — у панелі:${" "}
     <a href=${t.panel_url}><b>відкрити панель</b></a>. Збережіть посилання: у ньому ключ доступу.</p>`;
-  if (t?.state === "Running") return html`<p class="small">Tailscale підключено.
-    Посилання на панель з ключем показано там, де натиснули «Підключити». Інакше — з Mac у терміналі:
-    <code>ssh ${"<користувач>"}@${location.hostname} 'cd ~/radio345-hub && ./r345 link'</code> і в посиланні замініть
-    <code>127.0.0.1</code> на <code>${t.name || "адресу Pi в Tailscale"}</code>.</p>`;
+  if (t?.state === "Running") return html`<p class="small"><b>Tailscale підключено, панель уже запускається.</b>
+      Посилання на неї з ключем видно лише у вкладці, де натиснули «Підключити Tailscale». Якщо її закрито:</p>
+    <ol class="small" style="margin:4px 0 0;padding-left:18px">
+      <li>На комп'ютері в терміналі (ім'я користувача — те, що задали в Imager):<br />
+        <code>ssh ${"<користувач>"}@${location.hostname} radio345-hub/r345 link</code></li>
+      <li>Команда надрукує посилання — відкрийте його повністю, разом із частиною після <code>#</code>, і збережіть: це ключ доступу.</li>
+    </ol>`;
   return html`${t?.auth_url ? html`<p class="small">Увійдіть в обліковий запис Tailscale:${" "}
         <a href=${t.auth_url} target="_blank" rel="noopener"><b>${t.auth_url}</b></a></p>
         <p class="muted small">Після входу сторінка сама покаже посилання на панель. У консолі Tailscale для цього пристрою вимкніть «Key expiry».</p>`

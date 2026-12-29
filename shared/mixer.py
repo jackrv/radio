@@ -93,6 +93,16 @@ def card_of(device, run=subprocess.run):
     return None
 
 
+def capture_missing(device, run=subprocess.run):
+    """Чи немає карти входу: ALSA не бачить жодної карти із записом або саме тієї, що вибрана номером."""
+    try:
+        cards = {int(n) for n in re.findall(r"^card (\d+):", _amixer_cards(run), re.M)}
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    match = CARD.search(device or "")
+    return int(match[1]) not in cards if match else not cards
+
+
 def _amixer_cards(run):
     done = run(["arecord", "-l"], capture_output=True, text=True, timeout=10)
     return done.stdout
@@ -102,6 +112,8 @@ def read(device, run=subprocess.run):
     """{"card", "controls", "error"} для вибраного входу."""
     if not available():
         return {"card": None, "controls": [], "error": None}
+    if capture_missing(device, run):
+        return {"card": None, "controls": [], "error": None, "missing": True}
     card = card_of(device, run)
     if card is None:
         return {"card": None, "controls": [], "error": None}

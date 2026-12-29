@@ -24,6 +24,8 @@ def test_wifi_connected_and_access_point(monkeypatch):
     monkeypatch.setattr(s.shutil, "which", lambda name: "/usr/bin/nmcli")
     online = s.wifi_step(lambda *a, **k: completed("wifi:connected:ТестМережа\nloopback:connected (externally):lo\n"))
     assert online["state"] == s.DONE and online["details"]["connection"] == "ТестМережа"
+    imager = lambda args, **k: completed("Дім\n" if "-g" in args else "wifi:connected:netplan-wlan0-Дім\n")
+    assert s.wifi_step(imager)["summary"] == "Під'єднано: Wi-Fi «Дім»"
     ap = s.wifi_step(lambda *a, **k: completed("wifi:connected:radio345-setup\n"))
     assert ap["state"] == s.TODO
     assert s.wifi_step(lambda *a, **k: completed("", 1))["state"] == s.UNKNOWN
@@ -74,6 +76,8 @@ def test_sound_step():
     assert done["state"] == s.DONE and done["summary"] == "Вхід: USB · карта 2"
     empty = s.sound_step("/x", lambda root: {"values": {"RADIO_INPUT_DEVICE": ""}}, None)
     assert empty["state"] == s.TODO
+    absent = s.sound_step("/x", choice, lambda device: {"card": None, "controls": [], "error": None, "missing": True})
+    assert absent["state"] == s.TODO and "не видно" in absent["summary"]
     broken = s.sound_step("/x", choice, lambda device: {"card": 2, "controls": [], "error": "Мікшер недоступний"})
     assert broken["state"] == s.UNKNOWN
 

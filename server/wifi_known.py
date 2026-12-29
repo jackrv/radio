@@ -28,15 +28,21 @@ def _run(args, run, timeout=30):
         raise WifiError(f"NetworkManager не відповідає: {exc}") from None
 
 
+def ssid_of(name: str, run=subprocess.run) -> str:
+    """Назва мережі профілю: Raspberry Pi Imager називає профіль «netplan-wlan0-<мережа>»."""
+    out = _run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "id", name], run).stdout
+    return split_terse(out.strip())[0] or name
+
+
 def saved(run=subprocess.run) -> list[dict]:
-    """Збережені профілі Wi-Fi (без точки налаштування): назва й чи активний зараз."""
+    """Збережені профілі Wi-Fi (без точки налаштування): профіль, назва мережі й чи активний зараз."""
     out = _run(["nmcli", "-t", "-f", "NAME,TYPE,ACTIVE", "connection", "show"], run).stdout
     rows = []
     for line in out.splitlines():
         name, kind, active = (split_terse(line) + ["", "", ""])[:3]
         if kind == "802-11-wireless" and name != AP_NAME:
-            rows.append({"name": name, "active": active == "yes"})
-    return sorted(rows, key=lambda r: (not r["active"], r["name"].lower()))
+            rows.append({"name": name, "ssid": ssid_of(name, run), "active": active == "yes"})
+    return sorted(rows, key=lambda r: (not r["active"], r["ssid"].lower()))
 
 
 def visible(run=subprocess.run) -> list[dict]:
@@ -49,7 +55,7 @@ def add(ssid: str, password: str, hidden: bool = False, run=subprocess.run) -> N
     error = validate(ssid, password)
     if error:
         raise WifiError(error)
-    if any(r["name"] == ssid for r in saved(run)):
+    if any(r["ssid"] == ssid for r in saved(run)):
         raise WifiError(f"Мережа «{ssid}» вже збережена")
     security = next((n["security"] for n in visible(run) if n["ssid"] == ssid), "")
     args = ["nmcli", "connection", "add", "type", "wifi", "ifname", IFACE, "con-name", ssid, "ssid", ssid,

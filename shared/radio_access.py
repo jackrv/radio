@@ -16,7 +16,10 @@ FINGERPRINT = re.compile(r"(?:[A-F0-9]{2}:){31}[A-F0-9]{2}")
 
 
 def android_values(values):
-    """(адреса, відбиток, OAuth id, секрет) з налаштувань панелі або None, якщо Android не налаштовано."""
+    """(адреса, відбиток, OAuth id, секрет) з налаштувань панелі або None, якщо Android не налаштовано.
+
+    Порожня адреса — нормальний стан: бот візьме адресу Tailscale Funnel цього пристрою.
+    """
     public_url = (values.get("RADIO345_ANDROID_URL") or "").strip().rstrip("/")
     try:
         url = urlsplit(public_url)
@@ -25,8 +28,9 @@ def android_values(values):
     fingerprint = (values.get("RADIO345_ANDROID_CERT_SHA256") or "").strip().upper()
     client_id = (values.get("RADIO345_ANDROID_OAUTH_ID") or "").strip()
     secret = (values.get("RADIO345_ANDROID_OAUTH_SECRET") or "").strip()
-    if (url.scheme == "https" and HOST.fullmatch(url.netloc) and not any((url.path, url.query, url.fragment))
-            and public_url == f"https://{url.netloc}" and FINGERPRINT.fullmatch(fingerprint)
+    own_url = (url.scheme == "https" and HOST.fullmatch(url.netloc)
+               and not any((url.path, url.query, url.fragment)) and public_url == f"https://{url.netloc}")
+    if ((not public_url or own_url) and FINGERPRINT.fullmatch(fingerprint)
             and client_id and secret):
         return public_url, fingerprint, client_id, secret
     return None

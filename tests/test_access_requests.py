@@ -369,3 +369,19 @@ def test_start_adds_android_link_for_enabled_user(db_path, monkeypatch):
     assert (activate.netloc, activate.path, activate.query) == ("radio.example", "/android/connect", "")
     assert buttons[-1][0]["text"] == "📱 Підключити Android"
     assert android_enrollment.claim(db_path, activate.fragment)
+
+
+def test_android_button_uses_open_funnel_address(db_path, monkeypatch):
+    from urllib.parse import urlsplit
+
+    from server import miniapp_tunnel
+    from shared import telegram_common
+    from shared.runtime_settings import write_runtime_settings
+    write_runtime_settings(db_path, {"RADIO345_ANDROID_CERT_SHA256": ":".join(["00"] * 32),
+                                     "RADIO345_ANDROID_OAUTH_ID": "client", "RADIO345_ANDROID_OAUTH_SECRET": "secret"}, 0)
+    monkeypatch.setattr(telegram_common, "public_api_url", lambda ttl_s=300: "https://pi.example.ts.net")
+    for is_open in (True, False):
+        monkeypatch.setattr(miniapp_tunnel, "funnel_open", lambda url: is_open)
+        buttons = json.loads(make_service(db_path)._access_markup(ADMIN))["inline_keyboard"]
+        android = [b["url"] for row in buttons for b in row if "/android/connect#" in b.get("url", "")]
+        assert [urlsplit(u).netloc for u in android] == (["pi.example.ts.net"] if is_open else [])

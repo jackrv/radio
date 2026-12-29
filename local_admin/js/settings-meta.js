@@ -40,8 +40,8 @@ export const RUNTIME_LABELS = {
   RADIO_PTT_TAIL_MS: "Ключ тримається після звуку, мс",
   RADIO345_ANDROID_URL: "Публічна адреса API для Android (https://…)",
   RADIO345_ANDROID_CERT_SHA256: "Відбиток підпису застосунку (SHA-256)",
-  RADIO345_ANDROID_OAUTH_ID: "Google OAuth: ідентифікатор клієнта",
-  RADIO345_ANDROID_OAUTH_SECRET: "Google OAuth: секрет клієнта",
+  RADIO345_ANDROID_OAUTH_ID: "Tailscale OAuth: ідентифікатор клієнта",
+  RADIO345_ANDROID_OAUTH_SECRET: "Tailscale OAuth: секрет клієнта",
 };
 // Старі назви — щоб пошук і звичка знаходили параметр і після перейменування.
 const FORMER = { VAD_LEVEL: "рівень vad", SILENCE_END_MS: "тиша до завершення", MIN_SPEECH_MS: "мінімальне мовлення",
@@ -72,7 +72,7 @@ export const HELP = {
   RADIO_STREAM_TRANSMIT: "Дозволити передачу голосу з iPhone/Android у рацію. RADIO_STREAM_TRANSMIT.",
   RADIO_CAPTURE_PROFILE: "Мітка звуку в архіві (напр. pi-cable): записи з різним звуком не змішуються в статистиці й навчанні. RADIO_CAPTURE_PROFILE.",
   RADIO_PTT: "none — без ключа; gpio:17 чи gpio:gpiochip0:17 — лінія GPIO Pi (лише через оптопару); serial:/dev/ttyUSB0:rts — USB-serial. RADIO_PTT.",
-  RADIO345_ANDROID_URL: "Адреса, за якою Android відкриває /android/connect. Порожньо — Android вимкнено. RADIO345_ANDROID_URL.",
+  RADIO345_ANDROID_URL: "Адреса, за якою Android відкриває /android/connect. Порожньо — адреса Tailscale Funnel цього пристрою (Система → Mini App). RADIO345_ANDROID_URL.",
   RADIO345_ANDROID_CERT_SHA256: "SHA-256 підпису APK: 32 пари шістнадцяткових цифр через двокрапку. RADIO345_ANDROID_CERT_SHA256.",
   RADIO345_ANDROID_OAUTH_SECRET: "Показується лише «задано»: щоб замінити, впишіть новий. RADIO345_ANDROID_OAUTH_SECRET.",
 };
@@ -97,7 +97,7 @@ export const SECTIONS = [
     ["runtime", "RECORDINGS_RETENTION_DAYS"], ["runtime", "RECORDINGS_MAX_GB"], ["runtime", "DAILY_CODES_CHANGE_HOUR"],
     ["runtime", "RADIO_STREAM_MODE"], ["runtime", "RADIO_STREAM_TRANSMIT"], ["runtime", "RADIO_PTT"],
     ["runtime", "RADIO_PTT_LEAD_MS"], ["runtime", "RADIO_PTT_TAIL_MS"]] },
-  { id: "android", icon: "network", title: "Android", about: "Підключення Android до ефіру через вхід Google (docs/android-radio.md). Діє після перезапуску API.", fields: [
+  { id: "android", icon: "network", title: "Android", about: "Підключення Android до ефіру через одноразове посилання бота (docs/android-radio.md). Діє після перезапуску API.", fields: [
     ["runtime", "RADIO345_ANDROID_URL"], ["runtime", "RADIO345_ANDROID_CERT_SHA256"],
     ["runtime", "RADIO345_ANDROID_OAUTH_ID"], ["runtime", "RADIO345_ANDROID_OAUTH_SECRET"]] },
   { id: "events", icon: "telegram", title: "Події й сповіщення", about: "Коли фраза стає подією й повідомленням.", fields: [

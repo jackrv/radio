@@ -6,7 +6,8 @@ import sqlite3
 
 import requests
 
-from shared import android_enrollment
+from server import miniapp_tunnel
+from shared import android_enrollment, telegram_common
 from shared.radio_access import ANDROID_CONNECT_PATH
 
 from server.access_requests import (
@@ -24,6 +25,10 @@ class AccessMixin:
         settings = android_enrollment.configuration(self.db_path)
         if settings is None:
             return markup
+        address = settings[0] or self._funnel_address()
+        if not address:
+            self.log.warning("Кнопки «Підключити Android» немає: адреса Funnel недоступна (Система → Mini App)")
+            return markup
         try:
             token = android_enrollment.issue(self.db_path, user_id)
         except sqlite3.Error:
@@ -33,9 +38,15 @@ class AccessMixin:
             return markup
         buttons = json.loads(markup)
         buttons["inline_keyboard"].extend([
-            [{"text": "📱 Підключити Android", "url": f"{settings[0]}{ANDROID_CONNECT_PATH}#{token}"}],
+            [{"text": "📱 Підключити Android", "url": f"{address}{ANDROID_CONNECT_PATH}#{token}"}],
         ])
         return json.dumps(buttons)
+
+    @staticmethod
+    def _funnel_address():
+        """Адреса API цього пристрою, лише якщо вона справді відкрита в інтернет."""
+        url = telegram_common.public_api_url()
+        return url if url and miniapp_tunnel.funnel_open(url) else None
 
     def _mode_hint(self, user_id, role):
         state = self._user_state(user_id)

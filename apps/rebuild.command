@@ -48,6 +48,18 @@ find_go() {
   return 1
 }
 
+# Домен посилання «Підключити Android»: свій (змінна чи local.properties) або адреса Funnel, яку знає Pi.
+android_host() {
+  [[ -n "${RADIO345_ANDROID_HOST:-}" ]] && { echo "$RADIO345_ANDROID_HOST"; return; }
+  local own
+  own="$(sed -n 's/^radio345\.androidHost *= *//p' apps/android/local.properties 2>/dev/null)"
+  [[ -n "$own" ]] && { echo "$own"; return; }
+  ssh -o ConnectTimeout=8 "${RADIO345_PI:-radio345}" tailscale status --json 2>/dev/null | python3 -c '
+import json, sys
+try: print(json.load(sys.stdin)["Self"]["DNSName"].rstrip(".").lower())
+except (ValueError, KeyError, TypeError, AttributeError): pass'
+}
+
 android() {
   echo "── Android ──"
   local gradle="apps/android/app/build.gradle.kts"
@@ -56,6 +68,15 @@ android() {
     echo "✗ Немає Go для вбудованого Tailscale: brew install go"
     return 1
   fi
+  local host
+  host="$(android_host)"
+  if [[ -z "$host" ]]; then
+    echo "✗ Pi не назвала адресу Tailscale (вимкнена чи не під'єднана?). Без неї посилання «Підключити Android» не працюватиме."
+    echo "  Свій домен: RADIO345_ANDROID_HOST=домен apps/rebuild.command android"
+    return 1
+  fi
+  export RADIO345_ANDROID_HOST="$host"
+  echo "Адреса підключення: $host"
   # versionCode +1, остання цифра назви +1 (0.6.1 → 0.6.2): інакше телефони не побачать оновлення.
   local code name next
   code="$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' "$gradle")"

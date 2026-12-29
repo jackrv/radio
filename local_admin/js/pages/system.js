@@ -164,7 +164,7 @@ function matchDevice(key, chosen, list = []) {
   return found ? found.name : chosen;
 }
 
-// Єдиний пристрій і є системним: окремий пункт «Системний» показав би його двічі.
+// Нічого не вибрано, а єдиний пристрій і є системним: показуємо його самого.
 const onlyDevice = list => (list?.length === 1 && list[0].default ? list[0].name : "");
 
 export function AudioSettings({ name, alive, canControl }) {
@@ -194,7 +194,8 @@ export function AudioSettings({ name, alive, canControl }) {
     const chosen = values[key];
     const system = list.find(x => x.default);
     const options = list.map(x => [x.name, x.name]);
-    if (!onlyDevice(list)) options.unshift(["", system ? `Системний (зараз ${system.name})` : "Системний"]);
+    // «Системний» — лише поки карту не вибрано: вибрану закріплюємо, повертатися нема куди.
+    if (!saved[key]) options.unshift(["", system ? `Системний (зараз ${system.name})` : "Системний"]);
     // Без звуку (null) лишається для config: у списку — лише коли вже вибрано.
     if (chosen === "null") options.push(["null", "Без звуку"]);
     if (chosen && !options.some(o => o[0] === chosen)) options.push([chosen, `${chosen} — не знайдено`]);

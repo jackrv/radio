@@ -57,6 +57,23 @@ def set_highpass(root, enabled):
     return {"highpass": enabled}
 
 
+def set_mixer(root, gain=None, agc=None):
+    """Підсилення (%) й AGC: у базу й одразу на карту; після перезавантаження їх поверне вузол."""
+    from shared import mixer
+    from shared.runtime_settings import read_runtime_settings, write_runtime_settings
+    db = _db(root)
+    values = {k: v for k, v in (("RADIO_INPUT_GAIN", gain), ("RADIO_INPUT_AGC", agc)) if v is not None}
+    write_runtime_settings(db, values, read_runtime_settings(db)["revision"])
+    current = read_runtime_settings(db)
+    device = current["values"]["RADIO_INPUT_DEVICE"]
+    error = None
+    try:
+        mixer.apply(device, current["values"]["RADIO_INPUT_GAIN"], current["values"]["RADIO_INPUT_AGC"])
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        error = f"Збережено, але карта не прийняла значення: {exc}"
+    return {"mixer": mixer.read(device), "revision": current["revision"], "error": error}
+
+
 def listing(root=ROOT):
     """Вибір і список. Список — в окремому процесі: свіжий після USB і без PortAudio в панелі."""
     from shared import mixer

@@ -55,6 +55,8 @@ RADIO_INPUT_DEVICE = "USB"
 # для статистики й навчання. Порожньо — назва вхідного пристрою.
 RADIO_CAPTURE_PROFILE = ""
 RADIO_OUTPUT_DEVICE = ""
+RADIO_INPUT_GAIN = -1    # підсилення входу карти, %; -1 — як на карті (shared/mixer.py)
+RADIO_INPUT_AGC = False  # автопідсилення карти: для лінії з рації вимкнено
 RADIO_HIGHPASS = False   # зріз гулу нижче 200 Гц і вирізи 250–550 Гц (shared/highpass.py)
 # Ключ PTT: none | gpio:17 | gpio:gpiochip0:17 | serial:/dev/ttyUSB0:rts (див. shared/ptt_key.py).
 RADIO_PTT = "none"

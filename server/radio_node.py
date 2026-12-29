@@ -15,6 +15,7 @@
 import logging
 import os
 import queue
+import subprocess
 import threading
 from shared.paths import place
 
@@ -102,7 +103,8 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
         max_segment_s=config.MAX_SEGMENT_S,
         log=log,
         stream_factory=input_stream_factory(configured("RADIO_INPUT_DEVICE", config), log,
-                                            highpass=getattr(config, "RADIO_HIGHPASS", False)),
+                                            highpass=getattr(config, "RADIO_HIGHPASS", False),
+                                            on_open=mixer_setup(config, control, log)),
         on_live_audio=live_audio,
         on_received_audio=on_received_audio,
         input_muted=stream.input_muted,
@@ -116,6 +118,21 @@ def build_node(config, log, *, segment_sink=None, stream_starter=None, superviso
     return supervisor, stream
 
 
+
+
+def mixer_setup(config, control, log):
+    """Підсилення й AGC з панелі — на карту при кожному відкритті входу (ввімкнення, перепідключення USB)."""
+    def value(key, default):
+        default = getattr(config, key, default)
+        return control.current(key, default) if hasattr(control, "current") else default
+
+    def apply(device):
+        from shared import mixer
+        try:
+            mixer.apply(device, value("RADIO_INPUT_GAIN", -1), value("RADIO_INPUT_AGC", False))
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            log.warning("Підсилення входу не виставлено: %s", exc, extra={"console": True})
+    return apply
 
 
 def main():

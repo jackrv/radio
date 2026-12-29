@@ -104,7 +104,8 @@ export const SECTIONS = [
     ["runtime", "COOLDOWN_S"], ["runtime", "LOG_CALLSIGNS_ONLY"], ["runtime", "PHRASE_FRESH_S"]] },
 ];
 // Має своє місце: «Служби → Telegram» поруч зі станом відправки; звук — «Служби → Стан → Звук» зі списком пристроїв.
-export const ELSEWHERE = new Set(["TELEGRAM_AUTO_DELETE_HOURS", "RADIO_INPUT_DEVICE", "RADIO_OUTPUT_DEVICE", "RADIO_HIGHPASS"]);
+export const ELSEWHERE = new Set(["TELEGRAM_AUTO_DELETE_HOURS", "RADIO_INPUT_DEVICE", "RADIO_OUTPUT_DEVICE", "RADIO_HIGHPASS",
+  "RADIO_INPUT_GAIN", "RADIO_INPUT_AGC"]);
 export const CHOICES = { off: "вимкнено", all: "усі", watch: "список", commands: "команди" };
 // Зручний діапазон повзунка: [мін, макс, крок]. Поле числа поруч приймає й значення поза ним (у межах limits).
 export const SLIDERS = {

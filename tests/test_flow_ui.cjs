@@ -70,6 +70,6 @@ test('service command is finished only by the observed state',()=>{
 test('login help names the right device and command',()=>{
  c.ah=pick('main.js','function accessHelp(','const command =','accessHelp');
  const pi=c.ah('radio345','http://radio345:8766'),mac=c.ah('127.0.0.1','http://127.0.0.1:8766');
- for(const h of ['radio345','100.64.0.9','radio345.example.ts.net']) assert.match(c.ah(h,'x').steps[0]+c.ah(h,'x').where,/r345 link.*http:\/\/radio345:8766\/#ключ.*http:\/\/radio345:8766\//);
- assert.match(pi.where,/Панель на radio345/);assert.match(mac.where,/на цьому комп'ютері/);assert.match(mac.steps.join(),/server\.api\.local_dashboard --open/);assert.match(mac.steps.join(),/r345 link/);
+ for(const h of ['radio345','100.64.0.9','radio345.example.ts.net']) assert.match(c.ah(h,'x').steps.join(' ')+c.ah(h,'x').where,/r345 link.*http:\/\/radio345:8766\/#ключ.*http:\/\/radio345:8766\//);
+ assert.match(pi.steps[0],/`\/panel`/);assert.match(pi.where,/Панель на radio345/);assert.match(mac.where,/на цьому комп'ютері/);assert.match(mac.steps.join(),/server\.api\.local_dashboard --open/);assert.match(mac.steps.join(),/r345 link/);
 });

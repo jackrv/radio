@@ -163,7 +163,7 @@ class Stream:
     def __exit__(self, *a):
         self.stop.set()
         print("close", flush=True)
-def factory(name, log=None, highpass=False):
+def factory(name, log=None, highpass=False, on_open=None):
     def open_stream(**kw):
         s = Stream(); s.callback = kw["callback"]; return s
     return open_stream

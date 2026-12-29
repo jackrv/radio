@@ -43,6 +43,9 @@ class UpdatesMixin:
         # /start приймається від будь-кого: так нові користувачі просять доступ.
         if self._handle_start(msg):
             return
+        if self._handle_panel_command(msg):
+            self.clean_command(msg)
+            return
         if self._handle_wishlist_message(msg):
             return
         if self._handle_user_mode_command(msg, upd.get("update_id")):

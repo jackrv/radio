@@ -171,6 +171,8 @@ export function AudioSettings({ name, alive, canControl }) {
   const [saved, setSaved] = useState({});
   const [result, setResult] = useState("");
   const [humResult, setHumResult] = useState("");
+  const [gain, setGain] = useState(null);         // положення повзунка, поки його тягнуть
+  const [mixResult, setMixResult] = useState("");
   async function load() {
     try {
       const loaded = await request(`/api/devices/${name}/audio`);
@@ -217,6 +219,17 @@ export function AudioSettings({ name, alive, canControl }) {
       setHumResult(restartOffer(enabled ? "Увімкнено. " : "Вимкнено. ", setHumResult));
     } catch (failure) { setHumResult(failure.message); }
   }
+  // Підсилення й AGC карти діють одразу, без перезапуску ефіру.
+  async function mix(change) {
+    try {
+      const next = await request(`/api/devices/${name}/mixer`, "PUT", change);
+      settings.revision = next.revision;
+      setData({ ...data, mixer: next.mixer });
+      setGain(null); setMixResult(next.error || "");
+    } catch (failure) { setGain(null); setMixResult(failure.message); }
+  }
+  const volume = (data.mixer?.controls || []).find(c => c.max > c.min);
+  const agc = data.mixer?.agc;
   const muted = (data.mixer?.controls || []).some(c => c.switch === false);
   return html`<div class="device-audio">
     ${data.error ? html`<p class="bad-text small">${data.error}</p>`
@@ -226,6 +239,13 @@ export function AudioSettings({ name, alive, canControl }) {
     ${changed && html`<${ActionButton} class="ghost small-button" busyText="Зберігаю…" onClick=${save}>Зберегти<//>`}
     ${result && html`<p class="muted small">${result}</p>`}
     ${muted && html`<p class="bad-text small">Запис на звуковій карті вимкнено — ефір нічого не чує.</p>`}
+    ${volume && html`<label>Підсилення входу: ${gain ?? volume.value} з ${volume.max}${gain === null && volume.db != null ? ` (${volume.db > 0 ? "+" : ""}${volume.db} dB)` : ""}
+      <input type="range" class="setting-range" min=${volume.min} max=${volume.max} step="1" value=${gain ?? volume.value}
+        onInput=${e => setGain(Number(e.currentTarget.value))}
+        onChange=${e => mix({ gain: Math.round((Number(e.currentTarget.value) - volume.min) / (volume.max - volume.min) * 100) })} /></label>
+      ${volume.value === volume.min && html`<p class="warn-text small">Підсилення на нулі: ефір буде тихим.</p>`}`}
+    ${agc != null && html`<label class="switch"><input type="checkbox" checked=${agc} onChange=${e => mix({ agc: e.currentTarget.checked })} />Автопідсилення карти (AGC): для рації краще вимкнути</label>`}
+    ${mixResult && html`<p class="bad-text small">${mixResult}</p>`}
     <label class="switch"><input type="checkbox" checked=${Boolean(data.highpass)} onChange=${hum} />Зрізати гул і дзижчання: нижче 200 Гц та 250/350/450/550 Гц</label>
     ${humResult && html`<p class="muted small">${humResult}</p>`}
   </div>`;

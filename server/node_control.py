@@ -26,6 +26,7 @@ def _flag(v):
 
 # Звук і служби з панелі, що діють після перезапуску вузла: перевірка значення з control.json.
 NODE_KEYS = {"RADIO_SIGNALS": _flag, "RADIO_STREAM_TRANSMIT": _flag, "RADIO_HIGHPASS": _flag,
+             "RADIO_INPUT_GAIN": lambda v: type(v) is int and -1 <= v <= 100, "RADIO_INPUT_AGC": _flag,
              "RADIO_STREAM_MODE": lambda v: v in ("all", "watch", "commands"),
              "RADIO_INPUT_DEVICE": _text(200), "RADIO_OUTPUT_DEVICE": _text(200),
              "RADIO_CAPTURE_PROFILE": _text(60), "RADIO_PTT": _text(80),
@@ -96,6 +97,11 @@ class NodeControl:
         for key, valid in NODE_KEYS.items():
             if key in data and valid(data[key]):
                 setattr(target, key, data[key])
+
+    def current(self, key, default):
+        """Чинне значення з панелі без перезапуску вузла (підсилення й AGC — на кожне відкриття входу)."""
+        data = read_json(self.path) or {}
+        return data[key] if key in data and NODE_KEYS[key](data[key]) else default
 
     # runtime_state для ApplicationSupervisor
     def set(self, state):

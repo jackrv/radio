@@ -76,3 +76,70 @@ def test_without_scipy_only_the_cut_below_200_works(monkeypatch):
     monkeypatch.setattr(highpass, "notch_sections", lambda *a, **k: None)
     flt = highpass.HighPass(16000)
     assert flt.sos is None and len(flt.process(np.zeros(480, np.int16).tobytes())) == 960
+
+
+CM108 = """Simple mixer control 'Mic',0
+  Capabilities: pvolume cvolume cswitch
+  Limits: Playback 0 - 127 Capture 0 - 16
+  Mono: Playback 0 [0%] [0.00dB] [off] Capture 0 [0%] [0.00dB] [on]
+Simple mixer control 'Auto Gain Control',0
+  Capabilities: pswitch pswitch-joined
+  Playback channels: Mono
+  Mono: Playback [on]
+"""
+
+
+def fake_alsa(calls, cards="card 2: Device [USB], device 0\n"):
+    from types import SimpleNamespace
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=0, stdout=cards if args[0] == "arecord" else CM108, stderr="")
+    return run
+
+
+def test_gain_and_agc_are_written_only_when_they_differ(monkeypatch):
+    monkeypatch.setattr(mixer, "available", lambda platform=None: True)
+    calls = []
+    mixer.apply("USB (hw:2,0)", 100, False, fake_alsa(calls))
+    assert [c[1:] for c in calls if "sset" in c] == [["-c", "2", "sset", "Mic,0", "capture", "16"],
+                                                     ["-c", "2", "sset", "Auto Gain Control,0", "off"]]
+    calls.clear()
+    mixer.apply("USB (hw:2,0)", -1, True, fake_alsa(calls))      # -1 — підсилення не чіпати, AGC уже ввімкнено
+    assert not [c for c in calls if "sset" in c]
+    calls.clear()
+    mixer.apply("USB (hw:2,0)", 100, False, fake_alsa(calls, cards=""))    # карту вийняли
+    assert not [c for c in calls if "sset" in c]
+    assert mixer.read("USB (hw:2,0)", fake_alsa([]))["agc"] is True
+    assert mixer.parse_agc(AMIXER) is None
+
+
+def test_panel_gain_is_saved_applied_and_reaches_the_node(tmp_path, monkeypatch):
+    from server.devices import ThisMac
+    from server.node_control import NodeControl
+    monkeypatch.setenv("RADIO_NODE_DIR", str(tmp_path / "node"))
+    applied = []
+    monkeypatch.setattr(mixer, "apply", lambda device, gain, agc: applied.append((gain, agc)))
+    state = ThisMac("x", tmp_path)
+    state.save_mixer("mac", gain=50)
+    state.save_mixer("mac", agc=True)
+    assert applied == [(50, False), (50, True)]
+    control = NodeControl(tmp_path / "node")
+    assert (control.current("RADIO_INPUT_GAIN", -1), control.current("RADIO_INPUT_AGC", False)) == (50, True)
+    with pytest.raises(ValueError):
+        state.save_mixer("mac", gain=101)
+
+
+def test_node_applies_gain_on_every_open(monkeypatch):
+    import logging
+    from types import SimpleNamespace
+    from server.radio_node import mixer_setup
+    seen = []
+    monkeypatch.setattr(mixer, "apply", lambda *args: seen.append(args))
+    values = {"RADIO_INPUT_GAIN": 100}
+    apply = mixer_setup(SimpleNamespace(RADIO_INPUT_GAIN=-1, RADIO_INPUT_AGC=False),
+                        SimpleNamespace(current=lambda key, default: values.get(key, default)), logging.getLogger("t"))
+    apply("USB"); values["RADIO_INPUT_GAIN"] = 40; apply("USB")
+    assert seen == [("USB", 100, False), ("USB", 40, False)]
+    monkeypatch.setattr(mixer, "apply", lambda *args: (_ for _ in ()).throw(OSError("no")))
+    apply("USB")       # невдача мікшера не зупиняє ефір

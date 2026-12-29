@@ -182,6 +182,13 @@ class _Cached:
         self._push()
         return result
 
+    def save_mixer(self, device, gain=None, agc=None):
+        from shared import audio_choice
+        self._own(device)
+        result = audio_choice.set_mixer(self.root, gain, agc)
+        self._push()
+        return result
+
     def _push(self):
         """Вузол бази не читає: нове значення — одразу в його control.json, до перезапуску ефіру."""
         from types import SimpleNamespace

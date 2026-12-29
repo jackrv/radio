@@ -84,7 +84,20 @@ class SetupMode:
             self.start_login()
         return self.owner
 
-    def tailscale(self, cookie: str | None) -> dict:
+    @staticmethod
+    def owner_device(status: dict, ip: str | None, host: str | None) -> bool:
+        """Запит через Tailscale з іншого пристрою того самого облікового запису, на справжнє ім'я цієї Pi.
+
+        Такий пристрій однаково пустить і панель; перевірка Host — від чужих сайтів (DNS rebinding).
+        """
+        from shared.radio_stream import _peer_table
+        me = status.get("Self") or {}
+        name = (me.get("DNSName") or "").rstrip(".").lower()
+        own = set(me.get("TailscaleIPs") or ())
+        return bool(ip and ip not in own and name and (host or "").lower() in {name, name.split(".")[0], *own}
+                    and _peer_table(status).get(ip, {}).get("owner"))
+
+    def tailscale(self, cookie: str | None, ip: str | None = None, host: str | None = None) -> dict:
         status = self.status_fn()
         state = status.get("BackendState", "")
         result = {"state": state, "auth_url": status.get("AuthURL") or None, "started": self.owner is not None}
@@ -93,7 +106,8 @@ class SetupMode:
                 self.running_since = self.clock()
             name = ((status.get("Self") or {}).get("DNSName") or "").rstrip(".")
             result["name"] = name
-            if cookie and self.owner and secrets.compare_digest(cookie, self.owner) and name:
+            clicked = bool(cookie and self.owner and secrets.compare_digest(cookie, self.owner))
+            if name and (clicked or self.owner_device(status, ip, host)):
                 key = self.capability() if callable(self.capability) else self.capability
                 result["panel_url"] = f"http://{name}:{PORT}/?view=setup#{key}"
         return result
@@ -134,7 +148,7 @@ def create_app(mode: SetupMode, db_path=None, root=ROOT):
 
     @app.get("/api/setup/tailscale")
     def tailscale(request: Request):
-        return mode.tailscale(request.cookies.get(COOKIE))
+        return mode.tailscale(request.cookies.get(COOKIE), request.client and request.client.host, request.url.hostname)
 
     @app.post("/api/setup/tailscale")
     def tailscale_login(request: Request):
@@ -173,7 +187,8 @@ def main(argv=None) -> int:
     import uvicorn
     from server.api.local_dashboard import load_capability
     mode = SetupMode(capability=load_capability)
-    server = uvicorn.Server(uvicorn.Config(create_app(mode), host="0.0.0.0", port=args.port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(create_app(mode), host="0.0.0.0", port=args.port, log_level="warning",
+                                           proxy_headers=False))
 
     def watch():
         while not server.should_exit:

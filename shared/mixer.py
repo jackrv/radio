@@ -1,9 +1,9 @@
-"""Регулятори запису мікшера ALSA карти входу (amixer), лише Linux — тільки читання.
+"""Регулятори запису мікшера ALSA карти входу (amixer), лише Linux.
 
-Панель попереджає, якщо запис на карті вимкнено (ефір глухий). Підсилення з панелі
-прибрано 27.11.2026: USB-карта AB17X приймала «Headset Capture Volume», але рівень
-запису не змінювався (100 % → 20 %: ті самі гучність і піки). Перевантаження
-виникає в АЦП карти, тож програмне підсилення після нього його не прибирає.
+Панель показує підсилення й AGC і попереджає, якщо запис на карті вимкнено (ефір глухий).
+Вибране зберігає база, а вузол застосовує при кожному відкритті входу: ALSA сама його після
+перезавантаження не пам'ятає. CM108 підсилення слухається; AB17X приймає значення, але
+рівень не міняє (27.11.2026) — там гучність виставляють на рації.
 
 Карта — з назви вибраного входу «… (hw:N,M)» / «(plughw:N,M)»; для системного входу —
 перша карта з регуляторами запису.
@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 CARD = re.compile(r"\((?:plug)?hw:(\d+),\d+\)")
+AGC = re.compile(r"auto gain|\bagc\b", re.I)
 CONTROL = re.compile(r"^Simple mixer control '(.+)',(\d+)$")
 
 
@@ -75,6 +76,36 @@ def parse(text):
     return result
 
 
+def parse_agc(text):
+    """Автопідсилення карти: {"name", "index", "on"} або None, якщо такого перемикача немає."""
+    current = None
+    for line in text.splitlines():
+        head = CONTROL.match(line)
+        if head:
+            current = (head[1], int(head[2])) if AGC.search(head[1]) else None
+        elif current and (state := re.search(r"\[(on|off)\]", line)):
+            return {"name": current[0], "index": current[1], "on": state[1] == "on"}
+    return None
+
+
+def apply(device, gain, agc, run=subprocess.run):
+    """Підсилення входу у відсотках (-1 — не чіпати) й AGC — на карту. OSError/TimeoutExpired — не вдалося."""
+    if not available() or capture_missing(device, run):
+        return
+    card = card_of(device, run)
+    if card is None:
+        return
+    text = _amixer("-c", str(card), run=run)
+    volume = next((c for c in parse(text) if "max" in c), None)
+    if gain >= 0 and volume:
+        value = round(volume["min"] + (volume["max"] - volume["min"]) * gain / 100)
+        if value != volume["value"]:
+            _amixer("-c", str(card), "sset", f"{volume['name']},{volume['index']}", "capture", str(value), run=run)
+    switch = parse_agc(text)
+    if switch and switch["on"] != agc:
+        _amixer("-c", str(card), "sset", f"{switch['name']},{switch['index']}", "on" if agc else "off", run=run)
+
+
 def card_of(device, run=subprocess.run):
     """Номер карти ALSA для назви входу; None — регуляторів немає."""
     match = CARD.search(device or "")
@@ -118,6 +149,8 @@ def read(device, run=subprocess.run):
     if card is None:
         return {"card": None, "controls": [], "error": None}
     try:
-        return {"card": card, "controls": parse(_amixer("-c", str(card), run=run)), "error": None}
+        text = _amixer("-c", str(card), run=run)
+        agc = parse_agc(text)
+        return {"card": card, "controls": parse(text), "error": None, "agc": agc and agc["on"]}
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"card": card, "controls": [], "error": f"Мікшер недоступний: {exc}"}

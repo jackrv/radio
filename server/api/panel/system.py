@@ -4,7 +4,7 @@ from fastapi import Depends, HTTPException
 from typing import Literal
 
 import config
-from server.api.panel.models import AudioDevicesUpdate, HighpassUpdate, PauseUpdate
+from server.api.panel.models import AudioDevicesUpdate, HighpassUpdate, MixerUpdate, PauseUpdate
 from server.api.panel.common import backups_overview, read_diagnostics, diagnostics_view
 from shared.paths import root_of
 
@@ -146,6 +146,15 @@ def register(app, ctx):
             raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
+
+    @app.put("/api/devices/{device}/mixer")
+    def device_mixer_save(device: Literal["mac", "pi"], payload: MixerUpdate, admin=Depends(actor)):
+        if payload.gain is None and payload.agc is None:
+            raise HTTPException(422, "Немає що змінювати")
+        try:
+            return device_state.save_mixer(device, payload.gain, payload.agc)
+        except devices.Refused as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.post("/api/devices/{device}/{process}/{verb}")
     def device_action(device: Literal["mac", "pi"], process: Literal["node", "asr", "bot", "panel", "api", "tunnel"],

@@ -25,12 +25,13 @@ function TailscaleLogin() {
   useEffect(() => { poll(); const id = setInterval(poll, 3000); return () => clearInterval(id); }, []);
   if (t?.panel_url) return html`<p class="ok-text small">Tailscale підключено. Далі — у панелі:${" "}
     <a href=${t.panel_url}><b>відкрити панель</b></a>. Збережіть посилання: у ньому ключ доступу.</p>`;
-  if (t?.state === "Running") return html`<p class="small"><b>Tailscale підключено, панель уже запускається.</b>
-      Посилання на неї з ключем видно лише у вкладці, де натиснули «Підключити Tailscale». Якщо її закрито:</p>
+  if (t?.state === "Running") return html`<p class="small"><b>Tailscale підключено, панель уже запускається.</b></p>
     <ol class="small" style="margin:4px 0 0;padding-left:18px">
-      <li>На комп'ютері в терміналі (ім'я користувача — те, що задали в Imager):<br />
-        <code>ssh ${"<користувач>"}@${location.hostname} radio345-hub/r345 link</code></li>
-      <li>Команда надрукує посилання — відкрийте його повністю, разом із частиною після <code>#</code>, і збережіть: це ключ доступу.</li>
+      <li>На комп'ютері чи телефоні з вашим Tailscale відкрийте${" "}<a href=${`http://${t.name}:8766/`}><b>${t.name}:8766</b></a>:
+        дві хвилини після підключення там є посилання на панель із ключем.</li>
+      <li>Не встигли — у терміналі (ім'я користувача те, що задали в Imager):<br />
+        <code>ssh ${"<користувач>"}@${location.hostname} radio345-hub/r345 link</code><br />
+        і відкрийте надруковане посилання повністю. Коли під'єднаєте бота, вистачить написати йому <code>/panel</code>.</li>
     </ol>`;
   return html`${t?.auth_url ? html`<p class="small">Увійдіть в обліковий запис Tailscale:${" "}
         <a href=${t.auth_url} target="_blank" rel="noopener"><b>${t.auth_url}</b></a></p>
@@ -88,7 +89,7 @@ function TelegramSetup({ step }) {
 }
 
 // Живий рівень входу (той самий, що на «Схемі»): RMS за секунду, пік і остання фраза в dBFS.
-// Підсилення карти з панелі не регулюється (AB17X його ігнорує) — рівень виставляють на рації.
+// Рівень виставляють гучністю рації; підсилення карти — повзунок в AudioSettings (AB17X його ігнорує).
 const TARGET_DB = -26;
 const dbfs = v => (v > 0 ? 20 * Math.log10(v) : -Infinity);
 const fmt = db => (Number.isFinite(db) ? `${db.toFixed(0)} dBFS` : "тиша");

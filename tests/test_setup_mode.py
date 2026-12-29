@@ -58,3 +58,15 @@ def test_app_serves_page_status_and_static_without_secrets(tmp_path, monkeypatch
     assert client.get("/api/setup/tailscale").json()["panel_url"].endswith("#" + "k" * 43)
     other = TestClient(m.create_app(mode, db_path=tmp_path / "x.db", root=tmp_path))
     assert "panel_url" not in other.get("/api/setup/tailscale").json()
+
+
+def test_owner_tailnet_device_gets_panel_link_without_the_original_tab():
+    status = {"BackendState": "Running",
+              "Self": {"DNSName": "test-pi.example.ts.net.", "UserID": 7, "TailscaleIPs": ["100.64.0.1"]},
+              "Peer": {"a": {"UserID": 7, "TailscaleIPs": ["100.64.0.2"]}, "b": {"UserID": 8, "TailscaleIPs": ["100.64.0.3"]}}}
+    mode = m.SetupMode(status_fn=lambda: status, start_login=lambda: None, capability="k" * 43)
+    link = lambda ip, host="test-pi.example.ts.net": mode.tailscale(None, ip, host).get("panel_url")
+    assert link("100.64.0.2").endswith("#" + "k" * 43) and link("100.64.0.2", "test-pi")
+    assert not link("100.64.0.3")                          # чужий обліковий запис
+    assert not link("192.168.1.5") and not link("100.64.0.1")   # домашня мережа, сама Pi
+    assert not link("100.64.0.2", "evil.example")          # чужий сайт, спрямований на адресу Pi

@@ -147,6 +147,11 @@ class HighpassUpdate(BaseModel):
     enabled: bool = Field(strict=True)
 
 
+class MixerUpdate(BaseModel):
+    gain: int | None = Field(default=None, strict=True, ge=0, le=100)
+    agc: bool | None = Field(default=None, strict=True)
+
+
 class SettingsUpdate(BaseModel):
     values: RecognitionValues
     expected_revision: int = Field(ge=0, strict=True)

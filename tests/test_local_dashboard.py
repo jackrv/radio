@@ -1124,13 +1124,16 @@ def test_audio_choice_belongs_to_the_machine(local, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stdout=""))
     data = client.get(url).json()
     assert data["devices"] is None and data["error"] and data["settings"]["revision"] == 1
-    # Зріз гулу — галочка; на Mac мікшера ALSA немає, підсилення з панелі прибрано.
+    # Зріз гулу — галочка; на Mac мікшера ALSA немає, тож підсилення лише зберігається.
     hp = "/api/devices/mac/highpass"
     assert data["highpass"] is False and data["mixer"]["controls"] == []
     assert client.put(hp, headers=h, json={"enabled": True}).json() == {"highpass": True}
     assert client.put(hp, headers=h, json={"enabled": "yes"}).status_code == 422
     assert client.get(url).json()["highpass"] is True and audio_choice.read(path.parent)["revision"] == 2
-    assert client.put("/api/devices/mac/mixer", headers=h, json={"name": "Capture", "value": 5}).status_code in (404, 405)
+    mix = "/api/devices/mac/mixer"
+    assert [client.put(mix, headers=h, json=body).status_code for body in ({}, {"gain": 101}, {"gain": "5"}, {"agc": 1})] == [422] * 4
+    saved = client.put(mix, headers=h, json={"gain": 60}).json()
+    assert saved["revision"] == 3 and saved["error"] is None and saved["mixer"]["controls"] == []
 
 
 def test_settings_form_saves_everything_it_shows(local):

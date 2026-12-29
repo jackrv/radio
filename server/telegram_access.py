@@ -6,7 +6,7 @@ import sqlite3
 
 import requests
 
-from server import miniapp_tunnel
+from server import miniapp_tunnel, panel_access
 from shared import android_enrollment, telegram_common
 from shared.radio_access import ANDROID_CONNECT_PATH
 
@@ -17,6 +17,9 @@ from shared.telegram_common import (
     ACCESS_CALLBACK_RE, MODE_COMMANDS, MODE_HELP, MODE_NAMES, ROLE_LABELS,
 )
 from shared.user_notify_store import apply_telegram_user_mode, save_user_mode
+
+
+PANEL_TTL_S = 600   # повідомлення з ключем панелі прибирається само
 
 
 class AccessMixin:
@@ -52,6 +55,8 @@ class AccessMixin:
         state = self._user_state(user_id)
         current = f"Ваш режим сповіщень: {MODE_NAMES[state[1]]}. " if state else ""
         ideas = " Ідеї: /idea текст або «Ідея» й наступне повідомлення; скасувати — /cancel." if role == "admin" else ""
+        if role == "admin":
+            ideas += " Панель керування: /panel."
         return f"{current}Змінити: {MODE_HELP.get(role, MODE_HELP['viewer'])}.{ideas}"
 
     # ---------- /start ----------
@@ -87,7 +92,8 @@ class AccessMixin:
                     link_tailnet_owner(self.db_path, sender["id"])
                 except Exception:
                     self.log.warning("Не вдалося зв’язати адміністратора з профілем Tailscale власника", exc_info=True)
-                reply("✅ Ви — адміністратор Radio 345. Запити на доступ нових користувачів надходитимуть сюди.",
+                reply("✅ Ви — адміністратор Radio 345. Запити на доступ нових користувачів надходитимуть сюди.\n"
+                      "Посилання на панель із ключем — /panel.",
                       reply_markup=self._access_markup(user_chat))
                 return True
 
@@ -196,6 +202,28 @@ class AccessMixin:
         elif status == "rejected":
             self.send_status("Адміністратор не надав доступ до Radio 345.", chat_id=user_id)
         self.log.info("Рішення щодо запиту доступу: %s", status)
+
+    # ---------- Панель ----------
+
+    def _handle_panel_command(self, msg):
+        """/panel — кнопка входу в панель; лише активному адміністратору в його особистому чаті."""
+        words = (msg.get("text") or "").split()
+        if not words or words[0].split("@", 1)[0].lower() != "/panel":
+            return False
+        user_id = self._private_sender(msg, msg.get("chat") or {})
+        state = self._user_state(user_id) if user_id is not None else None
+        if state is None or state[0] != "admin":
+            return True
+        link = panel_access.panel_link()
+        if link:
+            text = ("🔑 Вхід у панель. Відкривайте з пристрою, де ввімкнено ваш Tailscale; інших панель не пустить.\n"
+                    "У кнопці ключ — не пересилайте. Повідомлення зникне за 10 хвилин.")
+            extra = {"reply_markup": json.dumps({"inline_keyboard": [[{"text": "Відкрити панель", "url": link}]]})}
+        else:
+            text, extra = "Панель зараз недоступна: вона ще не запускалась або Tailscale не під'єднано.", {}
+        self.send_status(text, chat_id=user_id, slot="panel", ttl=PANEL_TTL_S, fresh=True, **extra)
+        self.log.info("Відповідь на /panel надіслано адміністратору")
+        return True
 
     # ---------- Особисті режими ----------
 

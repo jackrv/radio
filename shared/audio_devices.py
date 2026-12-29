@@ -72,7 +72,7 @@ def current_input():
     return _current_input["name"]
 
 
-def input_stream_factory(name, log=None, highpass=False):
+def input_stream_factory(name, log=None, highpass=False, on_open=None):
     """Фабрика для ApplicationSupervisor: пристрій шукається при кожному (пере)відкритті."""
     import sounddevice as sd
 
@@ -94,6 +94,8 @@ def input_stream_factory(name, log=None, highpass=False):
             label = _current_input["name"] if device is not None else "системний"
             log.info("Вхід звуку: %s", label, extra={"console": True})
             state["reported"] = device
+        if on_open:
+            on_open(_current_input["name"] or name)
         if highpass:
             from shared.highpass import wrap
             kwargs["callback"] = wrap(kwargs["callback"], kwargs["samplerate"])   # новий стан на кожне відкриття

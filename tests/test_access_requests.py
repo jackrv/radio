@@ -385,3 +385,28 @@ def test_android_button_uses_open_funnel_address(db_path, monkeypatch):
         buttons = json.loads(make_service(db_path)._access_markup(ADMIN))["inline_keyboard"]
         android = [b["url"] for row in buttons for b in row if "/android/connect#" in b.get("url", "")]
         assert [urlsplit(u).netloc for u in android] == (["pi.example.ts.net"] if is_open else [])
+
+
+def test_panel_command_sends_key_only_to_admin_private_chat(db_path, tmp_path, monkeypatch):
+    from server import panel_access
+    from shared import telegram_common
+    from shared.paths import place
+    folder = place(tmp_path, ".radio345-local-admin")
+    folder.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(telegram_common, "public_api_url", lambda ttl_s=300: "https://pi.example.ts.net")
+    assert panel_access.panel_link(tmp_path) is None
+    (folder / "key").write_text("k" * 43 + "\n")
+    assert panel_access.panel_link(tmp_path) == "http://pi.example.ts.net:8766/#" + "k" * 43
+    monkeypatch.setattr(panel_access, "panel_link", lambda: "http://pi.example.ts.net:8766/#" + "k" * 43)
+
+    service = make_service(db_path)
+    service.handle_update(start_from({"id": ADMIN}, "/panel"))
+    [(text, chat, markup)] = sent(service)
+    assert chat == ADMIN and "kkk" not in text and json.loads(markup)["inline_keyboard"][0][0]["url"].endswith("k" * 43)
+
+    service = make_service(db_path)
+    service.handle_update(start_from(NEWBIE, "/panel"))
+    group = start_from({"id": ADMIN}, "/panel")
+    group["message"]["chat"] = {"id": -100, "type": "group"}
+    service.handle_update(group)
+    assert sent(service) == []

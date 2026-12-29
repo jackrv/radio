@@ -159,6 +159,7 @@
 /server/mobile_selection.py
 /server/node_bridge.py
 /server/node_control.py
+/server/panel_access.py
 /server/phrase_feed.py
 /server/pi_updates.py
 /server/queue_monitor.py

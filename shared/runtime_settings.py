@@ -54,6 +54,8 @@ FIELDS = {
     "RADIO_OUTPUT_DEVICE": (str, None, 200),
     "RADIO_CAPTURE_PROFILE": (str, None, 60),
     "RADIO_HIGHPASS": (bool, None, None),
+    "RADIO_INPUT_GAIN": (int, -1, 100),
+    "RADIO_INPUT_AGC": (bool, None, None),
     "RADIO_PTT": (str, None, 80),
     "RADIO_PTT_LEAD_MS": (int, 0, 2000),
     "RADIO_PTT_TAIL_MS": (int, 0, 2000),

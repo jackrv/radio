@@ -138,3 +138,14 @@ def test_fresh_pi_panel_works_before_first_admin(tmp_path):
         with get_db(db) as conn:
             conn.execute("INSERT INTO telegram_users (user_id, role, enabled) VALUES (1, 'admin', 0)")
         assert client.get("/api/setup").status_code == 200, "ролі Telegram панелі не стосуються"
+
+
+def test_mini_app_is_optional(tmp_path, monkeypatch):
+    names = ("wifi", "tailscale", "update", "database", "model", "telegram", "sound")
+    for name in names:
+        monkeypatch.setattr(s, f"{name}_step", lambda *a, _n=name, **k: s.step(_n, _n, s.DONE, ""))
+    monkeypatch.setattr(s, "miniapp_step", lambda root: s.step("miniapp", "Mini App", s.TODO, "Вимкнено"))
+    result = s.collect(tmp_path, tmp_path / "x.db", "")
+    assert result["ready"] is True and [x["id"] for x in result["steps"] if x["optional"]] == ["miniapp"]
+    monkeypatch.setattr(s, "sound_step", lambda root: s.step("sound", "Звук", s.TODO, ""))
+    assert s.collect(tmp_path, tmp_path / "x.db", "")["ready"] is False

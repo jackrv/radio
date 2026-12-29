@@ -1,0 +1,13 @@
+# Сторінка «готується» на порту 8766, доки radio345-firstboot не передасть порт майстрові.
+[Unit]
+Description=Radio 345: сторінка очікування першого ввімкнення
+ConditionPathExists=!/var/lib/radio345-firstboot/done
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/sbin/radio345-wait
+DynamicUser=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

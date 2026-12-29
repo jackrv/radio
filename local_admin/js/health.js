@@ -15,6 +15,7 @@ function steps(n) {
   return `${n} ${m10 === 1 && m100 !== 11 ? "крок" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "кроки" : "кроків"}`;
 }
 
+const missing = s => s.state === "todo" && !s.optional;
 export function healthItems(data, problem, setup = null) {
   const items = [];
   if (!problem.ok && !problem.status) items.push({ key: "link", label: "Зв’язок із панеллю", value: "немає, повторюю…", tone: "bad",
@@ -24,9 +25,9 @@ export function healthItems(data, problem, setup = null) {
   else if (!problem.ok) items.push({ key: "request", label: "Частина даних", value: "не оновлюється", tone: "warn",
     title: `Сервер відповів ${problem.status} на ${problem.path}. Решта панелі й приймач можуть працювати.\n${problem.message}` });
   // Лише на Pi: на Mac бота немає, тож крок Telegram там завжди «потрібно».
-  const todo = setup?.platform?.startsWith("linux") ? setup.steps.filter(s => s.state === "todo").length : 0;
+  const todo = setup?.platform?.startsWith("linux") ? setup.steps.filter(missing).length : 0;
   if (todo) items.push({ key: "setup", label: "Система", value: `не налаштовано ${steps(todo)}`, tone: "warn",
-    title: setup.steps.filter(s => s.state === "todo").map(s => `• ${s.title}: ${s.summary}`).join("\n"), go: () => navigate("setup") });
+    title: setup.steps.filter(missing).map(s => `• ${s.title}: ${s.summary}`).join("\n"), go: () => navigate("setup") });
   if (!data) return items;
   const state = data.receiver, d = data.diagnostics || {}, g = d.gauges || {};
   const age = d.updated_at ? now() - d.updated_at : null;

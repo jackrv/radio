@@ -61,6 +61,18 @@ test('«Потребує уваги»: непройдений майстер —
   const ok = { ok: true };
   const item = healthItems(null, ok, { platform: 'linux', steps }).find(i => i.key === 'setup');
   assert.equal(item.value, 'не налаштовано 2 кроки');
+  const optional = [{ title: 'Mini App', state: 'todo', summary: '', optional: true }];
+  assert.equal(healthItems(null, ok, { platform: 'linux', steps: optional }).find(i => i.key === 'setup'), undefined);
   assert.equal(healthItems(null, ok, { platform: 'darwin', steps }).find(i => i.key === 'setup'), undefined);
   assert.equal(healthItems(null, ok, { platform: 'linux', steps: steps.slice(2) }).find(i => i.key === 'setup'), undefined);
+});
+
+test('майстер: починає з першого обов\'язкового кроку, позивний — рядок словника', async () => {
+  const { firstStep, callsignLine } = await import(js('pages/setup.js'));
+  const steps = (...todo) => ['tailscale', 'database', 'telegram', 'sound', 'model', 'miniapp'].map(id => ({ id, state: todo.includes(id) ? 'todo' : 'done', optional: id === 'miniapp' }));
+  assert.equal(firstStep(steps('telegram', 'database', 'miniapp')), 'database');
+  assert.equal(firstStep(steps('miniapp')), 'finish');
+  assert.equal(callsignLine(' вишня ', ''), 'вишня');
+  assert.equal(callsignLine('береза:', '31, 56 700-710'), 'береза: 31 56 700-710');
+  assert.ok(!callsignLine('  ', '31'));
 });

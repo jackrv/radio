@@ -167,7 +167,8 @@ function matchDevice(key, chosen, list = []) {
 // Нічого не вибрано, а єдиний пристрій і є системним: показуємо його самого.
 const onlyDevice = list => (list?.length === 1 && list[0].default ? list[0].name : "");
 
-export function AudioSettings({ name, alive, canControl }) {
+// simple — крок майстра: лише карта (коли є з чого вибирати) й підсилення; нульове підсилення піднімаємо самі.
+export function AudioSettings({ name, alive, canControl, simple = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [values, setValues] = useState({});
@@ -179,6 +180,11 @@ export function AudioSettings({ name, alive, canControl }) {
   async function load() {
     try {
       const loaded = await request(`/api/devices/${name}/audio`);
+      const capture = simple && (loaded.mixer?.controls || []).find(c => c.max > c.min);
+      if (capture && capture.value === capture.min) {   // свіжа карта мовчить: Pi не пам'ятає рівнів ALSA
+        const next = await request(`/api/devices/${name}/mixer`, "PUT", { gain: 100 });
+        loaded.mixer = next.mixer; loaded.settings.revision = next.revision;
+      }
       const initial = {};
       for (const [key, list] of [["RADIO_INPUT_DEVICE", loaded.devices?.inputs], ["RADIO_OUTPUT_DEVICE", loaded.devices?.outputs]])
         initial[key] = loaded.settings.values[key] ? matchDevice(key, loaded.settings.values[key], list) : onlyDevice(list);
@@ -235,13 +241,15 @@ export function AudioSettings({ name, alive, canControl }) {
     } catch (failure) { setGain(null); setMixResult(failure.message); }
   }
   const volume = (data.mixer?.controls || []).find(c => c.max > c.min);
-  const agc = data.mixer?.agc;
+  const agc = simple ? null : data.mixer?.agc;
+  const inputs = found?.inputs || [];
+  const pickInput = !simple || inputs.length > 1 || (inputs.length && !inputs.some(x => x.name === values.RADIO_INPUT_DEVICE));
   const muted = (data.mixer?.controls || []).some(c => c.switch === false);
   return html`<div class="device-audio">
     ${data.error ? html`<p class="bad-text small">${data.error}</p>`
-      : !(found?.inputs || []).length && html`<p class="bad-text small">Звукових входів немає: ефір тут не запрацює.</p>`}
-    ${field("RADIO_INPUT_DEVICE", "Вхід ефіру", found?.inputs)}
-    ${field("RADIO_OUTPUT_DEVICE", "Вихід передачі", found?.outputs)}
+      : !inputs.length && html`<p class="bad-text small">Звукової карти не видно: вставте її в USB.</p>`}
+    ${pickInput && field("RADIO_INPUT_DEVICE", simple ? "Звукова карта" : "Вхід ефіру", inputs)}
+    ${!simple && field("RADIO_OUTPUT_DEVICE", "Вихід передачі", found?.outputs)}
     ${changed && html`<${ActionButton} class="ghost small-button" busyText="Зберігаю…" onClick=${save}>Зберегти<//>`}
     ${result && html`<p class="muted small">${result}</p>`}
     ${muted && html`<p class="bad-text small">Запис на звуковій карті вимкнено — ефір нічого не чує.</p>`}
@@ -250,9 +258,9 @@ export function AudioSettings({ name, alive, canControl }) {
         onInput=${e => setGain(Number(e.currentTarget.value))}
         onChange=${e => mix({ gain: Math.round((Number(e.currentTarget.value) - volume.min) / (volume.max - volume.min) * 100) })} /></label>
       ${volume.value === volume.min && html`<p class="warn-text small">Підсилення на нулі: ефір буде тихим.</p>`}`}
-    ${agc != null && html`<label class="switch"><input type="checkbox" checked=${agc} onChange=${e => mix({ agc: e.currentTarget.checked })} />Автопідсилення карти (AGC): для рації краще вимкнути</label>`}
+    ${agc != null && html`<label class="switch"><input type="checkbox" checked=${agc} onChange=${e => mix({ agc: e.currentTarget.checked })} />Автопідсилення (AGC): для рації вимкніть</label>`}
     ${mixResult && html`<p class="bad-text small">${mixResult}</p>`}
-    <label class="switch"><input type="checkbox" checked=${Boolean(data.highpass)} onChange=${hum} />Зрізати гул і дзижчання: нижче 200 Гц та 250/350/450/550 Гц</label>
+    ${!simple && html`<label class="switch" title="Нижче 200 Гц та 250/350/450/550 Гц"><input type="checkbox" checked=${Boolean(data.highpass)} onChange=${hum} />Зрізати гул і дзижчання</label>`}
     ${humResult && html`<p class="muted small">${humResult}</p>`}
   </div>`;
 }

@@ -1,91 +1,106 @@
-// «Налаштування → Система»: рядки пристрою (/api/setup) — мережа, Tailscale, код, база, модель, Telegram,
-// Mini App, звук. Рядок розгортається й дає змінити своє; на свіжій Pi це майстер першого ввімкнення:
-// кроки «потрібно» розгорнуті одразу. mode="setup" — режим налаштування свіжої Pi (server/setup_mode.py,
-// домашня мережа до Tailscale): там доступна лише дія «Підключити Tailscale».
+// «Налаштування → Система»: рядки пристрою (/api/setup); рядок розгортається й дає змінити своє.
+// Поки обов'язкове не зроблено — майстер: один крок на екрані, наприкінці — перевірка живим ефіром.
+// mode="setup" — перший крок у домашній мережі до Tailscale (server/setup_mode.py): лише «Під'єднати Pi».
 import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { refresh, useResource } from "../store.js";
-import { ActionButton, ArmedButton, Chip, Meter, Panel, Row } from "../ui.js";
+import { ActionButton, ArmedButton, Chip, Loading, Meter, Panel, Row, Toast, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { route } from "../router.js";
 import { AudioSettings, CodeUpdates } from "./system.js";
 import { WifiSettings } from "../wifi.js";
 import { ModelLibrary } from "../models.js";
 import { DriveBackups, DriveConnect } from "../drive.js";
+import { withCallsign } from "../lists/lines.js";
 
 const ICONS = { wifi: "network", tailscale: "tunnel", update: "code", database: "data", model: "wave", telegram: "telegram", miniapp: "tunnel", sound: "wave" };
 const STATE = {
   done: ["ok", "готово"], todo: ["warn", "потрібно"], skip: ["", "не для цього пристрою"], unknown: ["bad", "невідомо"],
 };
 
-// Вхід Tailscale з режиму налаштування: посилання на вхід, потім — посилання на панель із ключем.
+// Крок 1, ще в домашній мережі: Tailscale на своєму пристрої → вхід для Pi → посилання на панель із ключем.
+// Посилання веде на той самий порт: відкрите через Tailscale, воно просить цей режим поступитися панелі.
 function TailscaleLogin() {
   const [t, setT] = useState(null);
+  const [handover, setHandover] = useState(false);
   const poll = () => request("/api/setup/tailscale").then(setT, () => {});
-  useEffect(() => { poll(); const id = setInterval(poll, 3000); return () => clearInterval(id); }, []);
-  if (t?.panel_url) return html`<p class="ok-text small">Tailscale підключено. Далі — у панелі:${" "}
-    <a href=${t.panel_url}><b>відкрити панель</b></a>. Збережіть посилання: у ньому ключ доступу.</p>`;
-  if (t?.state === "Running") return html`<p class="small"><b>Tailscale підключено, панель уже запускається.</b></p>
-    <ol class="small" style="margin:4px 0 0;padding-left:18px">
-      <li>На комп'ютері чи телефоні з вашим Tailscale відкрийте${" "}<a href=${`http://${t.name}:8766/`}><b>${t.name}:8766</b></a>:
-        дві хвилини після підключення там є посилання на панель із ключем.</li>
-      <li>Не встигли — у терміналі (ім'я користувача те, що задали в Imager):<br />
-        <code>ssh ${"<користувач>"}@${location.hostname} radio345-hub/r345 link</code><br />
-        і відкрийте надруковане посилання повністю. Коли під'єднаєте бота, вистачить написати йому <code>/panel</code>.</li>
-    </ol>`;
-  return html`${t?.auth_url ? html`<p class="small">Увійдіть в обліковий запис Tailscale:${" "}
-        <a href=${t.auth_url} target="_blank" rel="noopener"><b>${t.auth_url}</b></a></p>
-        <p class="muted small">Після входу сторінка сама покаже посилання на панель. У консолі Tailscale для цього пристрою вимкніть «Key expiry».</p>`
-      : t?.started ? html`<p class="muted small">Чекаємо посилання для входу…</p>`
-      : html`<p class="muted small">Pi під'єднається до вашої мережі Tailscale; панель далі буде доступна лише через неї.</p>`}
-    ${!t?.auth_url && html`<${ActionButton} busyText="Запускаємо…" onClick=${() => request("/api/setup/tailscale", "POST").then(setT)}>Підключити Tailscale<//>`}`;
+  useEffect(() => {
+    if (handover) return;
+    poll(); const id = setInterval(poll, 3000); return () => clearInterval(id);
+  }, [handover]);
+  const here = t?.name && [t.name, t.name.split(".")[0]].includes(location.hostname);
+  useEffect(() => {
+    if (here && location.hash.length > 1 && !handover)
+      request("/api/setup/tailscale/done", "POST").then(() => setHandover(true), () => {});
+  }, [here, handover]);
+  useEffect(() => {          // цей режим відповідає 200; інша відповідь — порт уже в панелі
+    if (!handover) return;
+    const id = setInterval(() => fetch("/api/setup/tailscale", { cache: "no-store" })
+      .then(r => { if (r.status !== 200) location.reload(); }, () => {}), 2000);
+    return () => clearInterval(id);
+  }, [handover]);
+  if (handover) return html`<p>Відкриваю панель… До пів хвилини.</p><${Loading} lines=${2} />`;
+  const running = t?.state === "Running";
+  const panel = t?.panel_url || (running && t.name ? `http://${t.name}:8766/` : null);
+  return html`<p>Tailscale — безплатна приватна мережа ваших пристроїв. Чужі панель не побачать.</p>
+    <ol class="wizard-list">
+      <li class=${running ? "done" : ""}><b>Встановіть Tailscale на цей пристрій</b> і увійдіть.${" "}
+        <a class="button ghost small-button" href="https://tailscale.com/download" target="_blank" rel="noopener">Завантажити</a></li>
+      <li class=${running ? "done" : ""}><b>Під'єднайте Pi</b> — тим самим обліковим записом.${" "}
+        ${running ? "" : t?.auth_url ? html`<a class="button small-button" href=${t.auth_url} target="_blank" rel="noopener">Увійти в Tailscale</a>`
+          : t?.started ? html`<span class="muted">Готую вхід…</span>`
+          : html`<${ActionButton} class="small-button" busyText="Готую вхід…" onClick=${() => request("/api/setup/tailscale", "POST").then(setT)}>Під'єднати Pi<//>`}</li>
+      <li><b>Відкрийте панель.</b>${" "}
+        ${panel ? html`<a class="button small-button" href=${panel}>Відкрити панель</a>` : html`<span class="muted">Кнопка з'явиться тут.</span>`}</li>
+    </ol>
+    ${running && html`<p class="muted small">Не відкривається — увімкніть Tailscale на цьому пристрої.</p>
+      <details class="small"><summary class="muted">Панель просить ключ</summary>
+        <p>У терміналі: <code>ssh ${"<користувач>"}@${location.hostname} radio345-hub/r345 link</code> — і відкрийте посилання звідти.</p></details>`}`;
 }
 
-// Крок Telegram у панелі: токен від BotFather → перевірка й збереження в базу → посилання з кодом
-// для першого адміністратора (адміністратором стає лише той, хто прийде за ним).
+// Крок Telegram: токен від BotFather → перевірка й збереження на сервері → посилання з одноразовим кодом
+// (адміністратором стає лише той, хто прийде за ним).
 function TokenForm({ again }) {
   const [token, setToken] = useState("");
-  const [bot, setBot] = useState(null);
-  return html`${!again && html`<ol class="small muted" style="margin:4px 0 8px;padding-left:18px">
-      <li>Відкрийте в Telegram <a href="https://t.me/BotFather" target="_blank" rel="noopener"><b>@BotFather</b></a> і надішліть <code>/newbot</code>.</li>
-      <li>Дайте ботові назву, потім ім'я користувача, що закінчується на <code>bot</code>.</li>
-      <li>BotFather надішле токен вигляду <code>123456789:AA…</code> — скопіюйте його сюди.</li>
+  const save = async () => {
+    const r = await request("/api/setup/telegram/token", "POST", { token });
+    setToken(""); refresh("/api/setup");
+    note(r.restarted ? `Бота @${r.username} під'єднано.` : `Бота @${r.username} збережено, але він не запустився: перезавантажте Pi.`);
+  };
+  return html`${!again && html`<ol class="wizard-list">
+      <li>Відкрийте <a href="https://t.me/BotFather" target="_blank" rel="noopener"><b>@BotFather</b></a> і надішліть <code>/newbot</code>.</li>
+      <li>Придумайте назву, потім ім'я, що закінчується на <code>bot</code>.</li>
+      <li>Скопіюйте сюди токен із відповіді: <code>123456789:AA…</code></li>
     </ol>`}
     <div class="stat-row" style="align-items:center">
-      <input type="text" style="flex:1;min-width:0" placeholder=${again ? "Новий токен від BotFather" : "Токен від BotFather"} autocomplete="off" spellcheck="false"
-        value=${token} onInput=${e => { setToken(e.currentTarget.value); setBot(null); }} />
-      <${ActionButton} class="ghost" busyText="Перевіряю…" disabled=${!token.trim()}
-        onClick=${() => request("/api/setup/telegram/check", "POST", { token }).then(setBot)}>Перевірити<//>
-    </div>
-    ${bot && html`<p class="small ok-text">Бот знайдено: <b>@${bot.username}</b>${bot.name ? ` · ${bot.name}` : ""}</p>
-      <${ActionButton} busyText="Зберігаю…" onClick=${() => request("/api/setup/telegram/token", "POST", { token })
-        .then(r => { setToken(""); setBot(null); refresh("/api/setup"); if (!r.restarted) throw new Error("Токен збережено, але бот не перезапустився: на Pi — sudo systemctl restart radio345-bot (служби немає — sudo sh deploy/hub/install.sh --units)"); })}>${again ? "Замінити токен і перезапустити бота" : "Зберегти й запустити бота"}<//>`}`;
+      <input type="text" style="flex:1;min-width:0" placeholder=${again ? "Токен іншого бота" : "Токен"} aria-label="Токен бота" autocomplete="off" spellcheck="false"
+        value=${token} onInput=${e => setToken(e.currentTarget.value)} />
+      ${again ? html`<${ArmedButton} question="Замінити бота? Ще раз" busyText="Перевіряю…" disabled=${!token.trim()} onConfirm=${save}>Замінити<//>`
+        : html`<${ActionButton} busyText="Перевіряю…" disabled=${!token.trim()} onClick=${save}>Під'єднати<//>`}
+    </div>`;
 }
 
 function TelegramSetup({ step }) {
   const [link, setLink] = useState(null);
+  const [error, setError] = useState("");
   const hasToken = step.details?.token, hasAdmin = step.details?.admin;
+  const claim = () => request("/api/setup/telegram/claim", "POST").then(r => { setLink(r); setError(""); }, e => setError(e.message));
+  useEffect(() => { if (hasToken && !hasAdmin && !link) claim(); }, [hasToken, hasAdmin]);
   useEffect(() => {            // чекаємо, поки людина натисне Start у боті
     if (!link || hasAdmin) return;
-    const id = setInterval(() => refresh("/api/setup"), 3000);
+    const id = setInterval(() => refresh("/api/setup").catch(() => {}), 3000);
     return () => clearInterval(id);
   }, [link, hasAdmin]);
   if (!hasToken) return html`<${TokenForm} />`;
-  // Готовий бот: адміністратори — у «Користувачах», тут лише заміна бота.
-  if (hasAdmin) return html`<p class="small">Адміністратори й користувачі бота — у${" "}<a href="?view=users"><b>Люди → Користувачі</b></a>.
-      Інший бот — новий токен від @BotFather:</p>
+  if (hasAdmin) return html`<p class="small">Кому доступний бот — <a href="?view=users"><b>Люди → Користувачі</b></a>. Під'єднати іншого бота:</p>
     <${TokenForm} again />`;
-  // Головна дія — сама кнопка-посилання в Telegram; нове посилання — дрібна вторинна дія.
-  return link ? html`<p class="small">Натисніть кнопку: відкриється бот @${link.username}, у ньому — <b>Start</b>, і ви адміністратор.
-        Писати <code>/start</code> вручну не треба: у посиланні одноразовий код.</p>
-      <div class="stat-row" style="align-items:center">
-        <a class="button" href=${link.link} target="_blank" rel="noopener">Відкрити @${link.username} у Telegram</a>
-        <button type="button" class="link-button" style="margin:0"
-          onClick=${() => request("/api/setup/telegram/claim", "POST").then(setLink)}>нове посилання</button>
-      </div>
-      <p class="muted small">Діє 15 хвилин, лише один раз. Не пересилайте: хто прийде першим, той і адміністратор.</p>`
-    : html`<p class="muted small">Бот працює. Залишилося стати його адміністратором.</p>
-      <${ActionButton} busyText="Готую посилання…" onClick=${() => request("/api/setup/telegram/claim", "POST").then(setLink)}>Стати адміністратором бота<//>`;
+  return html`<p>Відкрийте бота й натисніть <b>Start</b> — станете адміністратором.</p>
+    ${error && html`<p class="bad-text small">${error}</p>`}
+    <div class="stat-row" style="align-items:center">
+      ${link && html`<a class="button" href=${link.link} target="_blank" rel="noopener">Відкрити @${link.username}</a>`}
+      <button type="button" class="link-button" style="margin:0" onClick=${claim}>нове посилання</button>
+    </div>
+    <p class="muted small">Посилання на 15 хвилин і лише для вас.</p>`;
 }
 
 // Живий рівень входу (той самий, що на «Схемі»): RMS за секунду, пік і остання фраза в dBFS.
@@ -94,11 +109,11 @@ const TARGET_DB = -26;
 const dbfs = v => (v > 0 ? 20 * Math.log10(v) : -Infinity);
 const fmt = db => (Number.isFinite(db) ? `${db.toFixed(0)} dBFS` : "тиша");
 function verdict(phrase, peak) {
-  if (peak >= 0.98) return ["bad", "Перевантаження: піки впираються в 0 dBFS — зменште гучність на рації"];
-  if (!Number.isFinite(phrase)) return ["", "Скажіть щось у рацію: рівень фрази з'явиться тут"];
-  if (phrase < -35) return ["warn", "Тихо: додайте гучність на рації"];
-  if (phrase > -18) return ["warn", "Гучно: трохи зменште гучність на рації"];
-  return ["ok", "Рівень добрий"];
+  if (peak >= 0.98) return ["bad", "Надто гучно: зменште гучність рації"];
+  if (!Number.isFinite(phrase)) return ["", "Скажіть щось у рацію"];
+  if (phrase < -35) return ["warn", "Тихо: додайте гучність рації"];
+  if (phrase > -18) return ["warn", "Гучно: трохи зменште гучність рації"];
+  return ["ok", "Добре"];
 }
 function LiveLevel() {
   const [level, setLevel] = useState(null);
@@ -110,24 +125,23 @@ function LiveLevel() {
     tick(); const id = setInterval(tick, 1000);
     return () => { alive = false; clearInterval(id); };
   }, []);
-  if (failed && !level) return html`<p class="muted small">Живий рівень недоступний: ефір не працює або панель не на Pi.</p>`;
+  if (failed && !level) return html`<p class="muted small">Рівня немає: ефір не працює.</p>`;
   const now = dbfs(level?.rms), peak = level?.peak || 0;
   const phrase = level?.phrase_age_s != null && level.phrase_age_s < 120 ? dbfs(level.phrase_rms) : -Infinity;
   const [tone, text] = verdict(phrase, peak);
   const share = db => (Number.isFinite(db) ? Math.max(0, Math.min(1, (db + 60) / 60)) : 0);
   return html`<div style="display:grid;gap:6px;margin-top:8px">
-    <${Meter} label="Зараз" text=${fmt(now)} share=${share(now)} tone=${peak >= 0.98 ? "bad" : ""}
-      title=${`Пік ${fmt(dbfs(peak))}; ціль для фрази ≈ ${TARGET_DB} dBFS`} />
-    <p class=${`small ${tone ? `${tone}-text` : "muted"}`}>Остання фраза: <b>${fmt(phrase)}</b> · ціль ≈ ${TARGET_DB} dBFS. ${text}.</p>
+    <${Meter} label="Зараз" text=${fmt(now)} share=${share(now)} tone=${peak >= 0.98 ? "bad" : ""} title=${`Пік ${fmt(dbfs(peak))}`} />
+    <p class=${`${tone ? `${tone}-text` : ""}`} title=${`Ціль для фрази ≈ ${TARGET_DB} dBFS`}><b>${text}</b>${Number.isFinite(phrase) ? ` · остання фраза ${fmt(phrase)}` : ""}</p>
   </div>`;
 }
 
-function SoundSetup() {
-  return html`<${AudioSettings} name="pi" alive=${true} canControl=${true} />
+function SoundSetup({ wizard, step }) {
+  return html`<${AudioSettings} key=${wizard ? step.state : ""} name="pi" alive=${true} canControl=${true} simple=${Boolean(wizard)} />
     <${LiveLevel} />`;
 }
 
-// Крок «База»: з нуля — у «Словники» (хоча б один позивний), або перенести стару events.db.
+// Крок «Позивні»: з нуля — перший позивний просто тут, або перенести стару events.db.
 // Сервер дозволяє перенесення лише без адміністратора й спершу робить копію поточної бази.
 async function upload(file) {
   const response = await fetch("/api/setup/database/import", { method: "POST", body: file, credentials: "same-origin",
@@ -138,51 +152,80 @@ async function upload(file) {
 }
 // Готова база: копії й Google Drive; перенесення іншої — лише на свіжій Pi.
 function DatabaseDone() {
-  return html`<p class="small">Копії бази щодня й перед змінами; завантажити чи відновити —${" "}
-      <a href="?view=backups"><b>Дані → Резервні копії</b></a>. Щоб перенести базу на іншу Pi, там же — «завантажити» біля копії.</p>
-    <p class="small" style="margin-top:8px"><b>Google Drive:</b> після кожної копії вона вивантажується на Диск.</p>
+  return html`<p class="small">Копія бази — щодня. Завантажити чи відновити: <a href="?view=backups"><b>Дані → Резервні копії</b></a>.</p>
+    <p class="small" style="margin-top:8px"><b>Копії на Google Drive</b></p>
     <${DriveConnect} />`;
 }
 
-function DatabaseSetup() {
+// Рядок словника «назва: номери»; решта правил — на сторінці «Словники».
+export const callsignLine = (name, numbers) => {
+  const clean = name.replace(/[:#]/g, " ").trim().replace(/\s+/g, " "), list = numbers.split(/[\s,;]+/).filter(Boolean).join(" ");
+  return clean && (list ? `${clean}: ${list}` : clean);
+};
+function CallsignForm() {
+  const res = useResource("/api/dictionaries", 60000);
+  const [name, setName] = useState(""), [numbers, setNumbers] = useState("");
+  const entries = (res.data.value?.callsigns.entries || []).filter(e => e.enabled && e.raw_line.trim());
+  const add = async () => {
+    const { entries: all, version } = (await request("/api/dictionaries")).callsigns;
+    const next = withCallsign(all, callsignLine(name, numbers));
+    if (next !== all) await request("/api/dictionaries/callsigns", "PUT", { entries: next, expected_version: version });
+    setName(""); setNumbers("");
+    refresh("/api/dictionaries"); refresh("/api/setup");
+  };
+  return html`<p>Кого чути в ефірі? Додайте хоча б один позивний, решту — будь-коли у «Словниках».</p>
+    <div class="stat-row" style="align-items:center">
+      <input type="text" style="flex:2;min-width:0" placeholder="Позивний: вишня" aria-label="Позивний" autocomplete="off" value=${name} onInput=${e => setName(e.currentTarget.value)} />
+      <input type="text" style="flex:1;min-width:0" placeholder="Номери: 31 56" aria-label="Номери" autocomplete="off" value=${numbers} onInput=${e => setNumbers(e.currentTarget.value)} />
+      <${ActionButton} busyText="Додаю…" disabled=${!callsignLine(name, "")} onClick=${add}>Додати<//>
+    </div>
+    <p class="muted small">Без номерів — якщо позивний звучить сам.</p>
+    ${entries.length > 0 && html`<p class="small ok-text">Є: ${entries.slice(-5).map(e => e.raw_line).join(" · ")}${entries.length > 5 ? ` і ще ${entries.length - 5}` : ""}</p>`}`;
+}
+
+function DatabaseSetup({ step }) {
   const [file, setFile] = useState(null);
   const [done, setDone] = useState(null);
   const picker = useRef(null);
-  if (done) return html`<p class="ok-text small">Базу перенесено: словник ${done.counts.entries},
-    подій ${done.counts.events}, користувачів ${done.counts.users}.${done.backup ? " Попередню збережено в копії." : ""}</p>`;
-  return html`<p class="small"><b>З нуля:</b> додайте хоча б один позивний у${" "}<a href="?view=dictionaries"><b>Словники</b></a> — без нього приймач не стартує.</p>
-    <p class="small" style="margin-top:8px"><b>Перенести стару:</b> на старій Pi чи Mac — «Дані → Резервні копії»: «завантажити» біля копії
-      або «Вивантажити зараз» на Google Drive. Архів записів не переноситься. Приймач на час копіювання зупиниться.</p>
-    <div class="stat-row" style="align-items:center">
-      <input ref=${picker} type="file" accept=".db,.sqlite,.sqlite3" hidden onChange=${e => setFile(e.currentTarget.files[0] || null)} />
-      <button type="button" class="ghost small-button" onClick=${() => picker.current?.click()}>${file ? "Інший файл…" : "Вибрати файл бази…"}</button>
-      ${file && html`<${ArmedButton} class="ghost" question="Замінити базу? Ще раз" busyText="Переношу…"
-        onConfirm=${async () => { const r = await upload(file); setDone(r); refresh("/api/setup"); }}>Перенести ${file.name}<//>`}
-    </div>
-    <p class="small" style="margin-top:8px"><b>З Google Drive:</b></p>
-    <${DriveConnect} upload=${false} />
-    <${DriveBackups} onImported=${r => { setDone(r); refresh("/api/setup"); }} />`;
+  if (done) return html`<p class="ok-text">Базу перенесено: позивних і команд ${done.counts.entries}, подій ${done.counts.events}.</p>`;
+  return html`<${CallsignForm} />
+    ${step.state !== "done" && html`<details class="wizard-more"><summary>Є стара база — перенести</summary>
+      <p class="small">На старому пристрої: «Дані → Резервні копії → завантажити». Аудіо не переноситься.</p>
+      <div class="stat-row" style="align-items:center">
+        <input ref=${picker} type="file" accept=".db,.sqlite,.sqlite3" hidden onChange=${e => setFile(e.currentTarget.files[0] || null)} />
+        <button type="button" class="ghost small-button" onClick=${() => picker.current?.click()}>${file ? "Інший файл…" : "Вибрати файл…"}</button>
+        ${file && html`<${ArmedButton} class="ghost small-button" question="Замінити базу? Ще раз" busyText="Переношу…"
+          onConfirm=${async () => { const r = await upload(file); setDone(r); refresh("/api/setup"); }}>Перенести ${file.name}<//>`}
+      </div>
+      <p class="small" style="margin-top:8px">Або з Google Drive:</p>
+      <${DriveConnect} upload=${false} />
+      <${DriveBackups} onImported=${r => { setDone(r); refresh("/api/setup"); }} />
+    </details>`}`;
 }
 
 // Mini App: публічна адреса API через Tailscale Funnel цього пристрою; бот сам дає телефонам посилання на неї.
 function MiniappSetup({ step }) {
   const on = async value => { await request("/api/setup/miniapp", "POST", { on: value }); refresh("/api/setup"); };
   const approve = step.details?.approve;
-  if (step.state === "done") return html`<p class="small">Бот дає телефонам посилання на публічну адресу API цього пристрою
-      (Tailscale Funnel). Вимкнути — і Mini App у телефонах перестане відкриватися.</p>
+  if (step.state === "done") return html`<p class="small">Ефір і архів відкриваються в Telegram.</p>
     <${ArmedButton} class="ghost small-button" question="Телефони втратять доступ?" onConfirm=${() => on(false)}>Вимкнути Mini App<//>`;
-  if (approve) return html`<p class="small">Tailscale ще не дозволяє публічні адреси у вашій мережі. Відкрийте посилання, увімкніть Funnel —
-      і крок завершиться сам.</p>
-    <a class="button" href=${approve} target="_blank" rel="noopener">Дозволити Funnel у Tailscale</a>`;
-  if (step.summary.startsWith("Вимкнено")) return html`<p class="small">API для Mini App отримає публічну HTTPS-адресу цього пристрою
-      (Tailscale Funnel). Панель і ефір не публікуються; дані бачать лише користувачі бота.</p>
-    <${ActionButton} busyText="Вмикаю…" onClick=${() => on(true)}>Увімкнути Mini App<//>`;
-  return html`<p class="small muted">${step.summary}</p>`;
+  if (approve) return html`<p>Дозвольте публічну адресу в Tailscale — один раз.</p>
+    <a class="button" href=${approve} target="_blank" rel="noopener">Дозволити</a>`;
+  if (step.summary.startsWith("Вимкнено")) return html`<p>Ефір і архів у телефоні, просто в Telegram. Бачать лише користувачі бота.</p>
+    <${ActionButton} busyText="Вмикаю…" onClick=${() => on(true)}>Увімкнути<//>`;
+  return html`<p class="muted">${step.summary}</p>`;
 }
 
-function TailscaleInfo() {
-  return html`<p class="small">Пристрої мережі й вхід — у${" "}<a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener"><b>консолі Tailscale</b></a>.
-    Для цього пристрою там має бути вимкнено «Key expiry», інакше за пів року панель і бот зникнуть з мережі.</p>`;
+// Ключ пристрою в Tailscale типово згасає за пів року: показуємо, лише поки це не вимкнено.
+function KeyExpiry({ step }) {
+  const at = Date.parse(step?.details?.key_expiry || "");
+  if (!at) return null;
+  return html`<p class="small warn-text">${new Date(at).toLocaleDateString("uk-UA")} Pi зникне з мережі. Щоб цього не сталося: ${" "}
+    <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener"><b>консоль Tailscale</b></a> → ця Pi → «⋯» → Disable key expiry.</p>`;
+}
+function TailscaleInfo({ step }) {
+  return html`<p class="small">Пристрої мережі — у <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener"><b>консолі Tailscale</b></a>.</p>
+    <${KeyExpiry} step=${step} />`;
 }
 
 // Що розгортається в рядку кожного кроку (панель). У режимі налаштування — лише вхід Tailscale.
@@ -190,17 +233,16 @@ const BODY = {
   wifi: () => html`<${WifiSettings} />`,
   tailscale: TailscaleInfo,
   update: () => html`<${CodeUpdates} />`,
-  database: ({ step }) => (step.state === "done" ? html`<${DatabaseDone} />` : html`<${DatabaseSetup} />`),
+  database: ({ step }) => (step.state === "done" ? html`<${DatabaseDone} />` : html`<${DatabaseSetup} step=${step} />`),
   model: ({ step }) => html`<${ModelLibrary} hint=${step.state !== "done" || step.details?.version === "stock"} />`,
   telegram: ({ step }) => html`<${TelegramSetup} step=${step} />`,
   miniapp: ({ step }) => html`<${MiniappSetup} step=${step} />`,
-  sound: () => html`<${SoundSetup} />`,
+  sound: SoundSetup,
 };
 
-function Step({ step, index, mode, open: initial }) {
-  const [tone, label] = STATE[step.state] || STATE.unknown;
-  const body = mode === "setup" ? (step.id === "tailscale" ? TailscaleLogin : null)
-    : step.state === "skip" ? null : BODY[step.id];
+function Step({ step, open: initial }) {
+  const [tone, label] = step.optional && step.state === "todo" ? ["", "не ввімкнено"] : STATE[step.state] || STATE.unknown;
+  const body = step.state === "skip" ? null : BODY[step.id];
   const [open, setOpen] = useState(initial);
   // Крок щойно став готовим: згортаємо й підсвічуємо, щоб результат було видно. «Звук» лишається — там ще рівень.
   const [fresh, setFresh] = useState(false);
@@ -214,37 +256,97 @@ function Step({ step, index, mode, open: initial }) {
     const id = setTimeout(() => setFresh(false), 15000);
     return () => clearTimeout(id);
   }, [step.state]);
-  const toggle = body && mode !== "setup";
+  const toggle = Boolean(body);
   return html`<div class=${`setup-step${toggle ? " expandable" : ""}${open ? " open" : ""}`} id=${`setup-${step.id}`}>
     <div role=${toggle ? "button" : undefined} tabindex=${toggle ? 0 : undefined} aria-expanded=${toggle ? open : undefined}
       onClick=${toggle ? () => setOpen(!open) : undefined}
       onKeyDown=${toggle ? e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(!open); } } : undefined}>
       <${Row} tone=${fresh ? "new" : tone} icon=${html`<${Icon} name=${ICONS[step.id] || "check"} size=${18} />`}
-        title=${`${index + 1}. ${step.title}`} text=${step.summary}>
+        title=${step.title} text=${step.summary}>
         <${Chip} tone=${tone}>${fresh ? "✓ щойно готово" : label}<//>
       <//>
     </div>
-    ${body && (open || mode === "setup") && html`<div class="setup-action"><${body} step=${step} /></div>`}
+    ${body && open && html`<div class="setup-action"><${body} step=${step} /></div>`}
   </div>`;
 }
 
+// ---------- Майстер: один крок на екрані ----------
+const WIZARD = [["tailscale", "Tailscale"], ["database", "Позивні"], ["telegram", "Telegram-бот"], ["sound", "Звук"],
+  ["model", "Модель"], ["miniapp", "Радіо в телефоні"], ["finish", "Перевірка"]];
+const WIZARD_BODY = { ...BODY,
+  database: DatabaseSetup,
+  sound: ({ step }) => html`<p>З'єднайте звукову карту з рацією і вставте її в USB.</p><${SoundSetup} wizard step=${step} />`,
+  model: ({ step }) => html`${step.state === "done" && html`<p>Модель уже працює. Маєте свою — додайте, ні — просто «Далі».</p>`}<${ModelLibrary} />`,
+};
+const KEEP = "radio345:wizard";     // крок переживає перезавантаження й перехід на іншу сторінку цієї вкладки
+const kept = () => { try { return sessionStorage.getItem(KEEP); } catch (_) { return null; } };
+const keep = id => { try { id ? sessionStorage.setItem(KEEP, id) : sessionStorage.removeItem(KEEP); } catch (_) { /* приватне вікно */ } };
+const settled = step => !step || step.state === "done" || step.state === "skip";
+export const firstStep = steps => WIZARD.map(([id]) => id).find(id => { const s = steps.find(x => x.id === id); return s && !settled(s) && !s.optional; }) || "finish";
+
+function WizardFrame({ id, children }) {
+  const at = WIZARD.findIndex(w => w[0] === id);
+  return html`<div class="data-page"><${Panel} id="setup-status" class="wizard">
+    <div class="wizard-head"><span class="eyebrow">Крок ${at + 1} / ${WIZARD.length}</span>
+      <span class="wizard-dots" aria-hidden="true">${WIZARD.map(([key], i) => html`<i key=${key} class=${i < at ? "past" : i === at ? "now" : ""}></i>`)}</span></div>
+    ${children}
+  <//></div>`;
+}
+
+// Останній крок: чекаємо нову фразу з текстом — це й доводить, що працює весь шлях.
+function Finish({ steps, go }) {
+  const items = useResource("/api/live?limit=5", 2000).data.value?.items;
+  const seen = useRef(null);
+  const [heard, setHeard] = useState(null);
+  useEffect(() => {
+    if (!items) return;
+    if (!seen.current) seen.current = new Set(items.map(i => i.id));
+    const fresh = items.find(i => i.text && !seen.current.has(i.id));
+    if (fresh) setHeard(fresh.text);
+  }, [items]);
+  const left = WIZARD.filter(([id]) => { const s = steps.find(x => x.id === id); return s && !settled(s) && !s.optional; });
+  return html`${left.length > 0 && html`<p class="warn-text">Ще не зроблено: ${left.map(([id, title], i) => html`${i ? ", " : ""}<button type="button" class="link-button" style="margin:0" onClick=${() => go(id)}>${title}</button>`)}</p>`}
+    ${heard ? html`<p class="ok-text"><b>Усе працює!</b> Почуто:</p><p class="wizard-heard">«${heard}»</p>`
+      : html`<p><b>Скажіть щось у рацію.</b> За кілька секунд тут з'явиться текст.</p><${LiveLevel} />`}
+    <${KeyExpiry} step=${steps.find(x => x.id === "tailscale")} />`;
+}
+
+function Wizard({ steps, onDone }) {
+  const [id, setId] = useState(() => { const old = kept(); return WIZARD.some(w => w[0] === old) ? old : firstStep(steps); });
+  useEffect(() => { keep(id); }, [id]);
+  const at = WIZARD.findIndex(w => w[0] === id), step = steps.find(x => x.id === id);
+  const done = settled(step), Body = step?.state === "skip" ? null : WIZARD_BODY[id];
+  const last = id === "finish";
+  return html`<${WizardFrame} id=${id}>
+    <h2>${WIZARD[at][1]}${!last && done ? html` <${Chip} tone="ok">✓ готово<//>` : ""}</h2>
+    <div class="wizard-body" key=${id}>
+      ${last ? html`<${Finish} steps=${steps} go=${setId} />` : Body ? html`<${Body} step=${step} />` : html`<p class="muted">${step?.summary || ""}</p>`}
+    </div>
+    <div class="wizard-foot">
+      ${at > 0 ? html`<button type="button" class="ghost" onClick=${() => setId(WIZARD[at - 1][0])}>Назад</button>` : html`<span></span>`}
+      ${last ? html`<button type="button" onClick=${onDone}>Завершити</button>`
+        : html`<button type="button" class=${done ? "" : "ghost"} onClick=${() => setId(WIZARD[at + 1][0])}>${done ? "Далі" : step?.optional ? "Пропустити" : "Пізніше"}</button>`}
+    </div>
+  <//>`;
+}
+
 export default function Setup({ mode = "panel" }) {
-  const res = useResource("/api/setup", 15000);
+  const [closed, setClosed] = useState(false);
+  const res = useResource(mode === "setup" ? null : "/api/setup", 5000);
   const s = res.data.value;
   const wanted = route.value.params?.step;
+  if (mode === "setup") return html`<${WizardFrame} id="tailscale"><h2>Tailscale</h2><div class="wizard-body"><${TailscaleLogin} /></div><//><${Toast} />`;
   if (!s) return html`<div class="data-page"><${Panel} title="Система">
     <p class="muted">${res.error.value ? `Стан недоступний. ${res.error.value.message}` : "Завантаження…"}</p><//></div>`;
-  const counted = s.steps.filter(x => x.state !== "skip");
-  const done = counted.filter(x => x.state === "done").length;
-  const wizard = mode === "setup" || !s.ready;
+  // Лише на Pi: на Mac частини кроків немає, там одразу рядки.
+  const wizard = !closed && !wanted && s.platform?.startsWith("linux") && (!s.ready || kept());
+  if (wizard) return html`<${Wizard} steps=${s.steps} onDone=${() => { keep(null); setClosed(true); }} />`;
   return html`<div class="data-page">
-    <${Panel} id="setup-status" class="storage-hero" title=${html`<${Icon} name=${wizard ? "check" : "system"} size=${18} />${wizard ? "Майстер першого ввімкнення" : "Система"}`}>
-      ${wizard && html`<${Meter} label=${s.host} text=${`${done} з ${counted.length}`} share=${counted.length ? done / counted.length : 0} tone="warn" />`}
-      <p class="muted small">${mode === "setup" ? "Режим налаштування: сторінка відкрита в домашній мережі, доки не підключено Tailscale. Решта кроків — у панелі."
-        : wizard ? "Кроки «потрібно» розгорнуті: зробіть їх по черзі. Готові рядки розгортаються натисканням."
-        : `${s.host}: усе налаштовано. Натисніть рядок, щоб змінити.`}</p>
-      <div class="rows">${s.steps.map((step, i) => html`<${Step} key=${step.id} step=${step} index=${i} mode=${mode}
-        open=${step.state === "todo" || step.id === wanted} />`)}</div>
+    <${Panel} id="setup-status" class="storage-hero" title=${html`<${Icon} name="system" size=${18} />Система`}
+      actions=${!s.ready && html`<button type="button" class="ghost small-button" onClick=${() => setClosed(false)}>Майстер</button>`}>
+      <p class="muted small">${s.host}. Натисніть рядок, щоб змінити.</p>
+      <div class="rows">${s.steps.map(step => html`<${Step} key=${step.id} step=${step}
+        open=${(step.state === "todo" && !step.optional) || step.id === wanted} />`)}</div>
     <//>
   </div>`;
 }

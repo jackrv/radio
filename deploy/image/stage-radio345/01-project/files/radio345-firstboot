@@ -1,43 +1,51 @@
 #!/bin/sh
 # Перше ввімкнення образу Radio 345 (служба radio345-firstboot, root).
-# Користувача створює cloud-init із налаштувань Raspberry Pi Imager; тут — проєкт у його теку,
-# .venv із пакетів, покладених в образ (мережа не потрібна), і служби, як після ручного встановлення.
+# Користувача створює cloud-init із налаштувань Raspberry Pi Imager; тут — проєкт із готовим .venv
+# у його теку (mv, без копіювання: карта повільна) і служби, як після ручного встановлення.
+# Поки триває, порт панелі тримає radio345-wait зі сторінкою «готується»; етап — у файлі STAGE.
 set -eu
 SEED=/usr/local/share/radio345
 DONE=/var/lib/radio345-firstboot/done
+STAGE=/run/radio345-firstboot.stage
+
+stage() { echo "$1" > "$STAGE"; chmod 644 "$STAGE"; echo "radio345-firstboot: $1"; }
+failed() {
+	[ "$1" = 0 ] && return
+	stage "Не вдалося. Вимкніть і ввімкніть Pi; не допомогло — запишіть карту ще раз"
+	systemctl enable --now radio345-wait.service || true
+}
+trap 'failed $?' EXIT
 
 user=$(getent passwd 1000 | cut -d: -f1)
 [ -n "$user" ] || { echo "radio345-firstboot: немає користувача з uid 1000"; exit 1; }
 home=$(getent passwd "$user" | cut -d: -f6)
 root="$home/radio345-hub"
-echo "radio345-firstboot: користувач $user, проєкт $root"
+stage "Встановлюю програму"
 
 if [ ! -d "$root/.git" ]; then
-	rm -rf "$root.new"
-	cp -a "$SEED/hub" "$root.new"
-	chown -R "$user:$user" "$root.new"
-	mv "$root.new" "$root"
+	[ "$(stat -c %U:%G "$SEED/hub")" = "$user:$(id -gn "$user")" ] || chown -R "$user:$(id -gn "$user")" "$SEED/hub" "$SEED/whisper-tiny"
+	mv "$SEED/hub" "$root"
 fi
 cd "$root"
-if [ ! -x .venv/bin/python ]; then
-	sudo -u "$user" -H python3 -m venv .venv
-	sudo -u "$user" -H .venv/bin/pip install -q --no-index --find-links "$SEED/wheels" \
-		-r deploy/requirements/hub.txt
-fi
+# .venv зібрано в образі за іншим шляхом: у скриптах bin/ лишився старий.
+grep -rlI "$SEED/hub" .venv/bin .venv/pyvenv.cfg | while IFS= read -r file; do
+	sed -i "s|$SEED/hub|$root|g" "$file"
+done
 # Стандартна модель з образу, якщо своєї ще немає (свою переносить крок «Модель» майстра).
 model=$(sudo -u "$user" -H .venv/bin/python -c 'import config; print(config.TINY_MODEL_DIR)')
 if [ ! -f "$model/model.bin" ] && [ -d "$SEED/whisper-tiny" ]; then
 	sudo -u "$user" mkdir -p "$(dirname "$model")"
-	sudo -u "$user" cp -R "$SEED/whisper-tiny" "$model"
+	mv "$SEED/whisper-tiny" "$model"
 fi
 commit=$(sudo -u "$user" git rev-parse HEAD)
 sudo -u "$user" -H .venv/bin/python -c 'import sys; from shared.paths import place; open(place(".", ".local-commit"), "w").write(sys.argv[1] + "\n")' "$commit"
 
+stage "Вмикаю служби"
+systemctl disable --now radio345-wait.service || true   # порт — майстрові
 SUDO_USER=$user sh deploy/hub/install.sh
 SUDO_USER=$user sh deploy/hub/control.sh
 
 mkdir -p "$(dirname "$DONE")"
 date -Is > "$DONE"
-rm -rf "$SEED/wheels"
 systemctl disable radio345-firstboot.service
 echo "radio345-firstboot: готово, коміт $(echo "$commit" | cut -c1-7)"

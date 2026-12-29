@@ -67,6 +67,7 @@ class SetupMode:
         self.capability = capability
         self.owner: str | None = None        # cookie того, хто натиснув «Підключити»
         self.running_since: float | None = None
+        self.handed_over = False             # посилання на панель відкрито: порт можна звільняти одразу
         self.process = None
 
     def _start_login(self):
@@ -112,8 +113,16 @@ class SetupMode:
                 result["panel_url"] = f"http://{name}:{PORT}/?view=setup#{key}"
         return result
 
+    def hand_over(self, ip: str | None, host: str | None) -> bool:
+        """Власник уже відкрив посилання на панель: чекати решту LINGER_S нема чого."""
+        status = self.status_fn()
+        if status.get("BackendState") != "Running" or not self.owner_device(status, ip, host):
+            return False
+        self.handed_over = True
+        return True
+
     def finished(self) -> bool:
-        return self.running_since is not None and self.clock() - self.running_since > LINGER_S
+        return self.handed_over or self.running_since is not None and self.clock() - self.running_since > LINGER_S
 
 
 def shell_html() -> str:
@@ -160,6 +169,12 @@ def create_app(mode: SetupMode, db_path=None, root=ROOT):
         response.set_cookie(COOKIE, owner, httponly=True, samesite="strict")
         return response
 
+    @app.post("/api/setup/tailscale/done")
+    def hand_over(request: Request):
+        if not mode.hand_over(request.client and request.client.host, request.url.hostname):
+            raise HTTPException(403, "Лише з пристрою власника через Tailscale")
+        return {"ok": True}
+
     @app.get("/{folder}/{name:path}")
     def static(folder: str, name: str):
         base = (PANEL_DIR / folder).resolve()
@@ -191,10 +206,13 @@ def main(argv=None) -> int:
                                            proxy_headers=False))
 
     def watch():
+        tick = 0
         while not server.should_exit:
-            time.sleep(5)
+            time.sleep(1)
+            tick += 1
             if not args.force:
-                mode.tailscale(None)      # фіксує момент підключення навіть без відкритої сторінки
+                if tick % 5 == 0:
+                    mode.tailscale(None)      # фіксує момент підключення навіть без відкритої сторінки
                 if mode.finished():
                     print("Tailscale підключено: режим налаштування завершено, далі — панель")
                     server.should_exit = True

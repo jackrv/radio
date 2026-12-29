@@ -15,6 +15,7 @@ from contextlib import closing
 from pathlib import Path
 
 DONE, TODO, SKIP, UNKNOWN = "done", "todo", "skip", "unknown"
+OPTIONAL = {"miniapp"}      # працює й без цього: у майстрі «Пропустити», «готово» не чекає
 
 def _run(args, run=subprocess.run, timeout=5):
     try:
@@ -60,7 +61,7 @@ def tailscale_step(status_fn=None):
     except (OSError, ValueError, subprocess.TimeoutExpired):
         status = None
     if not status:
-        return step("tailscale", "Tailscale", TODO, "Tailscale не встановлено або не запущено")
+        return step("tailscale", "Tailscale", TODO, "Не запущено")
     backend = status.get("BackendState", "")
     me = status.get("Self") or {}
     name = (me.get("DNSName") or "").rstrip(".")
@@ -91,11 +92,11 @@ def _count(db, table):
 def database_step(db_path):
     path = Path(db_path)
     if not path.is_file():
-        return step("database", "База", TODO, "Бази ще немає: перенести стару чи почати з нуля")
+        return step("database", "База", TODO, "Немає жодного позивного")
     with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
         entries, events = _count(db, "dictionary_entries"), _count(db, "radio_events")
     if not entries:
-        return step("database", "База", TODO, "База порожня: немає словника", entries=0, events=events)
+        return step("database", "База", TODO, "Немає жодного позивного", entries=0, events=events)
     return step("database", "База", DONE, f"Словник: {entries}, подій: {events}", entries=entries, events=events)
 
 
@@ -106,14 +107,14 @@ def model_step(model_dir=None):
         model_dir = config.TINY_MODEL_DIR
     path = Path(model_dir)
     if not (path / "model.bin").is_file():
-        return step("model", "Модель", TODO, "Моделі розпізнавання ще немає: без неї текст не з'явиться")
+        return step("model", "Модель", TODO, "Немає моделі: тексту не буде")
     try:
         version = (path / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         version = ""
     if version == "stock":
         # Стандартна — повноцінний вибір, а не недоробка: своя модель лише порада всередині рядка.
-        return step("model", "Модель", DONE, "Стандартна whisper-tiny; за бажання — своя, навчена на вашому ефірі", version=version)
+        return step("model", "Модель", DONE, "Стандартна whisper-tiny", version=version)
     return step("model", "Модель", DONE, f"whisper-tiny {version}".strip(), version=version)
 
 
@@ -150,7 +151,7 @@ def miniapp_step(root, *, url_fn=None, open_fn=None):
     if not tunnel.cli():
         return step("miniapp", "Mini App", SKIP, "Немає Tailscale: публічної адреси не буде")
     if not tunnel.enabled_flag(root).exists():
-        return step("miniapp", "Mini App", TODO, "Вимкнено: телефони в Telegram не бачать ефір і архів")
+        return step("miniapp", "Mini App", TODO, "Вимкнено")
     state = tunnel.read_state(root)
     url = (url_fn or tunnel.public_url)()
     if url and (open_fn or tunnel.funnel_open)(url):
@@ -171,6 +172,8 @@ def collect(root, db_path, token, *, run=subprocess.run, tailscale=None):
             steps.append(make())
         except Exception as exc:  # крок не валить увесь майстер
             steps.append(step("error", "Крок", UNKNOWN, f"Помилка перевірки: {exc}"))
+    for s in steps:
+        s["optional"] = s["id"] in OPTIONAL
     return {"steps": steps,
-            "ready": all(s["state"] in (DONE, SKIP) for s in steps), "platform": sys.platform,
+            "ready": all(s["optional"] or s["state"] in (DONE, SKIP) for s in steps), "platform": sys.platform,
             "host": os.uname().nodename}

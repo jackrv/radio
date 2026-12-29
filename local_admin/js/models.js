@@ -40,8 +40,7 @@ export function ModelLibrary({ hint = false }) {
     finally { setProgress(null); picker.current.value = ""; }
   };
   return html`<div class="model-library">
-    ${hint && html`<p class="small muted">Модель, навчена на вашому ефірі, лежить на старій Pi чи Mac: там у цьому ж списку
-      натисніть «Завантажити», а тут — «Додати модель». Підійде й тека <code>whisper-tiny</code>, стиснута у Finder.</p>`}
+    ${hint && html`<p class="small muted">Своя модель: на старому пристрої в цьому списку — «завантажити», тут — «Додати модель».</p>`}
     <div class="rows compact">
       ${res.error.value && html`<p class="muted small">Список недоступний. ${res.error.value.message}</p>`}
       ${list.map(m => html`<${Row} key=${m.id} tone=${m.active ? "ok" : ""} icon=${html`<${Icon} name="wave" size=${18} />`}

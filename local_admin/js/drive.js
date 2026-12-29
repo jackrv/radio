@@ -3,7 +3,7 @@
 import { html, useState } from "./lib.js";
 import { request } from "./api.js";
 import { put, refresh, useResource } from "./store.js";
-import { ActionButton, ArmedButton, Chip, Row, note } from "./ui.js";
+import { ActionButton, ArmedButton, Chip, Row, copyText, note } from "./ui.js";
 import { Icon } from "./icons.js";
 import { size, stamp } from "./format.js";
 
@@ -13,7 +13,7 @@ const set = value => { put(PATH, value); return value; };
 function ClientForm() {
   const [id, setId] = useState(""), [secret, setSecret] = useState("");
   return html`<div class="drive-client">
-    <p class="small muted">Один раз: у <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud</a>${" "}
+    <p class="small muted">Один раз для всіх ваших пристроїв: у <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud</a>${" "}
       увімкніть Google Drive API, створіть OAuth-клієнт типу <b>«TVs and Limited Input devices»</b>${" "}
       і опублікуйте застосунок («Аудиторія → Опублікувати»), інакше вхід злітає за 7 днів.</p>
     <div class="stat-row" style="align-items:center;gap:6px">
@@ -31,16 +31,16 @@ export function DriveConnect({ upload = true }) {
   if (!s) return html`<p class="muted small">${res.error.value ? res.error.value.message : "Завантаження…"}</p>`;
   if (!s.client) return html`<${ClientForm} />`;
   if (s.code) return html`<div class="drive-code">
-    <p class="small">Відкрийте сторінку Google, введіть код і дозвольте доступ до файлів Radio 345 на Диску.</p>
     <div class="stat-row" style="align-items:center;gap:10px">
       <code class="drive-user-code">${s.code.user_code}</code>
-      <a class="button" href=${s.code.url} target="_blank" rel="noopener">Відкрити ${s.code.url.replace(/^https:\/\//, "")}</a>
+      <a class="button" href=${s.code.url} target="_blank" rel="noopener"
+        onClick=${() => copyText(s.code.user_code).then(() => note("Код скопійовано: вставте його на сторінці Google."), () => {})}>Скопіювати й відкрити Google</a>
     </div>
-    <p class="small muted">Чекаю підтвердження…</p>
+    <p class="small muted">Вставте код і дозвольте доступ — далі сторінка продовжить сама.</p>
   </div>`;
   if (!s.connected) return html`<div class="stat-row" style="align-items:center;gap:6px">
-    <${ActionButton} busyText="Прошу код…" onClick=${async () => set(await request(`${PATH}/login`, "POST"))}>Увійти в Google Drive<//>
-    <${ArmedButton} class="link-button" question="Інший клієнт?" onConfirm=${() => set({ ...s, client: false })}>інший клієнт<//>
+    <${ActionButton} class=${upload ? "" : "ghost small-button"} busyText="Прошу код…" onClick=${async () => set(await request(`${PATH}/login`, "POST"))}>Увійти в Google Drive<//>
+    ${upload && html`<${ArmedButton} class="link-button" question="Інший клієнт?" onConfirm=${() => set({ ...s, client: false })}>інший клієнт<//>`}
   </div>`;
   const last = s.last_upload, failed = s.last_error && (!last || s.last_error.at > last.at);
   return html`<${Row} tone=${failed ? "warn" : "ok"} icon=${html`<${Icon} name="backup" size=${18} />`} title="Google Drive підключено"

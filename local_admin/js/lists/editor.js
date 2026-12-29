@@ -54,7 +54,13 @@ export function ListEditor({ lead, rows, setRows, baseline, addEnabled = true, a
   const [saving, setSaving] = useState(false);
   const listRef = useRef(null), focusRef = useRef(null), rowsRef = useRef(rows);
   rowsRef.current = rows;
-  useEffect(() => { setQuery(initialQuery); if (initialQuery) setShowOff(true); }, [initialQuery]);
+  // Лише коли пропозиція змінила пошук: на старті він уже такий, а пізній ефект стирав щойно введене.
+  const queryRef = useRef(initialQuery);
+  useEffect(() => {
+    if (queryRef.current === initialQuery) return;
+    queryRef.current = initialQuery;
+    setQuery(initialQuery); if (initialQuery) setShowOff(true);
+  }, [initialQuery]);
 
   const dirty = rowsDirty(rows, baseline), blank = rows.some(r => !r.raw.trim());
   const entries = rowsToEntries(rows);

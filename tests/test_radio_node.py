@@ -247,3 +247,18 @@ def test_live_threshold_reaches_the_node(tmp_path):
         write_json(control.path, {"LIVE_MIN_RMS": value})
         control._checked = float("-inf")
         assert control.live_min_rms() == want
+
+
+def test_alsa_aliases_of_the_card_are_hidden():
+    from shared.audio_devices import cards_only
+    dev = lambda name, default=False: {"name": name, "channels": 2, "default": default}
+    card, other = "USB Test: Audio (plughw:0,0)", "HDMI (hw:1,0)"
+    result = {"inputs": [], "outputs": [dev(card), dev("sysdefault"), dev("front"), dev("default", True), dev("dmix")]}
+    cards_only(result)
+    assert result == {"inputs": [], "outputs": [dev(card, True)]}
+    two = {"outputs": [dev(card), dev(other), dev("default", True)]}
+    cards_only(two)
+    assert two["outputs"] == [dev(card), dev(other)]     # на яку з двох веде default — невідомо
+    virtual = {"outputs": [dev("default", True)]}
+    cards_only(virtual)
+    assert virtual["outputs"] == [dev("default", True)]

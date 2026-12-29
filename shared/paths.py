@@ -18,6 +18,7 @@ NAMES = {
     # Служба бота (server.bot_service): черга від розпізнавання, замок і власна діагностика.
     "bot-outbox": "bot-outbox", "bot.lock": "bot.lock", "diagnostics-bot.json": "diagnostics-bot.json",
     "diagnostics-bot": "diagnostics-bot",
+    "google-client.json": "google-client.json",   # клієнт Google Drive для всіх своїх пристроїв (shared/gdrive.py)
 }
 
 

@@ -182,3 +182,19 @@ def test_wizard_imports_backup_from_drive_and_panel_serves_local_copy(setup, tmp
     assert done.status_code == 200 and done.json()["counts"]["entries"] == 6
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("SELECT COUNT(*) FROM dictionary_entries").fetchone()[0] == 6
+
+
+@pytest.mark.parametrize("content", [{"id": CLIENT, "secret": "secret-value-1"},
+                                     {"installed": {"client_id": CLIENT, "client_secret": "secret-value-1"}}])
+def test_client_file_leaves_only_the_login_button(tmp_path, content):
+    db, google = tmp_path / "events.db", FakeGoogle()
+    assert g.status(db)["client"] is False
+    path = g.place(g.root_of(db), g.CLIENT_FILE)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("не JSON", encoding="utf-8")
+    assert g.status(db)["client"] is False
+    path.write_text(json.dumps(content), encoding="utf-8")
+    assert g.status(db)["client"] is True and "secret-value-1" not in json.dumps(g.status(db))
+    assert g.begin_login(db, google)["code"]
+    path.unlink()
+    assert g.status(db)["client"] is True, "клієнт переїжджає разом із базою"

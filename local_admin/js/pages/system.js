@@ -167,7 +167,7 @@ function matchDevice(key, chosen, list = []) {
 // Нічого не вибрано, а єдиний пристрій і є системним: показуємо його самого.
 const onlyDevice = list => (list?.length === 1 && list[0].default ? list[0].name : "");
 
-// simple — крок майстра: лише карта (коли є з чого вибирати) й підсилення; нульове підсилення піднімаємо самі.
+// simple — крок майстра: вхід, вихід і підсилення; вибір діє одразу, нульове підсилення піднімаємо самі.
 export function AudioSettings({ name, alive, canControl, simple = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -206,7 +206,7 @@ export function AudioSettings({ name, alive, canControl, simple = false }) {
     if (chosen === "null") options.push(["null", "Без звуку"]);
     if (chosen && !options.some(o => o[0] === chosen)) options.push([chosen, `${chosen} — не знайдено`]);
     return html`<label>${title}
-      <select value=${chosen} onChange=${e => { setValues({ ...values, [key]: e.currentTarget.value }); setResult(""); }}>
+      <select value=${chosen} onChange=${e => { const next = { ...values, [key]: e.currentTarget.value }; setValues(next); setResult(""); if (simple) apply(next); }}>
         ${options.map(([value, text]) => html`<option value=${value}>${text}</option>`)}
       </select></label>`;
   };
@@ -222,6 +222,14 @@ export function AudioSettings({ name, alive, canControl, simple = false }) {
     settings.revision = next.revision;
     setSaved(values);
     setResult(restartOffer("Збережено. ", setResult));
+  }
+  async function apply(next) {
+    setResult("Застосовую…");
+    try {
+      settings.revision = (await request(`/api/devices/${name}/audio`, "PUT", { expected_revision: settings.revision, values: next })).revision;
+      setSaved(next);
+      setResult(await runService(name, "node", "restart") ? "" : "Збережено, але ефір не перезапустився: перезавантажте Pi.");
+    } catch (failure) { setValues(saved); setResult(failure.message); }
   }
   async function hum(event) {
     const enabled = event.currentTarget.checked;
@@ -243,14 +251,13 @@ export function AudioSettings({ name, alive, canControl, simple = false }) {
   const volume = (data.mixer?.controls || []).find(c => c.max > c.min);
   const agc = simple ? null : data.mixer?.agc;
   const inputs = found?.inputs || [];
-  const pickInput = !simple || inputs.length > 1 || (inputs.length && !inputs.some(x => x.name === values.RADIO_INPUT_DEVICE));
   const muted = (data.mixer?.controls || []).some(c => c.switch === false);
   return html`<div class="device-audio">
     ${data.error ? html`<p class="bad-text small">${data.error}</p>`
       : !inputs.length && html`<p class="bad-text small">Звукової карти не видно: вставте її в USB.</p>`}
-    ${pickInput && field("RADIO_INPUT_DEVICE", simple ? "Звукова карта" : "Вхід ефіру", inputs)}
-    ${!simple && field("RADIO_OUTPUT_DEVICE", "Вихід передачі", found?.outputs)}
-    ${changed && html`<${ActionButton} class="ghost small-button" busyText="Зберігаю…" onClick=${save}>Зберегти<//>`}
+    ${field("RADIO_INPUT_DEVICE", "Вхід ефіру", inputs)}
+    ${field("RADIO_OUTPUT_DEVICE", "Вихід передачі", found?.outputs)}
+    ${changed && !simple && html`<${ActionButton} class="ghost small-button" busyText="Зберігаю…" onClick=${save}>Зберегти<//>`}
     ${result && html`<p class="muted small">${result}</p>`}
     ${muted && html`<p class="bad-text small">Запис на звуковій карті вимкнено — ефір нічого не чує.</p>`}
     ${volume && html`<label>Підсилення входу: ${gain ?? volume.value} з ${volume.max}${gain === null && volume.db != null ? ` (${volume.db > 0 ? "+" : ""}${volume.db} dB)` : ""}

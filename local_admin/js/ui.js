@@ -126,6 +126,18 @@ export function ArmedButton({ question = "Точно? Ще раз", onConfirm, b
     disabled=${busy || rest.disabled} aria-busy=${busy} onClick=${click}>${busy && busyText ? busyText : armed ? question : children}</button>`;
 }
 
+// ---------- Копіювання ----------
+// navigator.clipboard є лише на https і localhost; панель Pi — http-адреса Tailscale.
+export async function copyText(value) {
+  if (navigator.clipboard?.writeText) { try { await navigator.clipboard.writeText(value); return; } catch (_) { /* далі — звичайне */ } }
+  const area = document.createElement("textarea"), focused = document.activeElement;
+  area.value = value; area.readOnly = true; area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.append(area); area.select();
+  const copied = document.execCommand("copy");
+  area.remove(); focused?.focus?.({ preventScroll: true });
+  if (!copied) throw new Error("copy");
+}
+
 // ---------- Підсвітка цілі пошуку ----------
 export function flash(element) {
   element.scrollIntoView({ block: "center", behavior: "smooth" });

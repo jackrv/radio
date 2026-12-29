@@ -22,6 +22,7 @@ class Resource {
     this.at = 0;
     this.users = new Map();          // підписник → інтервал, мс
     this.inflight = null;
+    this.again = null;               // запит одразу після поточного (reload)
   }
   get every() { return Math.min(...this.users.values()); }
   load() {
@@ -39,6 +40,13 @@ class Resource {
       throw error;
     }).finally(() => { this.at = Date.now(); this.inflight = null; });
     return this.inflight;
+  }
+  // Після запису: відповідь на запит, що вже летить, може бути ще стара — питаємо ще раз одразу за ним.
+  reload() {
+    if (!this.inflight) return this.load();
+    const next = () => { this.again = null; return this.load(); };
+    this.again ||= this.inflight.then(next, next);
+    return this.again;
   }
 }
 
@@ -73,7 +81,7 @@ export function put(path, value) {
 }
 
 // Позачергово: після запису чи на вимогу. Повертає проміс із даними.
-export const refresh = path => resource(path).load();
+export const refresh = path => resource(path).reload();
 // Усі активні ресурси, що починаються з prefix (напр. "/api/devices").
 export function refreshMatching(prefix = "") {
   for (const r of resources.values()) if (r.users.size && r.path.startsWith(prefix)) r.load().catch(() => {});

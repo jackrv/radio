@@ -1,9 +1,9 @@
 // «Налаштування → Система»: рядки пристрою (/api/setup); рядок розгортається й дає змінити своє.
-// Поки обов'язкове не зроблено — майстер: один крок на екрані, наприкінці — перевірка живим ефіром.
+// mode="wizard" — майстер, окрема сторінка без меню (?view=wizard, main.js): один крок на екрані, наприкінці — живий ефір.
 // mode="setup" — перший крок у домашній мережі до Tailscale (server/setup_mode.py): лише «Під'єднати Pi».
 import { html, useEffect, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
-import { refresh, useResource } from "../store.js";
+import { put, refresh, resource, useResource } from "../store.js";
 import { ActionButton, ArmedButton, Chip, Loading, Meter, Panel, Row, Toast, note } from "../ui.js";
 import { Icon } from "../icons.js";
 import { route } from "../router.js";
@@ -53,6 +53,7 @@ function TailscaleLogin() {
       <li><b>Відкрийте панель.</b>${" "}
         ${panel ? html`<a class="button small-button" href=${panel}>Відкрити панель</a>` : html`<span class="muted">Кнопка з'явиться тут.</span>`}</li>
     </ol>
+    ${t?.error && !running && html`<p class="bad-text small">Pi не під'єдналася: ${t.error}. Спробуйте ще раз; не допомогло — перезавантажте Pi.</p>`}
     ${running && html`<p class="muted small">Не відкривається — увімкніть Tailscale на цьому пристрої.</p>
       <details class="small"><summary class="muted">Панель просить ключ</summary>
         <p>У терміналі: <code>ssh ${"<користувач>"}@${location.hostname} radio345-hub/r345 link</code> — і відкрийте посилання звідти.</p></details>`}`;
@@ -85,7 +86,11 @@ function TelegramSetup({ step }) {
   const [error, setError] = useState("");
   const hasToken = step.details?.token, hasAdmin = step.details?.admin;
   const claim = () => request("/api/setup/telegram/claim", "POST").then(r => { setLink(r); setError(""); }, e => setError(e.message));
-  useEffect(() => { if (hasToken && !hasAdmin && !link) claim(); }, [hasToken, hasAdmin]);
+  useEffect(() => {            // код живе 15 хвилин: поновлюємо самі, щоб кнопка завжди діяла
+    if (!hasToken || hasAdmin) return;
+    claim(); const id = setInterval(claim, 14 * 60000);
+    return () => clearInterval(id);
+  }, [hasToken, hasAdmin]);
   useEffect(() => {            // чекаємо, поки людина натисне Start у боті
     if (!link || hasAdmin) return;
     const id = setInterval(() => refresh("/api/setup").catch(() => {}), 3000);
@@ -95,12 +100,10 @@ function TelegramSetup({ step }) {
   if (hasAdmin) return html`<p class="small">Кому доступний бот — <a href="?view=users"><b>Люди → Користувачі</b></a>. Під'єднати іншого бота:</p>
     <${TokenForm} again />`;
   return html`<p>Відкрийте бота й натисніть <b>Start</b> — станете адміністратором.</p>
-    ${error && html`<p class="bad-text small">${error}</p>`}
-    <div class="stat-row" style="align-items:center">
-      ${link && html`<a class="button" href=${link.link} target="_blank" rel="noopener">Відкрити @${link.username}</a>`}
-      <button type="button" class="link-button" style="margin:0" onClick=${claim}>нове посилання</button>
-    </div>
-    <p class="muted small">Посилання на 15 хвилин і лише для вас.</p>`;
+    ${error ? html`<p class="bad-text small">${error}</p><div><button type="button" class="ghost" onClick=${claim}>Спробувати ще раз</button></div>`
+      : link ? html`<div><a class="button" href=${link.link} target="_blank" rel="noopener">Відкрити @${link.username}</a></div>`
+      : html`<p class="muted">Готую…</p>`}
+    <p class="muted small">Кнопка лише для вас: хто натисне Start першим, той і адміністратор.</p>`;
 }
 
 // Живий рівень входу (той самий, що на «Схемі»): RMS за секунду, пік і остання фраза в dBFS.
@@ -169,7 +172,10 @@ function CallsignForm() {
   const add = async () => {
     const { entries: all, version } = (await request("/api/dictionaries")).callsigns;
     const next = withCallsign(all, callsignLine(name, numbers));
-    if (next !== all) await request("/api/dictionaries/callsigns", "PUT", { entries: next, expected_version: version });
+    if (next !== all) {
+      const saved = await request("/api/dictionaries/callsigns", "PUT", { entries: next, expected_version: version });
+      put("/api/dictionaries", { ...resource("/api/dictionaries").data.peek(), callsigns: saved });   // видно одразу
+    }
     setName(""); setNumbers("");
     refresh("/api/dictionaries"); refresh("/api/setup");
   };
@@ -183,23 +189,28 @@ function CallsignForm() {
     ${entries.length > 0 && html`<p class="small ok-text">Є: ${entries.slice(-5).map(e => e.raw_line).join(" · ")}${entries.length > 5 ? ` і ще ${entries.length - 5}` : ""}</p>`}`;
 }
 
+// Лише коли клієнт Google уже є (файл з образу чи база): налаштування в Google Cloud — не для майстра.
+function DriveImport({ onImported }) {
+  const s = useResource("/api/gdrive", 5000).data.value;
+  if (!s?.client) return null;
+  return html`<${DriveConnect} upload=${false} /><${DriveBackups} onImported=${onImported} />`;
+}
+
 function DatabaseSetup({ step }) {
   const [file, setFile] = useState(null);
   const [done, setDone] = useState(null);
   const picker = useRef(null);
   if (done) return html`<p class="ok-text">Базу перенесено: позивних і команд ${done.counts.entries}, подій ${done.counts.events}.</p>`;
   return html`<${CallsignForm} />
-    ${step.state !== "done" && html`<details class="wizard-more"><summary>Є стара база — перенести</summary>
-      <p class="small">На старому пристрої: «Дані → Резервні копії → завантажити». Аудіо не переноситься.</p>
+    ${step.state !== "done" && html`<details class="wizard-more"><summary>Перенести стару базу</summary><div>
+      <p class="muted small">Файл копії — на старому пристрої: «Дані → Резервні копії».</p>
       <div class="stat-row" style="align-items:center">
         <input ref=${picker} type="file" accept=".db,.sqlite,.sqlite3" hidden onChange=${e => setFile(e.currentTarget.files[0] || null)} />
         <button type="button" class="ghost small-button" onClick=${() => picker.current?.click()}>${file ? "Інший файл…" : "Вибрати файл…"}</button>
         ${file && html`<${ArmedButton} class="ghost small-button" question="Замінити базу? Ще раз" busyText="Переношу…"
           onConfirm=${async () => { const r = await upload(file); setDone(r); refresh("/api/setup"); }}>Перенести ${file.name}<//>`}
       </div>
-      <p class="small" style="margin-top:8px">Або з Google Drive:</p>
-      <${DriveConnect} upload=${false} />
-      <${DriveBackups} onImported=${r => { setDone(r); refresh("/api/setup"); }} />
+      <${DriveImport} onImported=${r => { setDone(r); refresh("/api/setup"); }} /></div>
     </details>`}`;
 }
 
@@ -331,19 +342,16 @@ function Wizard({ steps, onDone }) {
 }
 
 export default function Setup({ mode = "panel" }) {
-  const [closed, setClosed] = useState(false);
   const res = useResource(mode === "setup" ? null : "/api/setup", 5000);
   const s = res.data.value;
   const wanted = route.value.params?.step;
   if (mode === "setup") return html`<${WizardFrame} id="tailscale"><h2>Tailscale</h2><div class="wizard-body"><${TailscaleLogin} /></div><//><${Toast} />`;
   if (!s) return html`<div class="data-page"><${Panel} title="Система">
     <p class="muted">${res.error.value ? `Стан недоступний. ${res.error.value.message}` : "Завантаження…"}</p><//></div>`;
-  // Лише на Pi: на Mac частини кроків немає, там одразу рядки.
-  const wizard = !closed && !wanted && s.platform?.startsWith("linux") && (!s.ready || kept());
-  if (wizard) return html`<${Wizard} steps=${s.steps} onDone=${() => { keep(null); setClosed(true); }} />`;
+  if (mode === "wizard") return html`<${Wizard} steps=${s.steps} onDone=${() => { keep(null); location.assign("/"); }} /><${Toast} />`;
   return html`<div class="data-page">
     <${Panel} id="setup-status" class="storage-hero" title=${html`<${Icon} name="system" size=${18} />Система`}
-      actions=${!s.ready && html`<button type="button" class="ghost small-button" onClick=${() => setClosed(false)}>Майстер</button>`}>
+      actions=${!s.ready && s.platform?.startsWith("linux") && html`<a class="button ghost small-button" href="/?view=wizard">Майстер</a>`}>
       <p class="muted small">${s.host}. Натисніть рядок, щоб змінити.</p>
       <div class="rows">${s.steps.map(step => html`<${Step} key=${step.id} step=${step}
         open=${(step.state === "todo" && !step.optional) || step.id === wanted} />`)}</div>

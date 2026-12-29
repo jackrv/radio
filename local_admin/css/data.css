@@ -85,7 +85,8 @@ td.num, th.num { text-align: right; }
 .setup-action { padding: 4px 12px 10px 54px; }
 .setup-action > p + p, .setup-action > p + .stat-row, .setup-action > .stat-row + p { margin-top: 6px; }
 @media (max-width: 700px) { .setup-action { padding-left: 12px; } }
-/* Майстер першого ввімкнення: один крок на екрані. */
+/* Майстер першого ввімкнення: окрема сторінка, один крок на екрані. */
+.setup-shell { max-width: 860px; margin: 0 auto; padding: 18px 14px 40px; }
 .wizard { max-width: 640px; margin: 0 auto; width: 100%; }
 .wizard-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .wizard-dots { display: flex; gap: 5px; }
@@ -98,7 +99,7 @@ td.num, th.num { text-align: right; }
 .wizard-list .small-button { min-height: 32px; padding: 3px 12px; font-size: var(--fs-sm); }
 .wizard-list .done { opacity: .6; }
 .wizard-more summary { cursor: pointer; color: var(--muted); }
-.wizard-more[open] { display: grid; gap: 6px; }
+.wizard-more > div { display: grid; gap: 12px; padding-top: 12px; }
 .wizard-heard { font-size: 1.3rem; }
 .wizard-foot { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
 .wizard-foot button { min-width: 120px; }

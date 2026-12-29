@@ -182,7 +182,22 @@ def list_devices():
                 result[kind].append({"name": d["name"], "channels": int(d[key]), "default": i == default})
     if sys.platform.startswith("linux"):
         add_busy(result)
+        cards_only(result)
     return result
+
+
+def cards_only(result):
+    """Без псевдопристроїв ALSA (default, sysdefault, front, dmix…): це та сама карта під іншими іменами.
+
+    Вони з'являються, коли USB-карта має номер 0. Якщо справжніх карт немає, список лишаємо як є.
+    """
+    for kind, devices in result.items():
+        cards = [d for d in devices if HW_PORT.search(_alsa_name(d["name"]))]
+        if not cards:
+            continue
+        if len(cards) == 1 and any(d["default"] for d in devices):
+            cards[0]["default"] = True      # системний «default» веде на єдину карту
+        result[kind] = cards
 
 
 def add_busy(result, proc="/proc/asound"):

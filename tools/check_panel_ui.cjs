@@ -70,6 +70,18 @@ async function until(fn, timeout = 15000, what = '') {
     console.log(`tabs: ${views.length} вкладок відкриваються на 1440 і 390 px`);
     await size(1440, 1000);
 
+    // Майстер — окрема сторінка без меню; «Завершити» веде в панель, а «Система» лишається рядками.
+    await size(1100, 700); await send('Page.navigate', { url: `${base}/?view=wizard#${KEY}` });
+    await until(() => evaluate(`!!document.querySelector('.setup-shell .wizard-foot')`), 15000, 'wizard');
+    if (await evaluate(`!!document.querySelector('.page')`)) throw Error('майстер відкрився всередині панелі');
+    for (let i = 0; i < 9 && await evaluate(`location.search === '?view=wizard' && !!document.querySelector('.wizard-foot')`); i++) {
+      await evaluate(`document.querySelector('.wizard-foot button:last-child').click()`); await sleep(250);
+    }
+    await until(() => evaluate(`!location.search && !!document.querySelector('.page')`), 15000, 'panel after wizard');
+    await size(1440, 1000); await open('?view=setup');
+    if (await evaluate(`!!document.querySelector('.wizard')`)) throw Error('майстер усередині «Системи»');
+    console.log('wizard: окрема сторінка, «Завершити» веде в панель');
+
     // 2. Користувач: «Ефір» → «Зберегти» → API → назад.
     await open('?view=users');
     await until(() => evaluate(`!!document.querySelector('.user-row[data-user="1001"]')`), 15000, 'users');

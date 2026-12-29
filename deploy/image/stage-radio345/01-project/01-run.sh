@@ -26,6 +26,11 @@ EOF
 install -d -m 755 "${ROOTFS_DIR}/usr/local/share/radio345/whisper-tiny"
 install -m 644 files/whisper-tiny/* "${ROOTFS_DIR}/usr/local/share/radio345/whisper-tiny/"
 
+# Клієнт Google Drive з Mac, якщо є: у майстрі лишається сама кнопка входу.
+if [ -f files/google-client.json ]; then
+	install -d -m 700 "${ROOTFS_DIR}/usr/local/share/radio345/hub/.local-data"
+	install -m 600 files/google-client.json "${ROOTFS_DIR}/usr/local/share/radio345/hub/.local-data/google-client.json"
+fi
 install -m 755 files/radio345-wait "${ROOTFS_DIR}/usr/local/sbin/radio345-wait"
 install -m 644 files/radio345-wait.service "${ROOTFS_DIR}/etc/systemd/system/radio345-wait.service"
 install -m 755 files/radio345-firstboot "${ROOTFS_DIR}/usr/local/sbin/radio345-firstboot"

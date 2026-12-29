@@ -5,6 +5,10 @@ import { refresh } from "./store.js";
 import { Shell } from "./shell.js";
 import { installAudio } from "./audio.js";
 import { prefetchPages } from "./page.js";
+import Setup from "./pages/setup.js";
+
+// Майстер першого ввімкнення — окрема сторінка без меню; у панелі ті самі кроки — рядки «Системи».
+const WIZARD = new URLSearchParams(location.search).get("view") === "wizard";
 
 // Де ця панель, видно з адреси: 127.0.0.1 — цей комп'ютер, інакше — пристрій через Tailscale. Текст у `…` — команда.
 function accessHelp(host, origin) {
@@ -45,7 +49,7 @@ function AccessScreen({ error, hadToken }) {
 
 function App({ initialError, hadToken }) {
   const [error] = useState(initialError);
-  return error ? html`<${AccessScreen} error=${error} hadToken=${hadToken} />` : html`<${Shell} />`;
+  return error ? html`<${AccessScreen} error=${error} hadToken=${hadToken} />` : WIZARD ? html`<main class="setup-shell"><${Setup} mode="wizard" /></main>` : html`<${Shell} />`;
 }
 
 async function start() {
@@ -55,10 +59,9 @@ async function start() {
   let error = null;
   try {
     if (token) await request("/session", "POST", { token });
-    await refresh("/api/overview");
+    await refresh(WIZARD ? "/api/setup" : "/api/overview");
   } catch (failure) { error = failure; }
-  installAudio();
-  prefetchPages();
+  if (!WIZARD) { installAudio(); prefetchPages(); }
   const root = document.getElementById("app");
   root.replaceChildren();
   render(html`<${App} initialError=${error} hadToken=${Boolean(token)} />`, root);

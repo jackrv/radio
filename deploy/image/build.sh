@@ -45,6 +45,14 @@ if [ ! -f "$model/VERSION" ]; then
 	mv "$model.part" "$model"
 fi
 cp -R "$model" ./stage2-radio345/01-project/files/whisper-tiny
+# Клієнт Google Drive (не в git): з ним образ — лише для своїх пристроїв, не викладайте його.
+google="$HERE/../../.local-data/google-client.json"
+if [ -f "$google" ]; then
+	cp "$google" ./stage2-radio345/01-project/files/google-client.json
+	echo "Google Drive: клієнт додано в образ"
+else
+	echo "Google Drive: клієнта немає, кнопки в майстрі не буде"
+fi
 
 {
 	echo "IMG_NAME=radio345"

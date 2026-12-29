@@ -3,7 +3,7 @@
 import { html, memo, useEffect, useMemo, useRef, useState } from "../lib.js";
 import { request } from "../api.js";
 import { navigate } from "../router.js";
-import { ArmedButton, note } from "../ui.js";
+import { ArmedButton, note, copyText } from "../ui.js";
 import { archiveDrafts } from "../badges.js";
 import { STATUS } from "../labels.js";
 import { fix, pct } from "../format.js";
@@ -33,16 +33,6 @@ const snap = d => JSON.stringify({ reference: d.text, label: d.label, reference_
 export const heardOf = item => (item.data?.final_text || item.data?.raw_text || "").replace(/\s*\.\s*$/, "");
 const eventNo = item => /^db:(\d+)$/.exec(item.data?.fix_id || "")?.[1];
 
-// navigator.clipboard є лише на https і localhost; панель Pi — http-адреса Tailscale.
-async function copyText(value) {
-  if (navigator.clipboard?.writeText) { try { await navigator.clipboard.writeText(value); return; } catch (_) { /* далі — звичайне */ } }
-  const area = document.createElement("textarea"), focused = document.activeElement;
-  area.value = value; area.readOnly = true; area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-  document.body.append(area); area.select();
-  const copied = document.execCommand("copy");
-  area.remove(); focused?.focus?.({ preventScroll: true });
-  if (!copied) throw new Error("copy");
-}
 const CopyChip = ({ text, value, what }) => html`<button type="button" class="rec-copy" title=${`${what}: клік — скопіювати`}
   onClick=${e => { e.stopPropagation(); copyText(value).then(() => note(`${what} скопійовано: ${value}`), () => note(`Не скопіювалося. ${what}: ${value}`)); }}>${text}</button>`;
 

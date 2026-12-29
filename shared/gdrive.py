@@ -4,6 +4,9 @@
 його ID та секрет у панелі; далі вхід — код на google.com/device. Доступ лише drive.file: застосунок
 бачить тільки створені ним самим файли, решту Диска — ні.
 
+Щоб на нових пристроях була лише кнопка, клієнт можна покласти файлом CLIENT_FILE (так, як його віддає
+Google Cloud): образ бере його з Mac. Клієнт із бази має перевагу; у git файла немає.
+
 Клієнт і refresh token лежать в app_settings бази, тож після перенесення бази на нову Pi вивантаження
 працює далі без нового входу. Панель секретів не показує.
 """
@@ -12,6 +15,7 @@ import time
 
 import requests
 
+from shared.paths import place, root_of
 from shared.sqlite_connection import get_db
 
 SCOPE = "https://www.googleapis.com/auth/drive.file"
@@ -23,6 +27,7 @@ UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
 FOLDER = "Radio 345"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 CLIENT_KEY, TOKEN_KEY = "gdrive_client", "gdrive_token"
+CLIENT_FILE = "google-client.json"
 KEEP = 14                      # стільки копій лишається на Диску; старіші видаляються
 CHUNK = 8 * 1024 * 1024        # частина відновлюваного вивантаження (кратна 256 КБ)
 TIMEOUT = 30
@@ -61,6 +66,20 @@ def _store(db_path, key, value):
                        (key, json.dumps(value), time.time()))
 
 
+def _client(db_path):
+    """Клієнт із бази, інакше — з файла {"id", "secret"} чи {"installed": {"client_id", "client_secret"}}."""
+    stored = _load(db_path, CLIENT_KEY)
+    if stored.get("id"):
+        return stored
+    try:
+        data = json.loads(place(root_of(db_path), CLIENT_FILE).read_text(encoding="utf-8"))
+        data = data.get("installed") or data
+        found = {"id": data.get("client_id") or data.get("id"), "secret": data.get("client_secret") or data.get("secret")}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return found if found["id"] and found["secret"] else {}
+
+
 def save_client(db_path, client_id, secret):
     client_id, secret = (client_id or "").strip(), (secret or "").strip()
     if not client_id.endswith(".apps.googleusercontent.com") or len(client_id) > 200:
@@ -72,7 +91,7 @@ def save_client(db_path, client_id, secret):
 
 
 def status(db_path):
-    client, token = _load(db_path, CLIENT_KEY), _load(db_path, TOKEN_KEY)
+    client, token = _client(db_path), _load(db_path, TOKEN_KEY)
     pending = _pending.get(str(db_path))
     if pending and pending["expires"] < time.time():
         _pending.pop(str(db_path), None)
@@ -102,9 +121,11 @@ def _post(http, url, data):
 
 
 def begin_login(db_path, http=None):
-    client = _load(db_path, CLIENT_KEY)
+    client = _client(db_path)
     if not client.get("id"):
         raise DriveError("Спершу впишіть ID і секрет клієнта Google")
+    if _load(db_path, CLIENT_KEY) != client:      # токен дійсний лише зі своїм клієнтом: хай переїжджають разом
+        _store(db_path, CLIENT_KEY, client)
     code, body = _post(http, DEVICE_URL, {"client_id": client["id"], "scope": SCOPE})
     if code != 200 or "device_code" not in body:
         raise DriveError("Google не видав код: перевірте, що тип клієнта — «TVs and Limited Input devices»")

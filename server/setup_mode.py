@@ -69,21 +69,30 @@ class SetupMode:
         self.running_since: float | None = None
         self.handed_over = False             # посилання на панель відкрито: порт можна звільняти одразу
         self.process = None
+        self.error: str | None = None        # чому «tailscale up» завершився без входу
 
     def _start_login(self):
         cli = shutil.which("tailscale")
         if not cli:
             raise RuntimeError("Tailscale не встановлено")
         # Неблокувальний вхід: посилання з'являється в `tailscale status --json` (AuthURL).
-        self.process = subprocess.Popen([cli, "up", "--ssh"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        self.process = subprocess.Popen([cli, "up", "--ssh"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                                         start_new_session=True)
 
     def login(self) -> str:
         if self.owner is None:
             self.owner = secrets.token_urlsafe(24)
         if self.status_fn().get("BackendState") != "Running" and (self.process is None or self.process.poll() is not None):
+            self.error = None
             self.start_login()
         return self.owner
+
+    def login_error(self) -> str | None:
+        """Вхід завершився помилкою: останній рядок tailscale. Без цього сторінка чекала б посилання вічно."""
+        if self.error is None and self.process is not None and self.process.poll():
+            lines = [x.strip() for x in (self.process.stderr.read() if self.process.stderr else "").splitlines() if x.strip()]
+            self.error = (lines[-1] if lines else f"tailscale завершився з кодом {self.process.returncode}")[:200]
+        return self.error
 
     @staticmethod
     def owner_device(status: dict, ip: str | None, host: str | None) -> bool:
@@ -102,6 +111,8 @@ class SetupMode:
         status = self.status_fn()
         state = status.get("BackendState", "")
         result = {"state": state, "auth_url": status.get("AuthURL") or None, "started": self.owner is not None}
+        if state != "Running" and (error := self.login_error()):
+            result.update(started=False, error=error)
         if state == "Running":
             if self.running_since is None:
                 self.running_since = self.clock()
@@ -110,7 +121,7 @@ class SetupMode:
             clicked = bool(cookie and self.owner and secrets.compare_digest(cookie, self.owner))
             if name and (clicked or self.owner_device(status, ip, host)):
                 key = self.capability() if callable(self.capability) else self.capability
-                result["panel_url"] = f"http://{name}:{PORT}/?view=setup#{key}"
+                result["panel_url"] = f"http://{name}:{PORT}/?view=wizard#{key}"
         return result
 
     def hand_over(self, ip: str | None, host: str | None) -> bool:
@@ -130,7 +141,7 @@ def shell_html() -> str:
     return ('<!doctype html><html lang="uk"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name="theme-color" content="#0b111a"><title>Radio 345 · налаштування</title>'
-            f'{css}<style>.setup-shell{{max-width:860px;margin:0 auto;padding:18px 14px 40px}}</style></head><body>'
+            f'{css}</head><body>'
             '<main class="setup-shell" id="app"><p class="muted">Завантаження…</p></main>'
             '<script type="module">import { html, render } from "/js/lib.js"; import Setup from "/js/pages/setup.js";'
             'const app = document.getElementById("app"); app.textContent = ""; render(html`<${Setup} mode="setup" />`, app);</script></body></html>')

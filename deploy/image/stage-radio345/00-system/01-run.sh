@@ -24,3 +24,8 @@ EOF
 install -D -m 644 files/80-zram-only.conf "${ROOTFS_DIR}/etc/rpi/swap.conf.d/80-zram-only.conf"
 install -D -m 644 files/journald-radio345.conf "${ROOTFS_DIR}/etc/systemd/journald.conf.d/90-radio345.conf"
 install -D -m 644 files/networkmanager-radio345.conf "${ROOTFS_DIR}/etc/NetworkManager/conf.d/90-radio345.conf"
+
+# Перше ввімкнення на повільній карті: без fstrim, з більшим часом на запуск і повтором avahi.
+install -D -m 644 files/fstrim-radio345.conf "${ROOTFS_DIR}/etc/systemd/system/fstrim.service.d/90-radio345.conf"
+install -D -m 644 files/avahi-radio345.conf "${ROOTFS_DIR}/etc/systemd/system/avahi-daemon.service.d/90-radio345.conf"
+install -D -m 644 files/systemd-radio345.conf "${ROOTFS_DIR}/etc/systemd/system.conf.d/90-radio345.conf"

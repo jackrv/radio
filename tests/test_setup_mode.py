@@ -28,7 +28,7 @@ def test_login_starts_once_and_panel_link_goes_only_to_owner():
     assert mode.login() == owner and len(starts) == 1
     assert mode.tailscale(owner)["auth_url"] == "https://login.example/abc"
     status.clear(); status.update(RUNNING)
-    assert mode.tailscale(owner)["panel_url"] == "http://test-pi.example.ts.net:8766/?view=setup#" + "k" * 43
+    assert mode.tailscale(owner)["panel_url"] == "http://test-pi.example.ts.net:8766/?view=wizard#" + "k" * 43
     assert "panel_url" not in mode.tailscale("someone-else") and "panel_url" not in mode.tailscale(None)
     assert not mode.finished()
     clock.now = m.LINGER_S + 1
@@ -108,3 +108,28 @@ def test_wait_page_answers_503_until_setup_mode_takes_the_port(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_failed_login_is_reported_and_can_be_retried():
+    import subprocess
+    import sys
+    mode = m.SetupMode(status_fn=lambda: {"BackendState": "NeedsLogin"}, capability="k" * 43)
+    codes = iter(["import sys; sys.exit('Access denied: checkprefs access denied')", "import time; time.sleep(30)"])
+
+    def start():
+        mode.process = subprocess.Popen([sys.executable, "-c", next(codes)], stderr=subprocess.PIPE, text=True)
+    mode.start_login = start
+    owner = mode.login()
+    mode.process.wait(10)
+    failed = mode.tailscale(owner)
+    assert failed["started"] is False and failed["error"].startswith("Access denied")
+    assert mode.tailscale(None)["error"] == failed["error"], "текст не губиться після першого читання"
+    mode.process.stderr.close()
+    mode.login()
+    try:
+        again = mode.tailscale(owner)
+        assert again["started"] is True and "error" not in again
+    finally:
+        mode.process.kill()
+        mode.process.wait(10)
+        mode.process.stderr.close()

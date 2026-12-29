@@ -76,3 +76,24 @@ test('майстер: починає з першого обов\'язковог�
   assert.equal(callsignLine('береза:', '31, 56 700-710'), 'береза: 31 56 700-710');
   assert.ok(!callsignLine('  ', '31'));
 });
+
+test('refresh після запису не задовольняється запитом, що вже летів', async () => {
+  const { resource, refresh } = await import(js('store.js'));
+  const r = resource('/api/test-refresh');
+  const answers = [], started = [];
+  r.load = () => {
+    if (r.inflight) return r.inflight;
+    started.push(1);
+    r.inflight = new Promise(done => answers.push(done)).then(v => { r.data.value = v; r.inflight = null; return v; });
+    return r.inflight;
+  };
+  r.load();                                   // фоновий опит до запису
+  const first = refresh('/api/test-refresh'), second = refresh('/api/test-refresh');
+  assert.equal(first, second);                // кілька записів поспіль — один повтор
+  answers[0]('старе');
+  await new Promise(f => setTimeout(f, 5));
+  assert.equal(started.length, 2);
+  answers[1]('нове');
+  assert.equal(await first, 'нове');
+  assert.equal(r.data.value, 'нове');
+});

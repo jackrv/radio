@@ -164,6 +164,9 @@ function matchDevice(key, chosen, list = []) {
   return found ? found.name : chosen;
 }
 
+// Єдиний пристрій і є системним: окремий пункт «Системний» показав би його двічі.
+const onlyDevice = list => (list?.length === 1 && list[0].default ? list[0].name : "");
+
 export function AudioSettings({ name, alive, canControl }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -178,7 +181,7 @@ export function AudioSettings({ name, alive, canControl }) {
       const loaded = await request(`/api/devices/${name}/audio`);
       const initial = {};
       for (const [key, list] of [["RADIO_INPUT_DEVICE", loaded.devices?.inputs], ["RADIO_OUTPUT_DEVICE", loaded.devices?.outputs]])
-        initial[key] = loaded.settings.values[key] ? matchDevice(key, loaded.settings.values[key], list) : "";
+        initial[key] = loaded.settings.values[key] ? matchDevice(key, loaded.settings.values[key], list) : onlyDevice(list);
       setData(loaded); setValues(initial); setSaved(initial); setError(null);
     } catch (failure) { setError(failure.message); }
   }
@@ -190,8 +193,10 @@ export function AudioSettings({ name, alive, canControl }) {
   const field = (key, title, list = []) => {
     const chosen = values[key];
     const system = list.find(x => x.default);
-    const options = [["", `Системний${system ? ` (${system.name})` : ""}`], ...list.map(x => [x.name, x.name])];
-    if (key === "RADIO_OUTPUT_DEVICE" && !options.some(o => o[0] === "null")) options.push(["null", "У порожнечу (без звуку)"]);
+    const options = list.map(x => [x.name, x.name]);
+    if (!onlyDevice(list)) options.unshift(["", system ? `Системний (зараз ${system.name})` : "Системний"]);
+    // Без звуку (null) лишається для config: у списку — лише коли вже вибрано.
+    if (chosen === "null") options.push(["null", "Без звуку"]);
     if (chosen && !options.some(o => o[0] === chosen)) options.push([chosen, `${chosen} — не знайдено`]);
     return html`<label>${title}
       <select value=${chosen} onChange=${e => { setValues({ ...values, [key]: e.currentTarget.value }); setResult(""); }}>

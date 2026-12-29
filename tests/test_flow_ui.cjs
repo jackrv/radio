@@ -67,6 +67,11 @@ test('service command is finished only by the observed state',()=>{
  assert.equal(c.sd({alive:true},'stop'),null);assert.equal(c.sd({alive:false},'stop'),true);
  assert.equal(c.sd({alive:false,blocked:true},'start'),false);assert.equal(c.sd({alive:true,pid:1},'start'),true);assert.equal(c.sd(undefined,'start'),null);
 });
+test('a single system sound device is not listed twice',()=>{
+ c.od=pick('pages/system.js','const onlyDevice =','export function AudioSettings(','onlyDevice');
+ assert.equal(c.od([{name:'A',default:true}]),'A');
+ for(const l of [undefined,[],[{name:'A',default:false}],[{name:'A',default:true},{name:'B',default:false}]]) assert.equal(c.od(l),'');
+});
 test('login help names the right device and command',()=>{
  c.ah=pick('main.js','function accessHelp(','const command =','accessHelp');
  const pi=c.ah('radio345','http://radio345:8766'),mac=c.ah('127.0.0.1','http://127.0.0.1:8766');

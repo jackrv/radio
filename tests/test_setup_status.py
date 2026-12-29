@@ -70,6 +70,14 @@ def test_telegram_needs_token_and_admin(tmp_path, monkeypatch):
     assert s.telegram_step(tmp_path / "x.db", "123:abc")["state"] == s.DONE
 
 
+def test_stock_model_is_a_valid_choice(tmp_path):
+    assert s.model_step(tmp_path)["state"] == s.TODO
+    (tmp_path / "model.bin").write_bytes(b"x")
+    (tmp_path / "VERSION").write_text("stock\n", encoding="utf-8")
+    stock = s.model_step(tmp_path)
+    assert stock["state"] == s.DONE and stock["details"]["version"] == "stock"
+
+
 def test_sound_step():
     choice = lambda root: {"values": {"RADIO_INPUT_DEVICE": "USB"}}
     done = s.sound_step("/x", choice, lambda device: {"card": 2, "controls": [], "error": None})

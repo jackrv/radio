@@ -190,7 +190,7 @@ const BODY = {
   tailscale: TailscaleInfo,
   update: () => html`<${CodeUpdates} />`,
   database: ({ step }) => (step.state === "done" ? html`<${DatabaseDone} />` : html`<${DatabaseSetup} />`),
-  model: ({ step }) => html`<${ModelLibrary} hint=${step.state !== "done"} />`,
+  model: ({ step }) => html`<${ModelLibrary} hint=${step.state !== "done" || step.details?.version === "stock"} />`,
   telegram: ({ step }) => html`<${TelegramSetup} step=${step} />`,
   miniapp: ({ step }) => html`<${MiniappSetup} step=${step} />`,
   sound: () => html`<${SoundSetup} />`,
@@ -201,14 +201,26 @@ function Step({ step, index, mode, open: initial }) {
   const body = mode === "setup" ? (step.id === "tailscale" ? TailscaleLogin : null)
     : step.state === "skip" ? null : BODY[step.id];
   const [open, setOpen] = useState(initial);
+  // Крок щойно став готовим: згортаємо й підсвічуємо, щоб результат було видно. «Звук» лишається — там ще рівень.
+  const [fresh, setFresh] = useState(false);
+  const before = useRef(step.state);
+  useEffect(() => {
+    const finished = before.current === "todo" && step.state === "done";
+    before.current = step.state;
+    setFresh(finished);
+    if (!finished) return;
+    if (step.id !== "sound") setOpen(false);
+    const id = setTimeout(() => setFresh(false), 15000);
+    return () => clearTimeout(id);
+  }, [step.state]);
   const toggle = body && mode !== "setup";
   return html`<div class=${`setup-step${toggle ? " expandable" : ""}${open ? " open" : ""}`} id=${`setup-${step.id}`}>
     <div role=${toggle ? "button" : undefined} tabindex=${toggle ? 0 : undefined} aria-expanded=${toggle ? open : undefined}
       onClick=${toggle ? () => setOpen(!open) : undefined}
       onKeyDown=${toggle ? e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(!open); } } : undefined}>
-      <${Row} tone=${tone} icon=${html`<${Icon} name=${ICONS[step.id] || "check"} size=${18} />`}
+      <${Row} tone=${fresh ? "new" : tone} icon=${html`<${Icon} name=${ICONS[step.id] || "check"} size=${18} />`}
         title=${`${index + 1}. ${step.title}`} text=${step.summary}>
-        <${Chip} tone=${tone}>${label}<//>
+        <${Chip} tone=${tone}>${fresh ? "✓ щойно готово" : label}<//>
       <//>
     </div>
     ${body && (open || mode === "setup") && html`<div class="setup-action"><${body} step=${step} /></div>`}

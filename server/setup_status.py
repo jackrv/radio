@@ -112,7 +112,8 @@ def model_step(model_dir=None):
     except OSError:
         version = ""
     if version == "stock":
-        return step("model", "Модель", TODO, "Стандартна whisper-tiny з образу: текст є, але гірший — перенесіть свою", version=version)
+        # Стандартна — повноцінний вибір, а не недоробка: своя модель лише порада всередині рядка.
+        return step("model", "Модель", DONE, "Стандартна whisper-tiny; за бажання — своя, навчена на вашому ефірі", version=version)
     return step("model", "Модель", DONE, f"whisper-tiny {version}".strip(), version=version)
 
 

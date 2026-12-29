@@ -119,8 +119,8 @@ def test_panel_uploads_switches_and_downloads(setup, tmp_path, monkeypatch):
     assert model_step(model)["summary"] == "whisper-tiny v9"
 
 
-def test_stock_model_asks_for_own(tmp_path):
+def test_stock_model_counts_as_ready(tmp_path):
     from server.setup_status import model_step
     folder = fill(tmp_path / "whisper-tiny", "stock", "vocabulary.txt")
     assert m.check(folder) == "stock"
-    assert model_step(folder)["state"] == "todo"
+    assert model_step(folder)["state"] == "done"

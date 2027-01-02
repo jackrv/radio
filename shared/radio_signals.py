@@ -18,7 +18,7 @@ import numpy as np
 
 KINDS = ("ptt", "alert", "denied")
 
-TONE_MIN_RMS = 0.05        # сигнали гучні (~0,28); тихі тональні кадри — не наші
+TONE_MIN_RMS = 0.03        # сигнали рації: ~0,28 на AB17X, ~0,08 на USB PnP (02.01); тихіше — не наші
 TONE_SHARE = 0.6           # частка енергії (>200 Гц) у трьох найсильніших піках
 ALERT_HZ = (1500, 2000)
 ALERT_TOL_HZ = 90
@@ -43,7 +43,7 @@ SPEECH_LOW_SHARE = 0.5
 MELODY_STEP_MS = 10
 MELODY_NOTES = {"a": 787, "b": 525, "c": 650}
 MELODY_NOTE_TOL_HZ = 60
-MELODY_MIN_RMS = 0.1       # мелодія ~0,28
+MELODY_MIN_RMS = 0.03      # мелодія ~0,28 (AB17X) чи ~0,08 (USB PnP); решту відсіює послідовність нот
 MELODY_NOTE_SHARE = 0.5
 MELODY = re.compile(r"a{2,6}.{0,2}?b{2,6}.{0,2}?a{2,6}.{0,2}?c{2,6}")
 MELODY_HISTORY = 40        # кроків (400 мс) — мелодія ~16

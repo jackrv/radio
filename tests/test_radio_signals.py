@@ -157,3 +157,9 @@ def test_reply_after_ptt_hum_is_kept():
     found = segments(pcm(silence(0.5), ptt(2.0), silence(0.4), voice(1.5)))
     assert [vad.get("signal") for _, vad in found] == ["ptt", None]
     assert found[1][0] >= 1.5
+
+
+def test_quiet_card_melody_is_found():
+    # USB PnP (02.01) дає мелодію ~0,08 замість ~0,28: ноти ті самі, рівень нижчий.
+    audio = pcm(silence(0.5), voice(1.5) * 0.3, silence(0.2), melody() * 0.28, silence(1.0))
+    assert [vad.get("signal") for _, vad in segments(audio)][-1] == "ptt"

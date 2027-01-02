@@ -21,6 +21,8 @@
 	<string>Потрібно, щоб розпізнати ваш Bluetooth-маячок і вимкнути звук поруч із приймачем.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Потрібно, щоб вмикати й вимикати режим «Вдома» за вашим Bluetooth-маячком, коли екран заблоковано.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Потрібно, щоб показати, чи ввімкнено Bluetooth, коли маячка не видно.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Мікрофон потрібен лише під час утримання кнопки PTT: ваш голос передається на приймач.</string>
 	<key>NSLocalNetworkUsageDescription</key>

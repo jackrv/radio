@@ -919,6 +919,7 @@ private struct HomeSettingsView: View {
         case .needsPermission: return "немає дозволу"
         case .needsAlways: return "лише на екрані"
         case .unavailable: return "недоступно"
+        case .bluetoothOff: return "Bluetooth вимкнено"
         default: return nil
         }
     }
@@ -930,7 +931,8 @@ private struct HomeSettingsView: View {
         case .needsAlways: return "У фоні не працює: дозвольте геопозицію «Завжди»."
         case .unavailable: return "Цей iPhone не стежить за маячками."
         case .visible: return "Маячок поруч."
-        case .searching: return "Маячок не видно. Перевірте Bluetooth."
+        case .searching: return "Маячок не видно."
+        case .bluetoothOff: return "Bluetooth вимкнено."
         case .off: return "Маячок вимкнено."
         }
     }

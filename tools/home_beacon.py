@@ -57,7 +57,8 @@ def broadcast(args, payload, publish=None):
 
         @dbus.service.method(advertisement_interface, in_signature="", out_signature="")
         def Release(self):
-            loop.quit()
+            # BlueZ зупиняється (напр., оновлення пакета): вийти з помилкою, щоб systemd підняв службу знову.
+            failed(RuntimeError("Служба Bluetooth зняла маячок."))
 
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SystemBus(private=True)

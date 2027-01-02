@@ -1,13 +1,17 @@
+import CoreBluetooth
 import CoreLocation
 
 /// Що зараз відомо про маячок: для рядка стану в налаштуваннях.
 enum HomeBeaconStatus {
-    case off, needsPermission, needsAlways, unavailable, searching, visible
+    case off, needsPermission, needsAlways, unavailable, bluetoothOff, searching, visible
 }
 
 @MainActor
-final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
+final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate, @preconcurrency CBCentralManagerDelegate {
     private let manager = CLLocationManager()
+    /// Лише стан Bluetooth: Core Location не каже, що його вимкнено. Створюється на сторінці «Вдома»,
+    /// коли маячка не видно, бо iOS тоді питає дозвіл.
+    private var bluetooth: CBCentralManager?
     private let onPresence: (Bool) -> Void
     private let onSignal: (Int?) -> Void
     private let onStatus: (HomeBeaconStatus) -> Void
@@ -88,9 +92,14 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
                 if !CLLocationManager.isMonitoringAvailable(for: CLBeaconRegion.self) {
                     next = .unavailable
                 } else {
-                    next = (inside && !lost) || lastSample != nil ? .visible : .searching
+                    next = (inside && !lost) || lastSample != nil ? .visible
+                        : bluetooth?.state == .poweredOff ? .bluetoothOff : .searching
                 }
             }
+        }
+        if next == .searching, calibrating, foreground, bluetooth == nil {
+            bluetooth = CBCentralManager(delegate: self, queue: nil,
+                                         options: [CBCentralManagerOptionShowPowerAlertKey: false])
         }
         guard next != status else { return }
         status = next
@@ -169,6 +178,8 @@ final class HomeBeacon: NSObject, @preconcurrency CLLocationManagerDelegate {
         guard let region = region as? CLBeaconRegion else { return false }
         return region.identifier == identifier && region.uuid == uuid && alwaysAuthorized
     }
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) { updateStatus() }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { refresh() }
 
